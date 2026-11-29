@@ -1362,22 +1362,23 @@ fn plain_write_key(f: &Frame, pid: PlaceId) -> Option<(usize, usize, u32, u32, u
     if f.kind() == FrameKind::Builtin {
         return None;
     }
-    let cache = f.code().prop_cache.try_borrow().ok()?;
+    // SAFETY: as in `plain_key_lean`: the shared reference lives for the
+    // copies below only; no exclusive borrow of the cache can start
+    // meanwhile (the borrow count's update was 6 instructions a write).
+    let cache = unsafe { f.code().prop_cache.try_borrow_unguarded() }.ok()?;
     let e = entry_for_base(f, cache.get(pid as usize)?);
     if e.flags & (PC_WRITE | PC_INIT) == 0 || e.flags & PC_DYN != 0 || e.scope_addr != scope_addr(f)
     {
         return None;
     }
-    let key = (
+    Some((
         e.class_addr,
         e.slot as usize,
         e.base,
         e.accept,
         e.flags,
         e.ok_class_addr,
-    );
-    drop(cache);
-    Some(key)
+    ))
 }
 
 /// The cache entry of place `pid` in frame `f` when it is filled in `f`'s
@@ -1569,8 +1570,10 @@ fn assign_plain(f: &mut Frame, pid: PlaceId, val: Operand, dst: Option<u32>) -> 
             put_tmp(slot, Value::Null);
         }
     }
-    if let (Some(d), Some(r)) = (dst, result) {
-        if let Some(slot) = f.slots.tmps_mut().get_mut(d as usize) {
+    // `result` is set exactly when `dst` is. (Not a test of the pair
+    // `(dst, result)`: that moved the result through the stack again.)
+    if let Some(r) = result {
+        if let Some(slot) = dst.and_then(|d| f.slots.tmps_mut().get_mut(d as usize)) {
             put_tmp(slot, r);
         }
     }
@@ -3193,7 +3196,7 @@ kept ~T2
     /// result is a copy. Expected output from C PHP 8.5.
     #[test]
     fn property_writes_over_scalars_match_php() {
-        let out = run(r#"<?php
+        let out = run(r"<?php
 class Q { public $p = 0; public int $i; public ?string $s = null; public $o = 1.5; }
 $q = new Q; $str = 'x'; $obj = new stdClass;
 for ($k = 0; $k < 3; $k++) {
@@ -3208,7 +3211,7 @@ for ($k = 0; $k < 3; $k++) {
     $r = $q->s = $str; echo $r, $q->s, ' ';
     $q->s = null; var_dump($q->s);
 }
-"#);
+");
         assert_eq!(
             out,
             r"0 0 x0 7 7 bool(true)
