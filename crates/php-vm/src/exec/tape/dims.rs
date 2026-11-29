@@ -3298,9 +3298,29 @@ fn fe_step_counted(f: &mut Frame, inst: &Inst, with_key: bool) -> bool {
         }),
         None => None,
     };
+    // The key variable held nothing or a plain value: a string is released
+    // inline, anything else owns nothing (no out-of-line drop glue). Nothing
+    // runs either way, so it goes first.
+    match old_key {
+        Some(Value::Str(s)) => drop(s),
+        other => std::mem::forget(other),
+    }
+    // An object over an object (the steady state of a loop over objects):
+    // the handle is swapped in place, the variable keeps its tag, and the
+    // old value is not moved out and tested again. (Not also an array over
+    // an array: that arm cost the objects' step 14, 99 to 113 an element.)
+    let new = match (to.as_mut(), new) {
+        (Some(Value::Object(cur)), Value::Object(n)) => {
+            let o = std::mem::replace(cur, n);
+            // `held_cell`: the count is 2 or more, so it stays referenced.
+            crate::gc::possible_root_held_obj(&o);
+            drop(o);
+            return true;
+        }
+        (_, new) => new,
+    };
     match to.replace(new) {
         Some(Value::Object(o)) => {
-            // `held_cell`: the count is 2 or more, so it stays referenced.
             crate::gc::possible_root_held_obj(&o);
             drop(o);
         }
@@ -3310,12 +3330,6 @@ fn fe_step_counted(f: &mut Frame, inst: &Inst, with_key: bool) -> bool {
         }
         // A string by its own drop; a scalar owns nothing.
         other => drop(other),
-    }
-    // The key variable held nothing or a plain value: a string is released
-    // inline, anything else owns nothing (no out-of-line drop glue).
-    match old_key {
-        Some(Value::Str(s)) => drop(s),
-        other => std::mem::forget(other),
     }
     true
 }
