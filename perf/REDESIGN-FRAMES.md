@@ -789,3 +789,44 @@ calls through `run_call` instead: 10.3M / 2.4M (plus `new`).
   JIT wait, without a cost to Laravel.
 
 Measured apart on fa471d70 (29 Nov, evening): the class-constant argument kind alone gives Laravel unit 122.200G → 122.022G (−0.15%) and MW Api 238.401G → 237.604G (−0.33%), and it landed. Together with the polymorphic method plans the pair gave Laravel +0.013% and MW Api −0.18%, so the polymorphic plans cost both apps. They wait on `poly3b` (3276f783): find the cost first.
+
+### Polymorphic method plans, dropped (29–30 Nov 2026)
+
+Up to three further plans per method site (`Plan::alts`), one per method,
+tried out of line after `call_plain` declined. Census (Laravel unit / MW
+Api): 1.42M / 3.79M tries, 0.47M / 2.63M calls made by an alternative,
+0.43M / 0.68M tries that could not make one (155 / 665 were ever made;
+the rest failed again on every call), 0.05M / 0.37M declines for the
+plan's own class. With the failed attempts capped at 8 per plan and a
+cheap class test first, against a7fdf782: Laravel +0.18%, MW Api +0.08%,
+the ruler ±1. Even with 2.6M MW calls planned through an alternative the
+total got worse. Two suspects, not verified: an alternative takes calls
+off the prepared path, where the JIT counts a function's calls before it
+compiles it whole; and a site alternating between methods leaves the
+pooled frame released for the other function, so each planned call
+readies it (`ready_frame_slow`).
+
+### Where unprepared sends come from (MW Api / Laravel, sends)
+
+- after `new` whose prepared constructor call a nested call in its
+  arguments flushed (`new Foo(bar())`): ~2.0M / 0.15M, the bulk of MW's
+  6.8M flushes; keeping the outer call prepared across a nested one needs
+  a stack of prepared calls;
+- `InitFCall` sends of places after a flush: ~0.7M MW;
+- `static::` calls with literal arguments: 0.30M Laravel.
+
+### Accessor-marked method sites, measured, not landed
+
+A method site whose first call was an accessor (`site_accessor == 2`)
+never works out a call plan, though 1.02M MW / 0.56M Laravel calls there
+go to a user method that is none (the accessor path hands it on). Letting
+such a site build its plan for the object at hand (85afd1e8, on 898c7587):
+MW Api −0.24%, Laravel unit +0.09%, PHPT 0 changed, ruler ±1. Laravel's
+accessor objects at those sites now try the plan first and decline (the
+class differs) before their accessor path. With the plan remembering
+the last two classes whose method is another (2024224c, a negative mark
+that skips the method lookup of their decline): MW Api −0.35%, Laravel
++0.075%, so the decline itself, not its lookup, is what Laravel pays.
+Both parked on branch accplan. Next: build the plan only at sites whose
+non-accessor calls dominate (a per-site count), so that an accessor
+site's objects never try a plan.
