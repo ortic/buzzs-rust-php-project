@@ -602,16 +602,58 @@ in this order:
    temporary keys, both read and `isset`, so that a literal-key shortcut
    cannot change how a numeric string key resolves.
 
+### Session of 29-30 Nov 2026: foreach, writes and A3 on the new runtime
+
+Base a7fdf782 (perf/call-plans-3, the new runtime with A1 and A2). Per
+element or access, JIT off, loop subtracted, C 8.5 in brackets; apps two
+rounds alternating with the commit before:
+
+| commit | what | micro | MW Api | Laravel |
+|---|---|---|---|---|
+| 898c7587 | by-value `foreach`: the counted step in the plain step's handler; old object's root mark tested inline (`gc::possible_root_held_obj`); old key released inline | over objects 138 -> 108 (32), kv over objects 184 -> 167 (78) | -0.10% | -0.18% |
+| 5e7959ab | `assign_plain`: no `(old, result)` pair moved through the stack; an old value that owns nothing is not handed on | `$this->p = $i` 207 -> 192 (64) | -0.10% | -0.07% |
+| f598e98e | lean array read releases the old string inline; `isset` of a literal skips the digits test | `$x = $cfg['type']` 129 -> 116 (128), `isset` miss 142 -> 132 (73), hit 147 -> 137 (122) | -0.01% | -0.01% |
+| 0ac80dfa | `plain_write_key` without the borrow count; the result tested alone | `$this->p = $i` 193 -> 183, typed object 301 -> 292 | -0.07% | -0.04% |
+| dd6b0c2b | counted `foreach` step swaps an object handle in place | over objects 108 -> 99, kv over objects 167 -> 163, kv over arrays 172 -> 176 | -0.01% / -0.00% | -0.04% |
+
+Tried and left out:
+
+* The counted step in the key=>value handler too, as in the by-value one:
+  six more saved registers, which kv over strings paid (116 -> 121).
+* An array arm in the in-place swap: the objects' step went 99 -> 113.
+
+A3's finding on the new runtime: the string lookup itself (`find_str`
+over the cached hash, handles compared before bytes) is about 25
+instructions and needs no change; the waste was around it (the drop glue
+of the old value, a digits test on literals). No php-runtime API changed.
+
+Checks for each commit: PHPT (the 18 directories, 12,636 tests) 0
+changed; GC probes gc2..gc7 identical; oracle scripts `props/a1`, `a2`,
+`a3`, `w4` identical with the JIT off and on; `cargo test -p php-vm`
+fails only `float_math` and the four string tests that fail on the base;
+no new clippy warning. New tests: `property_writes_over_scalars_match_php`
+and `string_offsets_in_digits_match_php` (php85 output).
+
+Where the remaining cost is (callgrind with `--dump-instr`, attribution
+by ELF symbol and instruction, `props/asmcnt.py`):
+
+* By-value `foreach` over objects, 99 against 32: the handler's prologue
+  and epilogue (12), the iterator's checks (tag, immutable-empty table,
+  position, hole, ~20), the 128-bit `TypeId` test of the root check (14
+  on aarch64), the clone and release.
+* `$this->p = $i`, 183 against 64: prologue and epilogue (16), the op
+  fetch (10), the cache key (~25), `object::data`'s type test (~12), the
+  slots' mutable borrow (~8), `copy_value`'s tag dispatch (~8).
+* `isset($a['k'])` miss, 132 against 73: prologue and epilogue (12), the
+  key kind dispatch (~8), the in-word key's hash multiply (~9), the
+  result's store into a temporary and its assignment in `run_tape`
+  (~12), two dispatches.
+
 ### Next session
 
-* A3 on the new runtime: the breakdown and checks in the sketch above.
-* `foreach` over objects is still 160 an element against C's 32 after A1:
-  the plain step's failed attempt (~25), the call into the second step,
-  and the possible-root test (`is_rooted` keeps its `downcast_ref`: the
-  `OnceLock` form cost both apps, +0.1%).
-* The property write is 191 against C's 64: its prologue and epilogue
-  (29), the cache lookup, the old value's release; P1 showed that a leaf
-  split does not pay on the apps.
-* P2's volatile-static form (-1.1% / -0.9% on aarch64) if the user takes
-  MSRV 1.91; upstream keeps `downcast_ref` on x86-64, where the 128-bit
-  constant is one SSE compare.
+* The 128-bit `TypeId` test (14 instructions on aarch64) is in the root
+  check, `object::data` and the writes: P2's volatile-static form if the
+  user takes MSRV 1.91, or a VM-object bit in the runtime's object header
+  (a php-runtime API change: ask first).
+* The write's cache key and slot borrow (~33 of 183).
+* `isset` into a variable: the temporary and the separate assignment.
