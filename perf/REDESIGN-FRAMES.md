@@ -2463,3 +2463,33 @@ What is left above `emalloc`/`efree`: the attached-thread test and TLS
 heap load (~6), the layout's size/align arithmetic (~8, C gets a size
 only), the limit and peak tests (~8), the statistics counters (~2). At
 most ~10-15M on WordPress; not started.
+
+### Step 2 landed: `VarSlots` (9240cc17, branch `perf/globals-table`)
+
+`VarStore::slots` is a `VarSlots`: 125 uses in php-vm (55 in vm.rs, 41 in
+place.rs), all through `get`/`get_mut`/`Index`/`iter`/`len`/`resize`/
+`push`/`clear`, plus `buffer_mut` for the store's own recycling. Each is
+the `Vec`'s own method, inlined.
+
+Step 3, what it has to do (php-src: `zend_attach_symbol_table`,
+`zend_detach_symbol_table`, the include/eval leave helper):
+- a slot is `Val(Option<Value>)` or `Ind(NonNull<CvSlot>)` (the size of
+  an `Option<Value>` if `Value`'s tag leaves a niche). `get`/`get_mut`
+  follow `Ind`; `iter` maps it;
+- attach (a global-scope frame starts: the main script, an `include`,
+  an `eval` at top level): for each compiled variable, the table's value
+  (or the caller's CV through its `Ind`) moves into the frame's CV, and
+  the slot becomes `Ind` to it. Leave (return from the include/eval, the
+  main script's end, `exit`, an uncaught exception's unwinding): each
+  `Ind` slot of the frame takes its CV's value back (detach), then the
+  caller re-attaches. A frame's CV buffer must not be freed or reused
+  while a slot points into it: every exit path of a global-scope frame
+  detaches first (the unsafe invariant of the change);
+- the ~70 call sites of `attach_symbol_table`/`sync_cvs_to_symtab`/
+  `sync_from_symbol_table`/`detach_symbol_table`/
+  `attach_globals_symbol_table` (place.rs 24, vm.rs 24, exec.rs 10,
+  include.rs 5, core.rs 5) become no-ops for an attached frame or go;
+- the GC traverses a `VarStore` without its `Ind` slots (the frame's CVs
+  are its roots already); `get_defined_vars`/`$GLOBALS` listing order
+  (`SlotOrder`) is unchanged, since the slots keep their places;
+- then `bind_global_cached` without the main-frame proof.
