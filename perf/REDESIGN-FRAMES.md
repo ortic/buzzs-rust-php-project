@@ -2493,3 +2493,22 @@ Step 3, what it has to do (php-src: `zend_attach_symbol_table`,
   are its roots already); `get_defined_vars`/`$GLOBALS` listing order
   (`SlotOrder`) is unchanged, since the slots keep their places;
 - then `bind_global_cached` without the main-frame proof.
+
+### Before step 3: what the warm bind's proof is guarding (6 Dec 2026)
+
+Micro `/tmp/gi` (globals defined in an included file, as in WordPress;
+a function with `global $ga, $gb, $gc` called 200k times): ours 382.0M,
+C 124.0M for the whole run, ~185 instructions a bind in
+`bind_global_cached`.
+
+The cold bind (`Vm::global_slot_lazy_ref`) already leaves php-src's end
+state: the global slot and the global-scope frame's variable hold the one
+reference. What the warm bind pays for is finding that variable again
+(`global_scope_top`, the frame's identity checks, `global_main_cv`) and
+the two name compares. Neither compare can be dropped on its own:
+`global_slot_cache` and `global_main_cv` are keyed by the address of the
+*function's* name literal, which a later literal can reuse once that
+code is freed, and the compare is what catches it. Keying them by
+something that cannot be reused (the code's generation plus the literal
+index) would let both compares go (~25 a bind, ~4M on WordPress), a
+small step that does not depend on step 3.
