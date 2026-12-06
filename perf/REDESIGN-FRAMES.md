@@ -2542,3 +2542,26 @@ A smoke test of includes sharing variables both ways, `global`,
 `get_defined_vars()` order matches php8.5. Not yet done: the bind fast
 path that uses the indirection (the point of the change), clippy,
 measurements.
+
+### Step 3 measured: correct, and slower (b4477683)
+
+With the reference-count fixes (`symtab_mirrors`/`global_ref_mirrors` skip
+a slot that is the variable) and include frames claiming their slots at
+creation (`claim_symtab`), the gate has 0 of 12,630 changed. The
+indirection also fixes one difference from php-src the copy model had:
+an error handler called during `$a[$c] = ...` now sees the array the
+write created (`array(0)`), as php8.5 shows it.
+
+Profiling build, against chain198 (the same branch without the
+indirection): WordPress 2,228.4M -> 2,231.9M (+3.5M), MediaWiki
+1,614.7M -> 1,627.1M (+12.4M), DBAL 7,154.8M -> 7,166.8M (+12.0M).
+`bind_global_cached` itself went only from 18.5M to 18.0M on WordPress.
+WordPress's globals (`$wpdb`, `$wp_query`, ...) are defined by included
+files that have returned by the time functions bind them, so their slots
+are values of the table's own again, and the bind still takes the proof
+path. Meanwhile every include pays `claim_symtab`/`point_cv` and
+`leave_symtab`, and every table access pays the `Val`/`Ind` test. Removing
+the proof for those slots too would need to know that the newest
+global-scope frame is attached (then a value slot means it has no
+variable of that name), which is the frame lookup the proof spends its
+time on. Not merged: the branch stays as the record.
