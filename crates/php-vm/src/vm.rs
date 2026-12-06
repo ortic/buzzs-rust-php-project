@@ -179,12 +179,126 @@ fn same_handle(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The values of a [`VarStore`] (`None` = undefined), reached only
+/// through these methods: the one place that knows how a table's slot
+/// holds its value, so that a slot can later stand for a running frame's
+/// compiled variable (php-src's `IS_INDIRECT`, `zend_attach_symbol_table`;
+/// see the end of `perf/REDESIGN-FRAMES.md`). Today each method is the
+/// `Vec`'s own.
+#[derive(Debug, Default, Clone)]
+pub struct VarSlots(Vec<Option<Value>>);
+
+impl VarSlots {
+    /// `n` undefined slots.
+    #[must_use]
+    pub fn undefined(n: usize) -> Self {
+        VarSlots(vec![None; n])
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Slot `i`'s value, `None` past the end.
+    #[inline]
+    #[must_use]
+    pub fn get(&self, i: usize) -> Option<&Option<Value>> {
+        self.0.get(i)
+    }
+
+    /// Slot `i`'s value to change, `None` past the end.
+    #[inline]
+    pub fn get_mut(&mut self, i: usize) -> Option<&mut Option<Value>> {
+        self.0.get_mut(i)
+    }
+
+    #[inline]
+    pub fn iter(&self) -> std::slice::Iter<'_, Option<Value>> {
+        self.0.iter()
+    }
+
+    #[inline]
+    pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, Option<Value>> {
+        self.0.iter_mut()
+    }
+
+    /// Grows (with undefined slots) or shrinks to `n` slots.
+    #[inline]
+    pub fn resize(&mut self, n: usize) {
+        self.0.resize(n, None);
+    }
+
+    #[inline]
+    pub fn push(&mut self, v: Option<Value>) {
+        self.0.push(v);
+    }
+
+    #[inline]
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    /// The buffer itself, for the store's own life cycle (recycling a
+    /// frame's table, refilling it for another function): never for
+    /// reading or writing a variable's value.
+    #[inline]
+    pub(crate) fn buffer_mut(&mut self) -> &mut Vec<Option<Value>> {
+        &mut self.0
+    }
+}
+
+impl From<Vec<Option<Value>>> for VarSlots {
+    #[inline]
+    fn from(v: Vec<Option<Value>>) -> Self {
+        VarSlots(v)
+    }
+}
+
+impl std::ops::Index<usize> for VarSlots {
+    type Output = Option<Value>;
+    #[inline]
+    fn index(&self, i: usize) -> &Option<Value> {
+        &self.0[i]
+    }
+}
+
+impl std::ops::IndexMut<usize> for VarSlots {
+    #[inline]
+    fn index_mut(&mut self, i: usize) -> &mut Option<Value> {
+        &mut self.0[i]
+    }
+}
+
+impl<'a> IntoIterator for &'a VarSlots {
+    type Item = &'a Option<Value>;
+    type IntoIter = std::slice::Iter<'a, Option<Value>>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut VarSlots {
+    type Item = &'a mut Option<Value>;
+    type IntoIter = std::slice::IterMut<'a, Option<Value>>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter_mut()
+    }
+}
+
 /// A variable table (symbol table): compiled variables plus dynamically
 /// created ones.
 #[derive(Debug, Default)]
 pub struct VarStore {
     /// Values (`None` = undefined).
-    pub slots: Vec<Option<Value>>,
+    pub slots: VarSlots,
     /// Names, parallel to `slots`.
     pub names: VarNames,
     index: Option<NameMap<u32>>,
@@ -211,7 +325,7 @@ impl VarStore {
     /// A store for variables with the given names (its own copy).
     pub fn with_names(names: &[ZStr]) -> Self {
         VarStore {
-            slots: vec![None; names.len()],
+            slots: VarSlots::undefined(names.len()),
             names: VarNames {
                 shared: None,
                 owned: names.to_vec(),
@@ -226,7 +340,7 @@ impl VarStore {
     #[must_use]
     pub fn for_code(code: &Rc<Code>) -> Self {
         VarStore {
-            slots: vec![None; code.cv_names.len()],
+            slots: VarSlots::undefined(code.cv_names.len()),
             names: VarNames::shared(code),
             index: None,
             order: None,
@@ -241,7 +355,7 @@ impl VarStore {
         self.index = None;
         self.order = None;
         self.slots.clear();
-        self.slots.resize(code.cv_names.len(), None);
+        self.slots.resize(code.cv_names.len());
     }
 
     fn build_index(&mut self) {
@@ -268,8 +382,7 @@ impl VarStore {
         };
         if let Some(idx) = p {
             if self.slots.len() <= idx as usize {
-                self.slots
-                    .resize(self.names.len().max(idx as usize + 1), None);
+                self.slots.resize(self.names.len().max(idx as usize + 1));
             }
         }
         p
@@ -282,7 +395,7 @@ impl VarStore {
     pub fn find_cv(&mut self, cv: usize, name: &[u8]) -> Option<u32> {
         if self.names.get(cv).is_some_and(|n| n.as_bytes() == name) {
             if self.slots.len() <= cv {
-                self.slots.resize(self.names.len().max(cv + 1), None);
+                self.slots.resize(self.names.len().max(cv + 1));
             }
             if let Ok(i) = u32::try_from(cv) {
                 return Some(i);
@@ -302,7 +415,7 @@ impl VarStore {
             .is_some_and(|n| ZStr::ptr_eq(n, name) || n.as_bytes() == name.as_bytes())
         {
             if self.slots.len() <= cv {
-                self.slots.resize(self.names.len().max(cv + 1), None);
+                self.slots.resize(self.names.len().max(cv + 1));
             }
             if let Ok(i) = u32::try_from(cv) {
                 return Some(i);
@@ -3386,7 +3499,7 @@ impl Frame {
             symtab_attached: false,
             vars_used: std::cell::Cell::new(true),
             vars_store: Rc::new(RefCell::new(VarStore {
-                slots: Vec::with_capacity(8),
+                slots: Vec::with_capacity(8).into(),
                 names: VarNames::default(),
                 index: None,
                 order: None,
@@ -3436,7 +3549,7 @@ impl Frame {
         self.symtab_attached = false;
         if let Some(rc_mut) = Rc::get_mut(&mut self.vars_store) {
             let vs = rc_mut.get_mut();
-            clear_frame_buffer(&mut vs.slots);
+            clear_frame_buffer(vs.slots.buffer_mut());
             vs.names.clear();
             vs.index = None;
         } else {
@@ -3488,7 +3601,7 @@ impl Frame {
         self.clear_slots_for_reuse();
         let shared = if let Some(rc_mut) = Rc::get_mut(&mut self.vars_store) {
             let vs = rc_mut.get_mut();
-            clear_frame_buffer(&mut vs.slots);
+            clear_frame_buffer(vs.slots.buffer_mut());
             // The shared names are dropped in `clear_rest_for_reuse`, with
             // the function handles (`keeps_function`): they are the code's.
             clear_frame_buffer(&mut vs.names.owned);
@@ -3561,7 +3674,7 @@ impl Frame {
         self.clear_slots_for_reuse();
         if let Some(rc_mut) = Rc::get_mut(&mut self.vars_store) {
             let vs = rc_mut.get_mut();
-            clear_frame_buffer(&mut vs.slots);
+            clear_frame_buffer(vs.slots.buffer_mut());
             vs.names.clear();
             clear_opt(&mut vs.index);
         } else if !Rc::ptr_eq(&self.vars_store, empty_vars) {
@@ -3971,7 +4084,7 @@ impl Frame {
         // parallel to the names of this code) and no shared names.
         if let Some(rc_mut) = Rc::get_mut(&mut self.vars_store) {
             let vs = rc_mut.get_mut();
-            forget_released(&mut vs.slots, 0);
+            forget_released(vs.slots.buffer_mut(), 0);
             clear_opt(&mut vs.names.shared);
         }
         self.vars_used.set(false);
@@ -4454,7 +4567,7 @@ impl Frame {
             };
             let vs = rc_mut.get_mut();
             // Every slot is undefined (the release left the store clean).
-            forget_released(&mut vs.slots, 0);
+            forget_released(vs.slots.buffer_mut(), 0);
             clear_opt(&mut vs.names.shared);
         } else {
             debug_assert!(Rc::get_mut(&mut self.vars_store).is_some_and(|vs| {
@@ -4570,13 +4683,13 @@ impl Frame {
             let vs = rc_mut.get_mut();
             vs.slots.clear();
             vs.names.share(&code);
-            refill_with(&mut vs.slots, ncv, || None);
+            refill_with(vs.slots.buffer_mut(), ncv, || None);
             // (The store has slots and names now: `ready_released_for`
             // must look at it.)
             self.vars_used.set(true);
         } else {
             let mut vs = VarStore::for_code(&code);
-            refill_with(&mut vs.slots, ncv, || None);
+            refill_with(vs.slots.buffer_mut(), ncv, || None);
             drop(self.set_vars(Rc::new(RefCell::new(vs))));
         }
     }
@@ -4706,7 +4819,7 @@ impl Frame {
         if st.names.is_empty() {
             st.names.share(&self.code);
             if st.slots.len() < self.code.cv_names.len() {
-                st.slots.resize(self.code.cv_names.len(), None);
+                st.slots.resize(self.code.cv_names.len());
             }
         }
         let mut symtab_slots = self
@@ -6069,7 +6182,7 @@ mod tests {
         assert_eq!(as_int(f.slots.cvs[1].get()), Some(5));
         assert!(f.slots.cvs[2].is_none());
         let st = f.vars().borrow();
-        assert!(st.slots[..3].iter().all(Option::is_none));
+        assert!(st.slots.iter().take(3).all(Option::is_none));
         assert!(matches!(st.slots[extra as usize], Some(Value::Int(9))));
         drop(st);
         // Detaching again is a no-op; attaching copies the CVs back in.
