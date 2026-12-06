@@ -2512,3 +2512,33 @@ code is freed, and the compare is what catches it. Keying them by
 something that cannot be reused (the code's generation plus the literal
 index) would let both compares go (~25 a bind, ~4M on WordPress), a
 small step that does not depend on step 3.
+
+### Step 3, first cut (branch `perf/globals-ind-wip`, work in progress)
+
+`VarSlots` slots are `Slot::Val` or `Slot::Ind` (a pointer to a frame's
+`CvSlot`). `attach_symbol_table` points the table at the frame's
+variables (`point_cv`, the variable's value kept), `sync_from_symbol_table`
+re-points with the table's value winning, the CV-to-table syncs claim a
+slot that still names another frame's variable (include frames are
+attached by `with_vars`, not by `attach_symbol_table`), and
+`Frame::leave_symtab` moves the values back before any release
+(`clear_for_pool`, `clear_slots_for_reuse`, `release_returning`,
+`reinit_same_call`, `Drop`). The GC visits only `VarSlots::owned`.
+
+Gate (debug build) against new195: 12,630 tests, 4 changed, all
+PASS -> FAIL:
+- `Zend/tests/bug79784.phpt`, `ext/opcache/tests/jit/assign_dim_005.phpt`,
+  `assign_dim_014.phpt`: an error handler's `$GLOBALS['a'] = null` during
+  `$a[$c] = 'x'` must win. The handler now writes the variable itself, and
+  the element write in progress stores its result over it afterwards;
+  the copy model got this right through the order of its syncs. The
+  write path of an attached frame's variable has to notice the change
+  (php-src re-reads the container after the warning).
+- `Zend/tests/bug76383.phpt`: `array_map(fn () use (&$lastval) ..., $GLOBALS)`:
+  the `$GLOBALS` copy no longer shares `$lastval`'s reference with the
+  variable (expected `int(1)`, got `NULL`).
+A smoke test of includes sharing variables both ways, `global`,
+`extract()`, `$GLOBALS` writes, `unset` in an include and
+`get_defined_vars()` order matches php8.5. Not yet done: the bind fast
+path that uses the indirection (the point of the change), clippy,
+measurements.

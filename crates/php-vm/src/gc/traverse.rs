@@ -328,7 +328,7 @@ fn var_store(v: &mut GcVisitor<'_>, s: &Rc<RefCell<VarStore>>) {
         return;
     }
     match s.try_borrow() {
-        Ok(s) => v.values(s.slots.iter().flatten()),
+        Ok(s) => v.values(s.slots.owned()),
         Err(_) => v.opaque(),
     }
 }

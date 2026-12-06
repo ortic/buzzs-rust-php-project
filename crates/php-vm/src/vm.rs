@@ -115,6 +115,42 @@ impl std::fmt::Debug for VarNames {
     }
 }
 
+/// The address of compiled variable `i` of `cvs` (null past the end).
+#[inline]
+fn cv_ptr(cvs: &[CvSlot], i: usize) -> *const CvSlot {
+    cvs.get(i).map_or(std::ptr::null(), std::ptr::from_ref)
+}
+
+/// Makes table slot `slot` compiled variable `i` of `cvs`
+/// (`zend_attach_symbol_table`). With `table_wins` (the table was written
+/// last: [`Frame::sync_from_symbol_table`]) the variable takes the table's
+/// value, defined or not; otherwise it keeps its own when it has one (the
+/// table's own is dropped) and takes the table's when undefined. The
+/// table's value is moved out of a value of its own, copied from a
+/// variable of another frame's that the slot named.
+fn point_cv(slots: &mut VarSlots, slot: usize, cvs: &[CvSlot], i: usize, table_wins: bool) {
+    let Some(cv) = cvs.get(i) else {
+        return;
+    };
+    let p = std::ptr::from_ref(cv);
+    if slots.points_at(slot, p) {
+        return;
+    }
+    if table_wins || cv.get().is_none() {
+        let v = if slots.is_indirect(slot) {
+            slots.get(slot).cloned().flatten()
+        } else {
+            slots.get_mut(slot).and_then(Option::take)
+        };
+        if v.is_some() || table_wins {
+            // SAFETY: the variable's cell, written while no reference to
+            // its value is held (the frame's syncs run between ops).
+            drop(unsafe { std::mem::replace(&mut *cv.0.get(), v) });
+        }
+    }
+    slots.point_at(slot, NonNull::from(cv));
+}
+
 /// Records slot `slot` of compiled variable `cv` (of `ncv`) in a frame's
 /// [`Frame::symtab_slots`]. The list stays empty (nothing allocated) while
 /// every variable is at its own index, as in a function's own table; the
@@ -185,14 +221,59 @@ fn same_handle(a: &Value, b: &Value) -> bool {
 /// compiled variable (php-src's `IS_INDIRECT`, `zend_attach_symbol_table`;
 /// see the end of `perf/REDESIGN-FRAMES.md`). Today each method is the
 /// `Vec`'s own.
-#[derive(Debug, Default, Clone)]
-pub struct VarSlots(Vec<Option<Value>>);
+#[derive(Debug, Default)]
+pub struct VarSlots(Vec<Slot>);
+
+/// A [`VarSlots`] slot: a value of the table's own, or the compiled
+/// variable of the frame the table is attached to (php-src's
+/// `IS_INDIRECT`, written by `zend_attach_symbol_table`), whose value is
+/// the variable's: reads and writes go to the frame's slot, and there is
+/// no copy to keep in step. The frame turns its slots back into values
+/// before its variables are released or left ([`Frame::leave_symtab`]),
+/// so a pointer never outlives the variable it names.
+#[derive(Debug)]
+pub enum Slot {
+    Val(Option<Value>),
+    Ind(NonNull<CvSlot>),
+}
+
+impl Slot {
+    #[inline(always)]
+    fn get(&self) -> &Option<Value> {
+        match self {
+            Slot::Val(v) => v,
+            // SAFETY: an `Ind` slot names a live compiled variable (see
+            // the type), not mutably borrowed while the table is read.
+            Slot::Ind(p) => unsafe { &*p.as_ref().0.get() },
+        }
+    }
+
+    #[inline(always)]
+    fn get_mut(&mut self) -> &mut Option<Value> {
+        match self {
+            Slot::Val(v) => v,
+            // SAFETY: as in `get`; the table's `&mut` stands for the one
+            // access to the variable while it lasts.
+            Slot::Ind(p) => unsafe { &mut *p.as_ref().0.get() },
+        }
+    }
+}
+
+impl Clone for VarSlots {
+    /// A copy holds values only: an `Ind` slot's variable value is copied.
+    fn clone(&self) -> Self {
+        VarSlots(self.0.iter().map(|s| Slot::Val(s.get().clone())).collect())
+    }
+}
+
+type SlotRef<'a> = fn(&'a Slot) -> &'a Option<Value>;
+type SlotMut<'a> = fn(&'a mut Slot) -> &'a mut Option<Value>;
 
 impl VarSlots {
     /// `n` undefined slots.
     #[must_use]
     pub fn undefined(n: usize) -> Self {
-        VarSlots(vec![None; n])
+        VarSlots((0..n).map(|_| Slot::Val(None)).collect())
     }
 
     #[inline]
@@ -211,34 +292,73 @@ impl VarSlots {
     #[inline]
     #[must_use]
     pub fn get(&self, i: usize) -> Option<&Option<Value>> {
-        self.0.get(i)
+        self.0.get(i).map(Slot::get)
     }
 
     /// Slot `i`'s value to change, `None` past the end.
     #[inline]
     pub fn get_mut(&mut self, i: usize) -> Option<&mut Option<Value>> {
-        self.0.get_mut(i)
+        self.0.get_mut(i).map(Slot::get_mut)
     }
 
     #[inline]
-    pub fn iter(&self) -> std::slice::Iter<'_, Option<Value>> {
-        self.0.iter()
+    pub fn iter(&self) -> std::iter::Map<std::slice::Iter<'_, Slot>, SlotRef<'_>> {
+        self.0.iter().map(Slot::get as SlotRef<'_>)
     }
 
     #[inline]
-    pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, Option<Value>> {
-        self.0.iter_mut()
+    pub fn iter_mut(&mut self) -> std::iter::Map<std::slice::IterMut<'_, Slot>, SlotMut<'_>> {
+        self.0.iter_mut().map(Slot::get_mut as SlotMut<'_>)
+    }
+
+    /// The values the table holds itself (not its frames' variables): what
+    /// the cycle collector visits through the table.
+    pub(crate) fn owned(&self) -> impl Iterator<Item = &Value> {
+        self.0.iter().filter_map(|s| match s {
+            Slot::Val(v) => v.as_ref(),
+            Slot::Ind(_) => None,
+        })
+    }
+
+    /// Whether slot `i` is a frame's compiled variable.
+    #[inline]
+    #[must_use]
+    pub fn is_indirect(&self, i: usize) -> bool {
+        matches!(self.0.get(i), Some(Slot::Ind(_)))
+    }
+
+    /// Whether slot `i` is the compiled variable at `cv`.
+    #[inline]
+    pub(crate) fn points_at(&self, i: usize, cv: *const CvSlot) -> bool {
+        matches!(self.0.get(i), Some(Slot::Ind(p)) if std::ptr::eq(p.as_ptr(), cv))
+    }
+
+    /// Makes slot `i` the compiled variable `cv` (its own value, if any,
+    /// is the caller's to have taken first: dropped here).
+    #[inline]
+    pub(crate) fn point_at(&mut self, i: usize, cv: NonNull<CvSlot>) {
+        if let Some(s) = self.0.get_mut(i) {
+            *s = Slot::Ind(cv);
+        }
+    }
+
+    /// Makes slot `i` a value of the table's own again, `v`.
+    #[inline]
+    pub(crate) fn set_own(&mut self, i: usize, v: Option<Value>) {
+        if let Some(s) = self.0.get_mut(i) {
+            *s = Slot::Val(v);
+        }
     }
 
     /// Grows (with undefined slots) or shrinks to `n` slots.
     #[inline]
     pub fn resize(&mut self, n: usize) {
-        self.0.resize(n, None);
+        self.0.resize_with(n, || Slot::Val(None));
     }
 
     #[inline]
     pub fn push(&mut self, v: Option<Value>) {
-        self.0.push(v);
+        self.0.push(Slot::Val(v));
     }
 
     #[inline]
@@ -257,7 +377,7 @@ impl VarSlots {
     /// frame's table, refilling it for another function): never for
     /// reading or writing a variable's value.
     #[inline]
-    pub(crate) fn buffer_mut(&mut self) -> &mut Vec<Option<Value>> {
+    pub(crate) fn buffer_mut(&mut self) -> &mut Vec<Slot> {
         &mut self.0
     }
 }
@@ -265,7 +385,7 @@ impl VarSlots {
 impl From<Vec<Option<Value>>> for VarSlots {
     #[inline]
     fn from(v: Vec<Option<Value>>) -> Self {
-        VarSlots(v)
+        VarSlots(v.into_iter().map(Slot::Val).collect())
     }
 }
 
@@ -273,30 +393,30 @@ impl std::ops::Index<usize> for VarSlots {
     type Output = Option<Value>;
     #[inline]
     fn index(&self, i: usize) -> &Option<Value> {
-        &self.0[i]
+        self.0[i].get()
     }
 }
 
 impl std::ops::IndexMut<usize> for VarSlots {
     #[inline]
     fn index_mut(&mut self, i: usize) -> &mut Option<Value> {
-        &mut self.0[i]
+        self.0[i].get_mut()
     }
 }
 
 impl<'a> IntoIterator for &'a VarSlots {
     type Item = &'a Option<Value>;
-    type IntoIter = std::slice::Iter<'a, Option<Value>>;
+    type IntoIter = std::iter::Map<std::slice::Iter<'a, Slot>, SlotRef<'a>>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.iter()
+        self.iter()
     }
 }
 
 impl<'a> IntoIterator for &'a mut VarSlots {
     type Item = &'a mut Option<Value>;
-    type IntoIter = std::slice::IterMut<'a, Option<Value>>;
+    type IntoIter = std::iter::Map<std::slice::IterMut<'a, Slot>, SlotMut<'a>>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.iter_mut()
+        self.iter_mut()
     }
 }
 
@@ -3297,6 +3417,8 @@ impl Frame {
 
 impl Drop for Frame {
     fn drop(&mut self) {
+        // No table slot may name a variable about to be freed.
+        self.leave_symtab();
         if self.scopes_borrowed {
             std::mem::forget(self.scope.take());
             std::mem::forget(self.called.take());
@@ -3548,6 +3670,7 @@ impl Frame {
     /// and a variable store shared with another frame is left to that
     /// frame and replaced.
     pub fn clear_for_pool(&mut self, empty_code: &Rc<Code>) {
+        self.leave_symtab();
         self.slots.clear_tmps_buffer();
         clear_frame_buffer(&mut self.iters);
         clear_frame_buffer(&mut self.fins);
@@ -3892,6 +4015,7 @@ impl Frame {
     #[inline(always)]
     #[allow(clippy::inline_always)] // part of every return
     fn clear_slots_for_reuse(&mut self) {
+        self.leave_symtab();
         for t in self.slots.tmps_mut() {
             release_slot(std::mem::take(t));
         }
@@ -4218,6 +4342,7 @@ impl Frame {
     #[inline(always)]
     #[allow(clippy::inline_always)] // part of every return
     pub(crate) fn release_returning(&mut self, caller_this: Option<&Obj>, empty_code: &Rc<Code>) {
+        self.leave_symtab();
         if self.direct_releasable() {
             self.release_direct_tmps();
             for slot in self.slots.cvs_mut() {
@@ -4599,6 +4724,7 @@ impl Frame {
     /// Re-initializes an existing frame when `cvs` and `tmps` already have the right lengths.
     #[inline(always)]
     pub(crate) fn reinit_same_call(&mut self, code: &Rc<Code>, kind: FrameKind) {
+        self.leave_symtab();
         self.call_state &= !CS_RELEASED;
         self.kind = kind;
         self.ip = 0;
@@ -4690,13 +4816,13 @@ impl Frame {
             let vs = rc_mut.get_mut();
             vs.slots.clear();
             vs.names.share(&code);
-            refill_with(vs.slots.buffer_mut(), ncv, || None);
+            refill_with(vs.slots.buffer_mut(), ncv, || Slot::Val(None));
             // (The store has slots and names now: `ready_released_for`
             // must look at it.)
             self.vars_used.set(true);
         } else {
             let mut vs = VarStore::for_code(&code);
-            refill_with(vs.slots.buffer_mut(), ncv, || None);
+            refill_with(vs.slots.buffer_mut(), ncv, || Slot::Val(None));
             drop(self.set_vars(Rc::new(RefCell::new(vs))));
         }
     }
@@ -4814,6 +4940,35 @@ impl Frame {
         }
     }
 
+    /// Turns the table's slots that are this frame's compiled variables
+    /// back into values of the table's own, the variables' values moved
+    /// there (`zend_detach_symbol_table`): before the variables are
+    /// released, reused or dropped, so that no slot names a variable that
+    /// is gone. The values stay the table's (an included file's variables
+    /// are the caller's scope's).
+    pub(crate) fn leave_symtab(&mut self) {
+        if !self.symtab_attached {
+            return;
+        }
+        let Ok(mut st) = self.vars_store.try_borrow_mut() else {
+            debug_assert!(false, "symbol table borrowed while its frame is left");
+            return;
+        };
+        let (symtab_slots, symtab_slots_of) = symtab_map(&self.cold);
+        let valid = std::ptr::eq(symtab_slots_of, Rc::as_ptr(&self.vars_store));
+        let cvs = self.slots.cvs_mut();
+        for (i, name) in self.code.cv_names.iter().enumerate().take(cvs.len()) {
+            let Some(idx) = mapped_slot(symtab_slots, valid, &mut st, i, name) else {
+                continue;
+            };
+            let idx = idx as usize;
+            if st.slots.points_at(idx, std::ptr::from_ref(&cvs[i])) {
+                let v = cvs[i].as_mut().take();
+                st.slots.set_own(idx, v);
+            }
+        }
+    }
+
     /// Attaches the symbol table to this frame on demand (`zend_attach_symbol_table`),
     /// populating it from the current CV slots.
     pub fn attach_symbol_table(&mut self) {
@@ -4840,9 +4995,7 @@ impl Frame {
             record_slot(&mut symtab_slots, i, slot, self.code.cv_names.len());
             let slot = slot as usize;
             if slot < st.slots.len() {
-                if let Some(val) = self.slots.cvs().get(i).and_then(CvSlot::get) {
-                    st.slots[slot] = Some(val.clone());
-                }
+                point_cv(&mut st.slots, slot, self.slots.cvs(), i, false);
             }
         }
         drop(st);
@@ -4874,6 +5027,17 @@ impl Frame {
             let Some(idx) = mapped_slot(symtab_slots, valid, &mut st, i, name) else {
                 continue;
             };
+            if st.slots.is_indirect(idx as usize) {
+                // The variable holds the value already: the table's slot
+                // keeps none (as below), and names it no more.
+                if st
+                    .slots
+                    .points_at(idx as usize, cv_ptr(self.slots.cvs(), i))
+                {
+                    st.slots.set_own(idx as usize, None);
+                }
+                continue;
+            }
             let Some(sv) = st.slots.get_mut(idx as usize) else {
                 continue;
             };
@@ -4899,6 +5063,34 @@ impl Frame {
         let mut st = self.vars_store.borrow_mut();
         // As in `sync_cvs_to_symtab`: the slots from the map while it is
         // the table's, the rest by name.
+        let mut done = 0;
+        if valid {
+            let n = self.code.cv_names.len();
+            let cvs = self.slots.cvs();
+            for (i, &slot) in symtab_slots.iter().enumerate().take(n.min(cvs.len())) {
+                if (slot as usize) >= st.slots.len() {
+                    break;
+                }
+                done += 1;
+                point_cv(&mut st.slots, slot as usize, cvs, i, true);
+            }
+        }
+        for (i, name) in self.code.cv_names.iter().enumerate().skip(done) {
+            if let Some(slot) = mapped_slot(symtab_slots, valid, &mut st, i, name) {
+                if (slot as usize) < st.slots.len() {
+                    point_cv(&mut st.slots, slot as usize, self.slots.cvs(), i, true);
+                }
+            }
+        }
+    }
+
+    /// The former body of [`Frame::sync_from_symbol_table`], kept for
+    /// reference while the indirection settles: unused.
+    #[allow(dead_code)]
+    fn sync_from_symbol_table_copying(&mut self) {
+        let (symtab_slots, symtab_slots_of) = symtab_map(&self.cold);
+        let valid = std::ptr::eq(symtab_slots_of, Rc::as_ptr(&self.vars_store));
+        let mut st = self.vars_store.borrow_mut();
         let mut done = 0;
         if valid {
             let n = self.code.cv_names.len();
@@ -4952,7 +5144,19 @@ impl Frame {
         let cvs = self.slots.cvs();
         let mut done = 0;
         if valid {
-            for (&slot, cv) in symtab_slots.iter().zip(cvs).take(self.code.cv_names.len()) {
+            for (i, (&slot, cv)) in symtab_slots
+                .iter()
+                .zip(cvs)
+                .enumerate()
+                .take(self.code.cv_names.len())
+            {
+                if st.slots.is_indirect(slot as usize) {
+                    // This frame's variable, or another frame's: claimed
+                    // (the running frame's variable is the name's).
+                    done += 1;
+                    point_cv(&mut st.slots, slot as usize, cvs, i, false);
+                    continue;
+                }
                 let Some(t) = st.slots.get_mut(slot as usize) else {
                     break;
                 };
@@ -4971,6 +5175,10 @@ impl Frame {
         for (i, name) in self.code.cv_names.iter().enumerate().skip(done) {
             if let Some(slot) = mapped_slot(symtab_slots, valid, &mut st, i, name) {
                 let slot = slot as usize;
+                if slot < st.slots.len() && st.slots.is_indirect(slot) {
+                    point_cv(&mut st.slots, slot, self.slots.cvs(), i, false);
+                    continue;
+                }
                 if slot < st.slots.len() {
                     // A CV that is `None` was never assigned in this frame
                     // (e.g. cleared by `clear_cv_for_symtab_slot` ahead of an
@@ -5012,7 +5220,7 @@ impl Frame {
             let idx = mapped_slot(symtab_slots, valid, &mut st, cv as usize, name);
             if let Some(idx) = idx {
                 let idx = idx as usize;
-                if idx < st.slots.len() {
+                if idx < st.slots.len() && !st.slots.is_indirect(idx) {
                     if let Some(old) = std::mem::replace(&mut st.slots[idx], None) {
                         crate::gc::release_duplicate(old);
                     }
@@ -5029,6 +5237,10 @@ impl Frame {
         self.vars_used.set(true);
         if self.symtab_attached && Rc::ptr_eq(store, &self.vars_store) {
             let st = self.vars_store.borrow();
+            if st.slots.is_indirect(sym_idx) {
+                // The slot is a variable: no copy to clear.
+                return;
+            }
             if let Some(name) = st.names.get(sym_idx) {
                 if self
                     .code
@@ -5078,6 +5290,12 @@ impl Frame {
                 None => st.find_or_add(name.as_bytes()),
             };
             let idx = idx as usize;
+            if st.slots.is_indirect(idx) {
+                // The table's slot is a variable: this one, written
+                // already, or another frame's, which this one replaces.
+                point_cv(&mut st.slots, idx, self.slots.cvs(), cv as usize, false);
+                return;
+            }
             if let Some(slot) = st.slots.get_mut(idx) {
                 // Every write of a compiled variable of an attached frame
                 // (the top level of an included file, a function that used
