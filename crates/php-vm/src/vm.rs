@@ -246,6 +246,13 @@ impl VarSlots {
         self.0.clear();
     }
 
+    /// The buffer's capacity (what a recycled table keeps).
+    #[inline]
+    #[must_use]
+    pub fn capacity(&self) -> usize {
+        self.0.capacity()
+    }
+
     /// The buffer itself, for the store's own life cycle (recycling a
     /// frame's table, refilling it for another function): never for
     /// reading or writing a variable's value.

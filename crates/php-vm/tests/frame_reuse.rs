@@ -77,7 +77,9 @@ fn oversized_frame_buffers_are_released_and_values_dropped() {
     frame.cold_mut().silence_saved.resize(1024, 1);
     {
         let mut vars = frame.vars().borrow_mut();
-        vars.slots.resize(1024, Some(Value::Str(value.clone())));
+        while vars.slots.len() < 1024 {
+            vars.slots.push(Some(Value::Str(value.clone())));
+        }
         vars.names.to_mut().resize(1024, value);
     }
     let class = vm.classes[&ZStr::from("stdclass")].clone();
