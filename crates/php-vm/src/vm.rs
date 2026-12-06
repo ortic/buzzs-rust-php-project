@@ -3938,6 +3938,7 @@ impl Frame {
         self.observed = false;
         self.observer_hidden = false;
         self.call_state = 0;
+        self.claim_symtab();
         true
     }
 
@@ -4882,7 +4883,7 @@ impl Frame {
         let ntmps = code.num_tmps as usize;
         let niters = code.num_iters as usize;
         let nfin = code.num_finally as usize;
-        Frame {
+        let mut f = Frame {
             slots: FrameSlots::from_vecs(
                 if ntmps == 0 {
                     Vec::new()
@@ -4937,6 +4938,54 @@ impl Frame {
             magic_name: None,
             observed: false,
             observer_hidden: false,
+        };
+        // The table's slots become the variables (`zend_attach_symbol_table`).
+        f.claim_symtab();
+        f
+    }
+
+    /// Whether a slot of `st` (this frame's table) is compiled variable
+    /// `i` itself (`IS_INDIRECT`): its value is then the table's one
+    /// handle, not a second copy. Through the frame's slot map when it is
+    /// the table's, else by a scan.
+    pub(crate) fn cv_is_table_slot(&self, i: usize, st: &VarStore) -> bool {
+        let p = cv_ptr(self.slots.cvs(), i);
+        if p.is_null() {
+            return false;
+        }
+        let (map, of) = symtab_map(&self.cold);
+        if std::ptr::eq(of, Rc::as_ptr(&self.vars_store)) {
+            if let Some(&s) = map.get(i) {
+                return st.slots.points_at(s as usize, p);
+            }
+            if map.is_empty() {
+                return st.slots.points_at(i, p);
+            }
+        }
+        (0..st.slots.len()).any(|s| st.slots.points_at(s, p))
+    }
+
+    /// Points each table slot of this attached frame's compiled variables
+    /// at the variable (the variables hold the table's values already, as
+    /// `with_vars` copies them): from its first op on, the frame's writes
+    /// are the table's, and no older frame's variable stands for a name
+    /// this frame has.
+    pub(crate) fn claim_symtab(&mut self) {
+        if !self.symtab_attached {
+            return;
+        }
+        let Ok(mut st) = self.vars_store.try_borrow_mut() else {
+            return;
+        };
+        let (symtab_slots, symtab_slots_of) = symtab_map(&self.cold);
+        let valid = std::ptr::eq(symtab_slots_of, Rc::as_ptr(&self.vars_store));
+        let cvs = self.slots.cvs();
+        for (i, name) in self.code.cv_names.iter().enumerate().take(cvs.len()) {
+            if let Some(idx) = mapped_slot(symtab_slots, valid, &mut st, i, name) {
+                if (idx as usize) < st.slots.len() {
+                    point_cv(&mut st.slots, idx as usize, cvs, i, false);
+                }
+            }
         }
     }
 
@@ -6244,91 +6293,99 @@ impl Vm {
             ) {
                 return true;
             }
-            // (A `global` statement runs in a function: the global scope's
-            // frame is below it, on the root stack.)
-            if self.resumers.is_empty() && self.frames.len() < 2 {
-                return false;
-            }
-            // The frame the generic bind would synchronise, on the root
-            // stack (by the fields: a borrow apart from `global_main_cv`).
-            let root = self.resumers.first().unwrap_or(&self.frames);
-            let Some(top) =
-                Self::scope_top_in(root, Rc::as_ptr(&self.globals), &self.global_top_hint)
-            else {
-                return false;
-            };
-            let Some(main) = root.get(top) else {
-                return false;
-            };
-            // A `global` statement does not attach the main frame's
-            // symbol table any more: the cold bind (`Vm::global_slot_lazy_ref`)
-            // shares one reference between the global slot and main's
-            // compiled variable, and the checks below prove that state
-            // still holds. An attached frame (include/`eval`, or one
-            // attached by an older path) keeps its own check.
-            let attached = main.symtab_attached;
-            if !Rc::ptr_eq(&main.vars_store, &self.globals)
-                || (attached
-                    && !std::ptr::eq(symtab_map(&main.cold).1, Rc::as_ptr(&main.vars_store)))
-            {
-                return false;
-            }
-            // The main frame's variable of this name, if it has one: the
-            // one whose recorded slot is `idx` (none recorded: each
-            // variable has the slot of its own number).
-            //
-            // A variable at another slot is found by its name: the slot
-            // the table has under that name is `idx`, so the variable
-            // recorded at `idx` is the one of that name, if any
-            // (`OpArray::cv_named`, not a scan of the recorded slots).
-            let names = &main.code.cv_names;
-            let main_slots = symtab_map(&main.cold).0;
-            let main_cv = if !attached {
-                // The unattached main frame's variable of this name, by
-                // its name: the table's slot under it is `idx`, and the
-                // frame's recorded slot list is not live until the
-                // attach (`Frame::with_vars` pre-records it, the map is
-                // checked at the attach). Remembered per cache entry for
-                // this main code; its name is compared below.
-                let entry = &mut self.global_main_cv[e];
-                if entry.0 == addr && std::ptr::eq(entry.1.as_ptr(), Rc::as_ptr(&main.code)) {
-                    (entry.2 != NO_MAIN_CV).then_some(entry.2 as usize)
-                } else {
-                    main_cv_miss(entry, addr, &main.code, bytes).map(|i| i as usize)
+            // A slot that is a running frame's variable (`IS_INDIRECT`,
+            // `Frame::claim_symtab`) has no copy in that frame to prove
+            // unchanged: the frame's variable is the slot. Otherwise the
+            // newest frame of the global scope may hold a newer value of
+            // its own, which the generic bind would copy in first.
+            if !st.slots.is_indirect(idx) {
+                // (A `global` statement runs in a function: the global scope's
+                // frame is below it, on the root stack.)
+                if self.resumers.is_empty() && self.frames.len() < 2 {
+                    return false;
                 }
-            } else if main_slots.is_empty() {
-                (idx < names.len()).then_some(idx)
-            } else {
-                // The name's variable in this code, as found last time
-                // (`global_main_cv`), else by name.
-                let entry = &mut self.global_main_cv[e];
-                let cached =
+                // The frame the generic bind would synchronise, on the root
+                // stack (by the fields: a borrow apart from `global_main_cv`).
+                let root = self.resumers.first().unwrap_or(&self.frames);
+                let Some(top) =
+                    Self::scope_top_in(root, Rc::as_ptr(&self.globals), &self.global_top_hint)
+                else {
+                    return false;
+                };
+                let Some(main) = root.get(top) else {
+                    return false;
+                };
+                // A `global` statement does not attach the main frame's
+                // symbol table any more: the cold bind (`Vm::global_slot_lazy_ref`)
+                // shares one reference between the global slot and main's
+                // compiled variable, and the checks below prove that state
+                // still holds. An attached frame (include/`eval`, or one
+                // attached by an older path) keeps its own check.
+                let attached = main.symtab_attached;
+                if !Rc::ptr_eq(&main.vars_store, &self.globals)
+                    || (attached
+                        && !std::ptr::eq(symtab_map(&main.cold).1, Rc::as_ptr(&main.vars_store)))
+                {
+                    return false;
+                }
+                // The main frame's variable of this name, if it has one: the
+                // one whose recorded slot is `idx` (none recorded: each
+                // variable has the slot of its own number).
+                //
+                // A variable at another slot is found by its name: the slot
+                // the table has under that name is `idx`, so the variable
+                // recorded at `idx` is the one of that name, if any
+                // (`OpArray::cv_named`, not a scan of the recorded slots).
+                let names = &main.code.cv_names;
+                let main_slots = symtab_map(&main.cold).0;
+                let main_cv = if !attached {
+                    // The unattached main frame's variable of this name, by
+                    // its name: the table's slot under it is `idx`, and the
+                    // frame's recorded slot list is not live until the
+                    // attach (`Frame::with_vars` pre-records it, the map is
+                    // checked at the attach). Remembered per cache entry for
+                    // this main code; its name is compared below.
+                    let entry = &mut self.global_main_cv[e];
                     if entry.0 == addr && std::ptr::eq(entry.1.as_ptr(), Rc::as_ptr(&main.code)) {
+                        (entry.2 != NO_MAIN_CV).then_some(entry.2 as usize)
+                    } else {
+                        main_cv_miss(entry, addr, &main.code, bytes).map(|i| i as usize)
+                    }
+                } else if main_slots.is_empty() {
+                    (idx < names.len()).then_some(idx)
+                } else {
+                    // The name's variable in this code, as found last time
+                    // (`global_main_cv`), else by name.
+                    let entry = &mut self.global_main_cv[e];
+                    let cached = if entry.0 == addr
+                        && std::ptr::eq(entry.1.as_ptr(), Rc::as_ptr(&main.code))
+                    {
                         (entry.2 != NO_MAIN_CV).then_some(entry.2)
                     } else {
                         main_cv_miss(entry, addr, &main.code, bytes)
                     };
-                match cached {
-                    Some(i)
-                        if main_slots
-                            .get(i as usize)
-                            .is_some_and(|&s| s as usize == idx) =>
-                    {
-                        Some(i as usize)
+                    match cached {
+                        Some(i)
+                            if main_slots
+                                .get(i as usize)
+                                .is_some_and(|&s| s as usize == idx) =>
+                        {
+                            Some(i as usize)
+                        }
+                        // Recorded elsewhere: the generic bind.
+                        Some(_) => return false,
+                        None => None,
                     }
-                    // Recorded elsewhere: the generic bind.
-                    Some(_) => return false,
-                    None => None,
-                }
-            };
-            if let Some(i) = main_cv {
-                if names.get(i).is_none_or(|n| n != name) {
-                    return false;
-                }
-                match main.slots.cvs().get(i).and_then(CvSlot::get) {
-                    None => {}
-                    Some(Value::Reference(m)) if PhpRef::ptr_eq(m, r) => {}
-                    Some(_) => return false,
+                };
+                if let Some(i) = main_cv {
+                    if names.get(i).is_none_or(|n| n != name) {
+                        return false;
+                    }
+                    match main.slots.cvs().get(i).and_then(CvSlot::get) {
+                        None => {}
+                        Some(Value::Reference(m)) if PhpRef::ptr_eq(m, r) => {}
+                        Some(_) => return false,
+                    }
                 }
             }
             r.clone()

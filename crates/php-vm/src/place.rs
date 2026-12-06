@@ -3350,7 +3350,7 @@ impl Vm {
             let v = match v {
                 Value::Reference(r)
                     if r.refcount() == 1
-                        || r.refcount() as usize == 1 + self.global_ref_mirrors(n, r) =>
+                        || r.refcount() as usize == 1 + self.global_ref_mirrors(n, r, &st) =>
                 {
                     r.get()
                 }
@@ -3373,17 +3373,25 @@ impl Vm {
     /// a second handle of their table slot's value, see
     /// [`Frame::attach_symbol_table`](crate::vm::Frame::attach_symbol_table)).
     #[cold]
-    fn global_ref_mirrors(&self, name: &ZStr, r: &PhpRef) -> usize {
+    fn global_ref_mirrors(&self, name: &ZStr, r: &PhpRef, st: &VarStore) -> usize {
         self.walk_frames()
             .filter(|f| Rc::ptr_eq(f.vars_store(), &self.globals))
             .filter(|f| {
-                f.code()
+                let Some(i) = f
+                    .code()
                     .cv_names
                     .iter()
                     .position(|n| n.as_bytes() == name.as_bytes())
-                    .and_then(|i| f.slots.cvs().get(i))
+                else {
+                    return false;
+                };
+                f.slots
+                    .cvs()
+                    .get(i)
                     .and_then(crate::vm::CvSlot::get)
                     .is_some_and(|v| matches!(v, Value::Reference(c) if PhpRef::ptr_eq(c, r)))
+                    // The variable the table's slot is: the table's handle.
+                    && !f.cv_is_table_slot(i, st)
             })
             .count()
     }
@@ -3406,7 +3414,11 @@ impl Vm {
                     continue;
                 }
                 let slot = st.find(name.as_bytes()).map(|s| s as usize);
-                if slot.is_some_and(|s| holds(st.slots.get(s).and_then(Option::as_ref))) {
+                // (A slot that is the variable itself holds no second
+                // handle.)
+                if slot.is_some_and(|s| {
+                    !st.slots.is_indirect(s) && holds(st.slots.get(s).and_then(Option::as_ref))
+                }) {
                     n += 1;
                 }
             }
