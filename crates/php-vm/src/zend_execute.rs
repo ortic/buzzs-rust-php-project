@@ -9252,6 +9252,30 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
             },
             _ => value,
         };
+        // `$this->$name = v` / `$o->$name = v` into a plain declared slot:
+        // the name and the object borrowed from their slots (neither can
+        // change during a plain store), no full write.
+        let value = match target {
+            Some(o)
+                if T2 != IS_CONST
+                    && (T1 == IS_UNUSED || (T1 == IS_CV && vm.error_handlers.is_empty())) =>
+            {
+                match (*ex_var(ex, (*opline).op2)).as_str() {
+                    Some(name) => match Vm::write_plain_property(o, name, value, used) {
+                        Ok(r) => {
+                            if let Some(r) = r {
+                                ptr::write(ex_var(ex, (*opline).result), r);
+                            }
+                            poll_destructors(vm)?;
+                            return Ok(Flow::Next(opline.add(2)));
+                        }
+                        Err(v) => v,
+                    },
+                    None => value,
+                }
+            }
+            _ => value,
+        };
         let name = if T2 == IS_CONST {
             (*rt_constant(opline, (*opline).op2))
                 .as_str()

@@ -1274,6 +1274,50 @@ impl Vm {
         )
     }
 
+    /// The first step of [`Vm::write_property_ex`]: `$o->name = v` stored
+    /// straight into a plain declared slot ([`Vm::plain_property_slot`]),
+    /// the result (a copy of `v`) when `need_result`; `Err(v)` when the
+    /// property needs the full write. Inlined into the `ASSIGN_OBJ`
+    /// handler, whose hot path it is.
+    #[allow(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn write_plain_property(
+        o: &Obj,
+        name: &ZStr,
+        v: Value,
+        need_result: bool,
+    ) -> Result<Option<Value>, Value> {
+        if v.ty_in(php_runtime::tymask::REFERENCE) {
+            return Err(v);
+        }
+        let data = object::data(o);
+        let Some(slot) = Self::plain_property_slot(data, name, true, None) else {
+            return Err(v);
+        };
+        let mut slots = data.slots.borrow_mut();
+        let Some(cell) = slots.get_mut(slot) else {
+            return Err(v);
+        };
+        let ret = if need_result { Some(v.clone()) } else { None };
+        let mut old = None;
+        match cell.as_opt_mut() {
+            Some(cur) => {
+                if cur.is_plain() && v.is_plain() {
+                    *cur = v;
+                } else {
+                    old = Some(std::mem::replace(cur, v));
+                }
+            }
+            None => {
+                *cell = v;
+            }
+        }
+        drop(slots);
+        drop(old);
+        data.set_slot_unset(slot, false);
+        Ok(ret)
+    }
+
     /// [`Vm::write_property`]; `caller_temps` counts the handles to `o`
     /// the caller holds only as temporaries; when `!need_result` the assigned
     /// value is moved directly into storage with no extra clone/drop.
@@ -1286,32 +1330,10 @@ impl Vm {
         caller_temps: usize,
         need_result: bool,
     ) -> VmResult<Option<Value>> {
-        if !v.ty_in(php_runtime::tymask::REFERENCE) {
-            let data = object::data(o);
-            if let Some(slot) = Self::plain_property_slot(data, name, true, None) {
-                let mut slots = data.slots.borrow_mut();
-                if let Some(cell) = slots.get_mut(slot) {
-                    let ret = if need_result { Some(v.clone()) } else { None };
-                    let mut old = None;
-                    match cell.as_opt_mut() {
-                        Some(cur) => {
-                            if cur.is_plain() && v.is_plain() {
-                                *cur = v;
-                            } else {
-                                old = Some(std::mem::replace(cur, v));
-                            }
-                        }
-                        None => {
-                            *cell = v;
-                        }
-                    }
-                    drop(slots);
-                    drop(old);
-                    data.set_slot_unset(slot, false);
-                    return Ok(ret);
-                }
-            }
-        }
+        let v = match Self::write_plain_property(o, name, v, need_result) {
+            Ok(ret) => return Ok(ret),
+            Err(v) => v,
+        };
         // The lazy-object init runs only for objects that can be lazy:
         // with the LAZY flag clear the state is stably `None` (every
         // writer brackets its change with the flag), so

@@ -8480,3 +8480,100 @@ array(2) {
 "#####
     );
 }
+
+#[test]
+fn dynamic_property_names_match_php() {
+    // `$this->$k = v` / `$o->$k = v`: the direct store into a plain
+    // declared slot and every case that needs the full write.
+    assert_eq!(
+        run(r#####"<?php
+class P { public $a = 1; public $b; public int $t = 0; public readonly int $r; protected $p = 1; private $q = 2; public $u;
+  function set($k, $v) { $this->$k = $v; return $this; }
+  function setr($k, $v) { return $this->$k = $v; } }
+$p = new P; unset($p->u);
+foreach (['a' => 'x', 'b' => [1, 2], 'dyn' => 5, 'p' => 'pp', 'q' => 'qq', 'u' => 'back', 'a' => null] as $k => $v) { $p->set($k, $v); }
+echo $p->setr('a', 'res'), "\n";
+foreach ([['t', 'str'], ['t', '42'], ['r', 1], ['r', 2]] as [$k, $v]) { try { $p->set($k, $v); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; } }
+$o = new P; $k = 'a'; $o->$k = 'cv'; $k = 'zz'; $o->$k = 'dyn2'; $r = &$k; $o->$k = 'viaref'; unset($r);
+$k2 = 5; $o->$k2 = 'int'; $o->$undef = 'u';
+class D { function __destruct() { echo "destruct\n"; } }
+$o->a = new D; $k = 'a'; $o->$k = 1; echo "after\n";
+class M { public $x = 1; function __set($n, $v) { echo "__set $n\n"; } }
+$m = new M; unset($m->x); $k = 'x'; $m->$k = 3; $k = 'y'; $m->$k = 4; var_dump($m);
+class S { public $s; function __toString(): string { return 'a'; } } $o->{new S} = 'tostr';
+$arr = ['k' => 1]; $o->b = $arr; $o->b['k'] = 2; var_dump($arr, $p, $o);
+"#####),
+        r#####"
+Deprecated: Creation of dynamic property P::$dyn is deprecated in Standard input code on line 3
+res
+TypeError: Cannot assign string to property P::$t of type int
+Error: Cannot modify readonly property P::$r
+
+Deprecated: Creation of dynamic property P::$zz is deprecated in Standard input code on line 9
+
+Deprecated: Creation of dynamic property P::$5 is deprecated in Standard input code on line 10
+
+Warning: Undefined variable $undef in Standard input code on line 10
+
+Deprecated: Creation of dynamic property P::$ is deprecated in Standard input code on line 10
+destruct
+after
+__set x
+__set y
+object(M)#4 (0) {
+}
+array(1) {
+  ["k"]=>
+  int(1)
+}
+object(P)#1 (8) {
+  ["a"]=>
+  string(3) "res"
+  ["b"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  ["t"]=>
+  int(42)
+  ["r"]=>
+  int(1)
+  ["p":protected]=>
+  string(2) "pp"
+  ["q":"P":private]=>
+  string(2) "qq"
+  ["u"]=>
+  string(4) "back"
+  ["dyn"]=>
+  int(5)
+}
+object(P)#2 (9) {
+  ["a"]=>
+  string(5) "tostr"
+  ["b"]=>
+  array(1) {
+    ["k"]=>
+    int(2)
+  }
+  ["t"]=>
+  int(0)
+  ["r"]=>
+  uninitialized(int)
+  ["p":protected]=>
+  int(1)
+  ["q":"P":private]=>
+  int(2)
+  ["u"]=>
+  NULL
+  ["zz"]=>
+  string(6) "viaref"
+  ["5"]=>
+  string(3) "int"
+  [""]=>
+  string(1) "u"
+}
+"#####
+    );
+}
