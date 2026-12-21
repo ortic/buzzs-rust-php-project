@@ -1016,7 +1016,9 @@ impl Vm {
                 .any(|k| n.eq_ignore_ascii_case(k))
         };
         decl.methods.iter().any(|md| {
-            let Some(pm) = parent.find_method(md.name.as_bytes()) else {
+            // The table's key, made when the method was compiled: one
+            // lookup with its cached hash.
+            let Some(pm) = parent.methods.get(&md.lc_name) else {
                 return false;
             };
             if pm.visibility() == flags::PRIVATE {
