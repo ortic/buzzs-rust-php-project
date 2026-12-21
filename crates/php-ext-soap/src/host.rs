@@ -392,7 +392,8 @@ impl SoapHost for VmHost<'_> {
     fn fetch_class(&mut self, name: &[u8]) -> RtResult<Option<ZStr>> {
         match self.vm.lookup_class(&ZStr::from(name)) {
             Ok(Some(c)) => Ok(Some(c.name.clone())),
-            Ok(None) => Err(RuntimeError::Error(format!(
+            // Without `ZEND_FETCH_CLASS_EXCEPTION` an `E_ERROR`.
+            Ok(None) => Err(RuntimeError::Fatal(format!(
                 "Class \"{}\" not found",
                 String::from_utf8_lossy(name)
             ))),

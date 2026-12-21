@@ -23,6 +23,7 @@ use common::{output_matches, phpt_sections, soap_tests_dir, with_big_stack, Test
 /// They are exercised by the phpt runner once the extension is wired into
 /// the VM.
 const ENGINE_DEPENDENT: &[&str] = &[
+    "GHSA-2j6r-mvv5-p6pf.phpt",
     "GHSA-m33r-qmcv-p97q.phpt",
     "GHSA-q23r-hr55-xmpg-wsdl.phpt",
     "GHSA-q23r-hr55-xmpg.phpt",
@@ -55,6 +56,7 @@ const ENGINE_DEPENDENT: &[&str] = &[
     "bugs/gh22895.phpt",
     "bugs/segfault_assertion_props.phpt",
     "classmap004.phpt",
+    "classmap_class_not_found_nul_byte.phpt",
     "classmap_private_property_packed_array.phpt",
     "gh25303.phpt",
     "gh15711.phpt",
@@ -68,6 +70,11 @@ const ENGINE_DEPENDENT: &[&str] = &[
     "server009.phpt",
     "server030.phpt",
     "server031.phpt",
+    "error_handler_keeps_status_line.phpt",
+    "soapaction_empty_body_rpc_params.phpt",
+    "soapaction_empty_body_rpc_soap12.phpt",
+    "unwind_error_handler_001.phpt",
+    "unwind_error_handler_002.phpt",
 ];
 
 /// Outcome of one test.

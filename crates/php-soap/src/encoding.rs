@@ -1606,8 +1606,10 @@ impl<'h> EncodeCtx<'h> {
             let r = self.host.call_callable(&cb, std::slice::from_ref(data))?;
             if let php_runtime::Owned::Str(s) = r.into_owned() {
                 if let Ok(parsed) = Doc::parse(s.as_bytes()) {
-                    if let Some(first) = parsed.first_top() {
-                        ret = Some(doc.import(&parsed, first));
+                    // A DOCTYPE or processing instruction before the root is
+                    // skipped.
+                    if let Some(root) = parsed.root() {
+                        ret = Some(doc.import(&parsed, root));
                     }
                 }
             }

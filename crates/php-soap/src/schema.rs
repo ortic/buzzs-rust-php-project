@@ -9,6 +9,7 @@
 //! [`SdlType`]s, encoders, elements, groups and attributes, then resolves
 //! references in a second pass (`schema_pass2`).
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use php_runtime::numeric::{is_numeric_string_ex, Number};
@@ -1549,14 +1550,15 @@ impl LoadCtx<'_> {
 
     /// `schema_pass2`.
     pub fn schema_pass2(&mut self) -> SoapResult<()> {
-        if let Some(mut attrs) = self.attributes.take() {
-            // The fixup of a global attribute reads the other global
-            // attributes: run it against a snapshot.
-            let snapshot = attrs.clone();
-            for a in attrs.values_mut() {
-                Self::attribute_fixup_with(&snapshot, a);
+        for p in 0..self.attributes.as_ref().map_or(0, ZHash::slots) {
+            let entry = self.attributes.as_ref().and_then(|a| a.slot(p));
+            let Some(mut a) = entry.map(|(_, v)| v.clone()) else {
+                continue;
+            };
+            self.attribute_fixup(&mut a)?;
+            if let Some((_, slot)) = self.attributes.as_mut().and_then(|t| t.slot_mut(p)) {
+                *slot = a;
             }
-            self.attributes = Some(attrs);
         }
         let groups: Vec<TypeId> = self
             .attribute_groups
@@ -1593,48 +1595,38 @@ impl LoadCtx<'_> {
         Ok(())
     }
 
-    /// `schema_attribute_fixup` against the global attribute table.
-    fn attribute_fixup_with(globals: &ZHash<SdlAttribute>, attr: &mut SdlAttribute) {
-        let Some(r) = attr.ref_.clone() else {
-            return;
-        };
-        if let Some(tmp) = find_by_ref(globals, &r) {
-            let mut tmp = tmp.clone();
-            Self::attribute_fixup_with(globals, &mut tmp);
-            if attr.name.is_none() {
-                attr.name.clone_from(&tmp.name);
+    /// `schema_attribute_fixup`. The references are followed first and
+    /// filled in from the last; the global attributes among them are
+    /// resolved for good.
+    fn attribute_fixup(&mut self, attr: &mut SdlAttribute) -> SoapResult<()> {
+        let mut next = attr.ref_.clone();
+        let mut chain = Vec::new();
+        let mut seen = HashSet::new();
+        while let (Some(r), Some(globals)) = (next, self.attributes.as_ref()) {
+            let Some(key) = find_key_by_ref(globals, &r) else {
+                break;
+            };
+            if !seen.insert(key.to_owned()) {
+                bail!("Parsing Schema: recursive attribute 'ref' attribute '{r}'");
             }
-            if attr.namens.is_none() {
-                attr.namens.clone_from(&tmp.namens);
-            }
-            if attr.def.is_none() {
-                attr.def.clone_from(&tmp.def);
-            }
-            if attr.fixed.is_none() {
-                attr.fixed.clone_from(&tmp.fixed);
-            }
-            if attr.form == Form::Default {
-                attr.form = tmp.form;
-            }
-            if attr.use_ == AttrUse::Default {
-                attr.use_ = tmp.use_;
-            }
-            if tmp.extra.is_some() {
-                attr.extra.clone_from(&tmp.extra);
-            }
-            attr.encode = tmp.encode;
+            next = globals.get(key).and_then(|a| a.ref_.clone());
+            chain.push(key.to_owned());
         }
-        if attr.name.is_none() {
-            attr.name = Some(match r.rfind(':') {
-                Some(p) => r[p + 1..].to_owned(),
-                None => r.clone(),
-            });
+        let mut target: Option<SdlAttribute> = None;
+        for key in chain.iter().rev() {
+            if let Some(a) = self.attributes.as_mut().and_then(|t| t.get_mut(key)) {
+                resolve_attribute(a, target.as_ref());
+                target = Some(a.clone());
+            }
         }
-        attr.ref_ = None;
+        resolve_attribute(attr, target.as_ref());
+        Ok(())
     }
 
-    fn global_attributes(&self) -> ZHash<SdlAttribute> {
-        self.attributes.clone().unwrap_or_default()
+    /// `schema_check_depth(++ctx->fixupDepth)`.
+    fn enter_fixup(&mut self) -> SoapResult<()> {
+        self.fixup_depth += 1;
+        check_depth(self.fixup_depth)
     }
 
     /// `schema_attributegroup_fixup`: copies the attributes of the referenced
@@ -1644,17 +1636,19 @@ impl LoadCtx<'_> {
         ref_: &str,
         out: &mut Vec<(String, SdlAttribute)>,
     ) -> SoapResult<()> {
+        self.enter_fixup()?;
         let Some(groups) = self.attribute_groups.as_ref() else {
+            self.fixup_depth -= 1;
             return Ok(());
         };
         let Some(&tmp) = find_by_ref(groups, ref_) else {
+            self.fixup_depth -= 1;
             return Ok(());
         };
         if self.fixup_in_progress.contains(&tmp) {
             bail!("Parsing Schema: recursive attributeGroup 'ref' attribute '{ref_}'");
         }
         self.fixup_in_progress.insert(tmp);
-        let globals = self.global_attributes();
         let mut pos = 0;
         loop {
             let entry = self.sdl.ty(tmp).attributes.as_ref().and_then(|a| {
@@ -1667,7 +1661,7 @@ impl LoadCtx<'_> {
             pos = p + 1;
             match key {
                 ZKey::Str(k) => {
-                    Self::attribute_fixup_with(&globals, &mut a);
+                    self.attribute_fixup(&mut a)?;
                     if let Some(slot) = self
                         .sdl
                         .ty_mut(tmp)
@@ -1690,11 +1684,15 @@ impl LoadCtx<'_> {
             }
         }
         self.fixup_in_progress.remove(&tmp);
+        self.fixup_depth -= 1;
         Ok(())
     }
 
-    /// `schema_content_model_fixup`.
-    fn model_fixup(&mut self, model: &mut Model) -> SoapResult<()> {
+    /// `schema_content_model_fixup`: returns how deep the model nests, the
+    /// groups it refers to included.
+    fn model_fixup(&mut self, model: &mut Model) -> SoapResult<usize> {
+        self.enter_fixup()?;
+        let mut depth = 0;
         match &mut model.kind {
             ModelKind::GroupRef(r) => {
                 let r = r.clone();
@@ -1706,7 +1704,9 @@ impl LoadCtx<'_> {
                 }
                 self.type_fixup(tmp)?;
                 model.kind = ModelKind::Group(tmp);
+                depth = self.model_depth(tmp);
             }
+            ModelKind::Group(t) => depth = self.model_depth(*t),
             ModelKind::Choice(_) | ModelKind::Sequence(_) | ModelKind::All(_) => {
                 if let ModelKind::Choice(content) = &mut model.kind {
                     if model.max_occurs != 1 {
@@ -1722,17 +1722,26 @@ impl LoadCtx<'_> {
                 }
                 if let Some(content) = model.content_mut() {
                     for m in content.iter_mut() {
-                        self.model_fixup(m)?;
+                        depth = depth.max(self.model_fixup(m)?);
                     }
                 }
             }
-            _ => {}
+            ModelKind::Element(_) | ModelKind::Any => {}
         }
-        Ok(())
+        self.fixup_depth -= 1;
+        depth += 1;
+        check_depth(depth)?;
+        Ok(depth)
+    }
+
+    /// `schema_type_depth`.
+    fn model_depth(&self, t: TypeId) -> usize {
+        self.type_depths.get(&t).copied().unwrap_or(0)
     }
 
     /// `schema_type_fixup`.
     fn type_fixup(&mut self, t: TypeId) -> SoapResult<()> {
+        self.enter_fixup()?;
         self.fixup_in_progress.insert(t);
         if let Some(r) = self.sdl.ty(t).ref_.clone() {
             if let Some(elements) = self.sdl.elements.as_ref() {
@@ -1772,10 +1781,9 @@ impl LoadCtx<'_> {
         if let Some(mut model) = self.sdl.ty_mut(t).model.take() {
             let r = self.model_fixup(&mut model);
             self.sdl.ty_mut(t).model = Some(model);
-            r?;
+            self.type_depths.insert(t, r?);
         }
         if self.sdl.ty(t).attributes.is_some() {
-            let globals = self.global_attributes();
             let mut pos = 0;
             loop {
                 let entry = self.sdl.ty(t).attributes.as_ref().and_then(|a| {
@@ -1787,7 +1795,7 @@ impl LoadCtx<'_> {
                 pos = p + 1;
                 match key {
                     ZKey::Str(k) => {
-                        Self::attribute_fixup_with(&globals, &mut a);
+                        self.attribute_fixup(&mut a)?;
                         if let Some(slot) = self
                             .sdl
                             .ty_mut(t)
@@ -1814,14 +1822,70 @@ impl LoadCtx<'_> {
             }
         }
         self.fixup_in_progress.remove(&t);
+        self.fixup_depth -= 1;
         Ok(())
     }
 }
 
 /// `schema_find_by_ref`: exact key, then the `:local` suffix.
 fn find_by_ref<'a, V>(ht: &'a ZHash<V>, r: &str) -> Option<&'a V> {
-    ht.get(r)
-        .or_else(|| r.rfind(':').and_then(|p| ht.get(&r[p..])))
+    find_key_by_ref(ht, r).and_then(|k| ht.get(k))
+}
+
+/// The key [`find_by_ref`] finds the entry under.
+fn find_key_by_ref<'r, V>(ht: &ZHash<V>, r: &'r str) -> Option<&'r str> {
+    if ht.get(r).is_some() {
+        return Some(r);
+    }
+    let local = &r[r.rfind(':')?..];
+    ht.get(local).map(|_| local)
+}
+
+/// `schema_check_depth`.
+fn check_depth(depth: usize) -> SoapResult<()> {
+    if depth > SOAP_MAX_XML_DEPTH {
+        bail!("Parsing Schema: nesting level too deep");
+    }
+    Ok(())
+}
+
+/// The end of `schema_attribute_fixup`: `attr` takes what it does not say
+/// itself from the attribute it refers to (none when there is no such
+/// attribute), and refers to nothing from then on.
+fn resolve_attribute(attr: &mut SdlAttribute, target: Option<&SdlAttribute>) {
+    let Some(r) = attr.ref_.take() else {
+        return;
+    };
+    if let Some(tmp) = target {
+        if attr.name.is_none() {
+            attr.name.clone_from(&tmp.name);
+        }
+        if attr.namens.is_none() {
+            attr.namens.clone_from(&tmp.namens);
+        }
+        if attr.def.is_none() {
+            attr.def.clone_from(&tmp.def);
+        }
+        if attr.fixed.is_none() {
+            attr.fixed.clone_from(&tmp.fixed);
+        }
+        if attr.form == Form::Default {
+            attr.form = tmp.form;
+        }
+        if attr.use_ == AttrUse::Default {
+            attr.use_ = tmp.use_;
+        }
+        if tmp.extra.is_some() {
+            attr.extra.clone_from(&tmp.extra);
+        }
+        attr.encode = tmp.encode;
+    }
+    if attr.name.is_none() {
+        attr.name = Some(match r.rfind(':') {
+            Some(p) => r[p + 1..].to_owned(),
+            None => r,
+        });
+    }
 }
 
 /// `schema_restriction_var_int`.

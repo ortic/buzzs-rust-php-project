@@ -36,6 +36,9 @@ pub struct SoapGlobals {
     pub error_code: Option<&'static str>,
     /// `error_object`.
     pub error_object: Option<ErrorObject>,
+    /// The method that runs, as `php_error_docref()` names it
+    /// (`SoapClient::__call`).
+    pub method: Option<&'static str>,
     /// `soap_version`.
     pub soap_version: i64,
     /// The in-memory WSDL cache: `uri → (time, sdl)`.
@@ -50,6 +53,7 @@ impl Default for SoapGlobals {
             use_soap_error_handler: false,
             error_code: None,
             error_object: None,
+            method: None,
             soap_version: SOAP_1_1,
             mem_cache: HashMap::new(),
             features: 0,
@@ -84,6 +88,7 @@ pub fn request_init() {
         g.use_soap_error_handler = false;
         g.error_code = None;
         g.error_object = None;
+        g.method = None;
         g.soap_version = SOAP_1_1;
     });
 }
@@ -99,21 +104,30 @@ pub struct SavedContext {
     use_handler: bool,
     code: Option<&'static str>,
     object: Option<ErrorObject>,
+    method: Option<&'static str>,
     version: i64,
 }
 
-/// Enters a client/server method: installs the handler state.
-pub fn begin(code: &'static str, object: ErrorObject) -> SavedContext {
+/// The method entered last ([`begin`]) and still running.
+#[must_use]
+pub fn active_method() -> Option<&'static str> {
+    with(|g| g.method)
+}
+
+/// Enters the client/server method `method`: installs the handler state.
+pub fn begin(code: &'static str, method: &'static str, object: ErrorObject) -> SavedContext {
     with(|g| {
         let saved = SavedContext {
             use_handler: g.use_soap_error_handler,
             code: g.error_code,
             object: g.error_object.clone(),
+            method: g.method,
             version: g.soap_version,
         };
         g.use_soap_error_handler = true;
         g.error_code = Some(code);
         g.error_object = Some(object);
+        g.method = Some(method);
         saved
     })
 }
@@ -124,6 +138,7 @@ pub fn end(saved: SavedContext) {
         g.use_soap_error_handler = saved.use_handler;
         g.error_code = saved.code;
         g.error_object = saved.object;
+        g.method = saved.method;
         g.soap_version = saved.version;
     });
 }

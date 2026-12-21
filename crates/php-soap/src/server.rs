@@ -305,7 +305,11 @@ pub fn construct(
         return Err(uri_required());
     }
     service.version = version;
-    let saved = globals::begin("Server", ErrorObject::Server(this.clone()));
+    let saved = globals::begin(
+        "Server",
+        "SoapServer::__construct",
+        ErrorObject::Server(this.clone()),
+    );
     let r = (|| -> SoapResult<()> {
         if let Some(w) = wsdl {
             let sdl = get_sdl(host, None, &String::from_utf8_lossy(w), cache_wsdl)?;
@@ -679,7 +683,11 @@ pub fn fault(
     name: Option<&[u8]>,
     lang: &[u8],
 ) -> RtResult<()> {
-    let saved = globals::begin("Server", ErrorObject::Server(this.clone()));
+    let saved = globals::begin(
+        "Server",
+        "SoapServer::fault",
+        ErrorObject::Server(this.clone()),
+    );
     let service = match service_snapshot(host, this) {
         Ok(s) => s,
         Err(e) => {
@@ -731,7 +739,11 @@ pub fn get_last_response(host: &mut dyn SoapHost, this: &Obj) -> RtResult<Value>
 
 /// `SoapServer::handle(?string $request = null)`.
 pub fn handle(host: &mut dyn SoapHost, this: &Obj, request: Option<&[u8]>) -> RtResult<()> {
-    let saved = globals::begin("Server", ErrorObject::Server(this.clone()));
+    let saved = globals::begin(
+        "Server",
+        "SoapServer::handle",
+        ErrorObject::Server(this.clone()),
+    );
     let r = handle_inner(host, this, request);
     globals::end(saved);
     r

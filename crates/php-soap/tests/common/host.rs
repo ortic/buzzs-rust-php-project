@@ -528,7 +528,7 @@ impl SoapHost for TestHost {
         let n = String::from_utf8_lossy(name);
         match self.canonical_class(&n) {
             Some(c) => Ok(Some(ZStr::from(c.as_str()))),
-            None => Err(RuntimeError::Error(format!("Class \"{n}\" not found"))),
+            None => Err(RuntimeError::Fatal(format!("Class \"{n}\" not found"))),
         }
     }
 

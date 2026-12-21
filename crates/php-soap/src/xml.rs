@@ -383,6 +383,10 @@ impl Doc {
     /// (the in-scope default namespace for unprefixed elements) is `ns`.
     #[must_use]
     pub fn node_is(&self, n: NodeId, name: Option<&str>, ns: Option<&str>) -> bool {
+        // A DTD has the name of the root element but is none.
+        if !self.is_element(n) {
+            return false;
+        }
         if let Some(name) = name {
             if self.nodes[n].name != name.as_bytes() {
                 return false;

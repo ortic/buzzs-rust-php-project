@@ -181,3 +181,40 @@ fn constants_and_ini() {
         "{out}"
     );
 }
+
+/// `schema_attribute_fixup`: a reference takes the type of the global
+/// attribute it names, or stays without one; a global attribute that is
+/// itself a reference comes back to itself and is refused, naming the
+/// method that runs (`php_error_docref()`).
+#[test]
+fn schema_attribute_references_are_followed() {
+    let out = run(r##"function load(string $attributes) {
+            $f = tempnam(sys_get_temp_dir(), 'soap');
+            file_put_contents($f, '<?xml version="1.0"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:t="urn:t" xmlns:s="http://schemas.xmlsoap.org/wsdl/soap/" targetNamespace="urn:t">
+<types><schema targetNamespace="urn:t" xmlns="http://www.w3.org/2001/XMLSchema">' . $attributes . '
+<complexType name="C"><attribute ref="t:a1"/></complexType></schema></types>
+<message name="m"><part name="p" type="t:C"/></message>
+<portType name="pt"><operation name="op"><input message="t:m"/></operation></portType>
+<binding name="b" type="t:pt"><s:binding style="rpc" transport="http://schemas.xmlsoap.org/soap/http"/>
+<operation name="op"><s:operation soapAction=""/><input><s:body use="literal"/></input></operation></binding>
+<service name="s"><port name="p1" binding="t:b"><s:address location="http://localhost/x"/></port></service>
+</definitions>');
+            try {
+                echo implode("|", (new SoapClient($f))->__getTypes()), "\n";
+            } catch (SoapFault $e) {
+                echo $e->faultcode, ": ", $e->getMessage(), "\n";
+            }
+            unlink($f);
+        }
+        load("<attribute name='a1' type='int'/>");
+        load("<attribute name='a2' type='int'/>");
+        load("<attribute ref='t:a1'/>");"##);
+    assert_eq!(
+        out,
+        "struct C {\n int a1;\n}\nstruct C {\n UNKNOWN a1;\n}\n\
+         WSDL: SoapClient::__construct(): Parsing Schema: recursive attribute 'ref' \
+         attribute 'urn:t:a1'\n",
+        "{out}"
+    );
+}

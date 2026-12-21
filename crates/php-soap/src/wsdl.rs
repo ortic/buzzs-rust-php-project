@@ -7,7 +7,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! WSDL 1.1 loading (`load_wsdl`/`load_wsdl_ex` of `php_sdl.c`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::bail;
@@ -51,6 +51,10 @@ pub struct LoadCtx<'a> {
     pub attribute_groups: Option<ZHash<TypeId>>,
     /// Types being fixed up (`fixupInProgress`).
     pub fixup_in_progress: HashSet<TypeId>,
+    /// How deep the content model of each type nests (`typeDepths`).
+    pub type_depths: HashMap<TypeId, usize>,
+    /// The fixups running (`fixupDepth`).
+    pub fixup_depth: usize,
     loader: &'a mut dyn ResourceLoader,
     last_error: Option<String>,
 }
@@ -127,6 +131,8 @@ impl<'a> LoadCtx<'a> {
             attributes: None,
             attribute_groups: None,
             fixup_in_progress: HashSet::new(),
+            type_depths: HashMap::new(),
+            fixup_depth: 0,
             loader,
             last_error: None,
         }
