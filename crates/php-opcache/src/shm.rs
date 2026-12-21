@@ -1124,8 +1124,41 @@ impl Shm {
             .is_some_and(|idx| self.entry(idx).indirect)
     }
 
+    /// `zend_inline_hash_func` of `key` (C's order of the scripts, which
+    /// `opcache_get_status()` shows, follows from it), with `root_hash`
+    /// mixed in. An include looks its path up twice in a row (the
+    /// resolver hook, then the load), so the last key's hash is kept.
     fn hash(key: &[u8], root_hash: u64) -> u64 {
-        php_runtime::string::zend_hash_bytes(key) ^ root_hash
+        /// Paths up to this long are remembered (in place: no allocation
+        /// a request's `memory_get_usage()` could see).
+        const KEPT: usize = 512;
+        struct Last {
+            len: usize,
+            hash: u64,
+            key: [u8; KEPT],
+        }
+        thread_local! {
+            static LAST: std::cell::RefCell<Last> =
+                const { std::cell::RefCell::new(Last { len: usize::MAX, hash: 0, key: [0; KEPT] }) };
+        }
+        let fresh = || php_runtime::string::zend_hash_bytes(key);
+        if key.len() > KEPT {
+            return fresh() ^ root_hash;
+        }
+        let h = LAST
+            .try_with(|last| {
+                let Ok(mut last) = last.try_borrow_mut() else {
+                    return fresh();
+                };
+                if last.len != key.len() || last.key[..key.len()] != *key {
+                    last.hash = fresh();
+                    last.key[..key.len()].copy_from_slice(key);
+                    last.len = key.len();
+                }
+                last.hash
+            })
+            .unwrap_or_else(|_| fresh());
+        h ^ root_hash
     }
 
     fn find_entry(&self, key: &[u8], root_hash: u64) -> Option<u32> {
