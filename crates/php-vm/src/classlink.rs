@@ -607,7 +607,7 @@ impl Vm {
         };
         if sp.flags & flags::VISIBILITY != flags::PUBLIC {
             let scope = self.scope();
-            let decl = self.find_class(sp.class.as_bytes());
+            let decl = self.static_decl_class(cls, &sp.class);
             let ok = match (sp.flags & flags::VISIBILITY, &scope, &decl) {
                 (flags::PRIVATE, Some(s), Some(d)) => Rc::ptr_eq(s, d),
                 (flags::PROTECTED, Some(s), Some(d)) => s.is_subclass_of(d) || d.is_subclass_of(s),
@@ -630,6 +630,17 @@ impl Vm {
         self.static_prop_cell_flags(cls, name).map(|(cell, _)| cell)
     }
 
+    /// The class that declares a static property of `cls` named `class`
+    /// (`StaticProp::class`): `cls` or one of its parents, found along the
+    /// chain by name before the class table is asked (a lookup by name,
+    /// ~250 instructions, on each access to a non-public static).
+    fn static_decl_class(&self, cls: &Rc<Class>, class: &ZStr) -> Option<Rc<Class>> {
+        std::iter::successors(Some(cls), |c| c.parent.as_ref())
+            .find(|c| c.name.as_bytes().eq_ignore_ascii_case(class.as_bytes()))
+            .cloned()
+            .or_else(|| self.find_class(class.as_bytes()))
+    }
+
     /// [`Vm::static_prop_cell`] with the property's flags (for the set
     /// visibility check of a write).
     pub(crate) fn static_prop_cell_flags(
@@ -649,7 +660,7 @@ impl Vm {
         };
         if sp.flags & flags::VISIBILITY != flags::PUBLIC {
             let scope = self.scope();
-            let decl = self.find_class(sp.class.as_bytes());
+            let decl = self.static_decl_class(cls, &sp.class);
             let ok = match (sp.flags & flags::VISIBILITY, &scope, &decl) {
                 (flags::PRIVATE, Some(s), Some(d)) => Rc::ptr_eq(s, d),
                 (flags::PROTECTED, Some(s), Some(d)) => s.is_subclass_of(d) || d.is_subclass_of(s),

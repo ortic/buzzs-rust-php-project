@@ -8327,3 +8327,36 @@ foreach ([fn() => f($b), fn() => f($a), fn() => g($b), fn() => $b->s($b), fn() =
 "#####
     );
 }
+
+#[test]
+fn static_property_visibility_matches_php() {
+    // The declaring class of a non-public static is found along the
+    // accessed class's parents.
+    assert_eq!(
+        run(r#####"<?php
+class A { private static $p = 'ap'; protected static $q = 'aq'; public static $r = 'ar'; static function get() { return [self::$p, static::$q, A::$p]; } }
+class B extends A { private static $p = 'bp'; static function mine() { return [self::$p, self::$q, parent::$q]; } static function theirs() { return A::$p; } }
+class C extends B { protected static $q = 'cq'; static function x() { return [static::$q, B::$q]; } }
+trait T { private static $t = 'tt'; static function tt() { return self::$t; } }
+class D { use T; static function d() { return self::$t; } }
+class_alias('A', 'AL');
+class E extends AL { static function e() { return self::$q; } }
+$tests = [fn() => A::get(), fn() => B::get(), fn() => C::get(), fn() => B::mine(), fn() => B::theirs(), fn() => C::x(), fn() => D::tt(), fn() => D::d(), fn() => E::e(), fn() => A::$p, fn() => B::$q, fn() => A::$r, fn() => C::$r];
+foreach ($tests as $i => $t) { try { echo $i, ' ', json_encode($t()), "\n"; } catch (Error $e) { echo $i, ' ', $e->getMessage(), "\n"; } }
+"#####),
+        r#####"0 ["ap","aq","ap"]
+1 ["ap","aq","ap"]
+2 ["ap","cq","ap"]
+3 ["bp","aq","aq"]
+4 4 Cannot access private property A::$p
+5 ["cq","aq"]
+6 "tt"
+7 "tt"
+8 "aq"
+9 9 Cannot access private property A::$p
+10 10 Cannot access protected property B::$q
+11 "ar"
+12 "ar"
+"#####
+    );
+}
