@@ -414,7 +414,7 @@ impl Vm {
             trampoline_deprecation_raised: false,
             zend_filename_override: None,
             const_attributes: std::collections::HashMap::new(),
-            const_files: std::collections::HashMap::new(),
+            const_files: crate::class::NameMap::default(),
             const_names: std::collections::HashMap::new(),
             deprecated_constants: std::collections::HashMap::new(),
             const_deprecation_filter: std::cell::RefCell::new((0, Vec::new())),

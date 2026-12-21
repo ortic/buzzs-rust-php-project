@@ -4943,7 +4943,7 @@ pub struct Vm {
     /// Attributes of user constants declared with `const` (by name).
     pub const_attributes: HashMap<ZStr, Rc<Vec<crate::class::AttributeInfo>>>,
     /// File that defined each user constant (`ReflectionConstant::getFileName`).
-    pub const_files: HashMap<ZStr, ZStr>,
+    pub const_files: crate::class::NameMap<ZStr>,
     /// `zend_constant.name` of user constants whose name differs from
     /// their `EG(zend_constants)` key (`define()` lowercases the key's
     /// namespace part only; GH-11423).
