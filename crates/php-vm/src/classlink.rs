@@ -791,16 +791,20 @@ impl Vm {
         // the declaration's count, a page a php-fpm worker shares).
         let mut guard = (!self.link_dependencies_loaded(decl)).then(|| LinkingGuard::enter(decl));
         self.fetch_link_dependencies(decl)?;
-        let (cls, recorded) = match self.reuse_linked_class(decl, is_anon, &mut guard)? {
+        let (cls, recorded, declared) = match self.reuse_linked_class(decl, is_anon, &mut guard)? {
             Some(cls) => {
                 drop(guard);
-                (cls, Vec::new())
+                (cls, Vec::new(), false)
             }
-            None => self.link_class_cached(decl, is_anon, guard)?,
+            None => {
+                let (cls, recorded) = self.link_class_cached(decl, is_anon, guard)?;
+                // (Already declared if it waited for variance dependencies.)
+                let declared = self.classes.get(&lc).is_some_and(|c| Rc::ptr_eq(c, &cls));
+                (cls, recorded, declared)
+            }
         };
         self.bound_decls.insert(key, cls.clone());
-        // (Already declared if it waited for variance dependencies.)
-        if !self.classes.get(&lc).is_some_and(|c| Rc::ptr_eq(c, &cls)) {
+        if !declared {
             self.register_class(cls.clone());
         }
         self.observer_declared(&lc, true);
@@ -1382,7 +1386,6 @@ impl Vm {
                 ));
             }
         }
-        let display = object::display_name(&decl.name);
         for tn in &decl.traits {
             let Some(tc) = self.lookup_class(tn)? else {
                 return Err(self.make_throw(
@@ -1393,7 +1396,11 @@ impl Vm {
             if !tc.is_trait() {
                 return Err(self.make_throw(
                     "Error",
-                    &format!("{display} cannot use {} - it is not a trait", tc.name),
+                    &format!(
+                        "{} cannot use {} - it is not a trait",
+                        object::display_name(&decl.name),
+                        tc.name
+                    ),
                 ));
             }
             if tc
@@ -1409,8 +1416,12 @@ impl Vm {
                 } else {
                     crate::errors::level::USER_DEPRECATED
                 };
-                let mut msg =
-                    format!("Trait {} used by {display} is deprecated", tc.name).into_bytes();
+                let mut msg = format!(
+                    "Trait {} used by {} is deprecated",
+                    tc.name,
+                    object::display_name(&decl.name)
+                )
+                .into_bytes();
                 msg.extend_from_slice(&suffix);
                 self.error_bytes(code, &msg)?;
             }

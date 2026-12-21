@@ -10,7 +10,28 @@ use php_runtime::Kind;
 use php_runtime::{Value, ZStr};
 use std::rc::Rc;
 
+mod evals;
 mod reuse;
+
+pub(crate) use evals::EvalCache;
+
+/// The types of constant the compiler substitutes.
+const CT_CONSTANT_TYPES: u16 = php_runtime::tymask::UNDEF
+    | php_runtime::tymask::NULL
+    | php_runtime::tymask::BOOL
+    | php_runtime::tymask::LONG
+    | php_runtime::tymask::DOUBLE
+    | php_runtime::tymask::STRING;
+
+/// The compilation running, whose literals are being recorded
+/// ([`ZStr::begin_literal_generation`]); over when dropped.
+struct LiteralCompile;
+
+impl Drop for LiteralCompile {
+    fn drop(&mut self) {
+        ZStr::end_literal_compile();
+    }
+}
 
 /// Forgets the units kept for reuse by later includes (request shutdown).
 pub(crate) fn clear_reused_units() {
@@ -296,6 +317,19 @@ impl Vm {
     /// installed, or `zend.multibyte` keeps the AST for diagnostics).
     pub fn compile_fingerprint(&mut self) -> Option<u64> {
         use std::hash::{Hash, Hasher};
+        let mut h = self.compile_settings_hasher()?;
+        self.ct_constants().fingerprint().hash(&mut h);
+        Some(h.finish())
+    }
+
+    /// The part of [`Vm::compile_fingerprint`] that is not the constants.
+    fn compile_settings(&self) -> Option<u64> {
+        use std::hash::Hasher;
+        Some(self.compile_settings_hasher()?.finish())
+    }
+
+    fn compile_settings_hasher(&self) -> Option<std::collections::hash_map::DefaultHasher> {
+        use std::hash::Hash;
         if !self.user_opcodes().is_empty() || self.ini.get_bool("zend.multibyte") {
             return None;
         }
@@ -310,8 +344,7 @@ impl Vm {
         builtin(self, b"array_map").hash(&mut h);
         builtin(self, b"strlen").hash(&mut h);
         self.special_builtins().hash(&mut h);
-        self.ct_constants().fingerprint().hash(&mut h);
-        Some(h.finish())
+        Some(h)
     }
 
     /// The optimizer passes a file is compiled with: opcache's
@@ -376,16 +409,7 @@ impl Vm {
         // internal constants one by one; the few non-scalar, user-defined
         // and deprecated names are then removed.
         let mut table = self.constants.clone();
-        table.retain(|_, v| {
-            v.ty_in(
-                php_runtime::tymask::UNDEF
-                    | php_runtime::tymask::NULL
-                    | php_runtime::tymask::BOOL
-                    | php_runtime::tymask::LONG
-                    | php_runtime::tymask::DOUBLE
-                    | php_runtime::tymask::STRING,
-            )
-        });
+        table.retain(|_, v| v.ty_in(CT_CONSTANT_TYPES));
         for name in &self.user_constants {
             table.remove(name);
         }
@@ -515,6 +539,7 @@ impl Vm {
         // parse: an AST string is interned there, and the compiled pools
         // dedupe to the same blocks, so both need recording.
         let gen = ZStr::begin_literal_generation();
+        let compiling = LiteralCompile;
         // (What the compile leaves allocated is what keeping its unit costs.)
         let usage_before = reuse.then(php_memlimit::usage);
         let parsed = self.parse_source(&src, is_eval, skip_shebang);
@@ -551,7 +576,7 @@ impl Vm {
                 };
             }
         };
-        let opts = CompileOptions {
+        let mut opts = CompileOptions {
             filename: filename.clone(),
             is_eval,
             eval_class: None,
@@ -591,6 +616,12 @@ impl Vm {
                 0
             },
         };
+        // What an eval that may be kept (`evals`) has substituted.
+        let asked_constants = is_eval.then(|| {
+            let (table, log) = self.ct_constants().recording();
+            opts.ct_constants = Some(table);
+            log
+        });
         let anon_base = self.anon_counter;
         let halt_compiler_offset = program.halt_compiler_offset;
         // `opcache.opt_debug_level` & `ZEND_DUMP_AFTER_OPTIMIZER`: opcache
@@ -624,6 +655,10 @@ impl Vm {
                     Vec::new(),
                 ))
             });
+        drop(compiling);
+        if let Some(asked) = asked_constants {
+            self.eval_constants = asked.take();
+        }
         let need_zend_parse = keep_for_zend
             && !compiled
                 .as_ref()
@@ -913,6 +948,8 @@ impl Vm {
             })
         };
         let mut progress = !unit.hoisted_classes.is_empty();
+        // Nothing has run since `fresh` was made.
+        let mut untouched = true;
         while progress {
             progress = false;
             for &i in &unit.hoisted_classes {
@@ -922,10 +959,16 @@ impl Vm {
                 // file adds to its table, and it is done.
                 let decls = unit.decls.classes.borrow();
                 let d = &decls[i as usize];
-                if class_declared(&self.classes, d.name.as_bytes()) {
+                let declared = if untouched {
+                    !fresh.contains(i as usize)
+                } else {
+                    class_declared(&self.classes, d.name.as_bytes())
+                };
+                if declared {
                     continue;
                 }
                 if self.can_early_bind(d) {
+                    untouched = false;
                     // Early binding; errors surface when the declaration runs.
                     let saved = self.frames.len();
                     let r = self.declare_class(d, false);
@@ -1445,6 +1488,7 @@ impl Vm {
         // (The strings its compile interns stay the request's: the closure
         // is cached for the request only.)
         let _gen = ZStr::begin_literal_generation();
+        let _compiling = LiteralCompile;
         let program = match self.parse_source(&src, false, false) {
             Ok(p) => p,
             Err(e) => {
@@ -1694,7 +1738,7 @@ impl Vm {
         });
 
         let internal = Some(self.zend_internal_lookup());
-        let ct_constants = Some(self.ct_constants());
+        let ct_constants = opts.ct_constants.clone();
         compile_standalone_core(
             program,
             src,
@@ -3009,9 +3053,20 @@ impl Vm {
                 file.to_string_lossy(),
                 line
             ));
+            if let Some(unit) = self.kept_eval(s.as_bytes(), &fname) {
+                self.declare_hoisted(&unit)?;
+                self.push_include_frame(&unit, FrameKind::Eval, dst, None);
+                return Ok(true);
+            }
             let src: Rc<[u8]> = Rc::from(s.as_bytes());
+            let usage = php_memlimit::usage();
             let unit = match self.compile_source(src.clone(), &fname, true, false)? {
-                CompileOutcome::Ok(u) => u,
+                CompileOutcome::Ok(u) => {
+                    let cost = php_memlimit::usage().saturating_sub(usage);
+                    let constants = std::mem::take(&mut self.eval_constants);
+                    self.keep_eval(&src, &fname, &u, constants, cost);
+                    u
+                }
                 CompileOutcome::ParseError(e) => return Err(Throw::Exception(e)),
                 CompileOutcome::Fatal => return Err(Throw::Fatal),
             };

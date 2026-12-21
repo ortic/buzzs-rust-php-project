@@ -198,17 +198,37 @@ pub struct UnitMeta {
 /// scalar values that are not deprecated (`can_ct_eval_const`), by their
 /// case-sensitive name. Shared by every compilation of a request.
 #[derive(Clone, Default)]
-pub struct CtConstants(Rc<crate::class::NameMap<Value>>);
+pub struct CtConstants(
+    Rc<crate::class::NameMap<Value>>,
+    Option<Rc<std::cell::RefCell<Vec<CtLookup>>>>,
+);
+
+/// A constant a compilation asked for, and what it was if it may be
+/// substituted.
+pub(crate) type CtLookup = (Box<[u8]>, Option<Value>);
 
 impl CtConstants {
     /// Wraps a name → value table.
     pub(crate) fn new(constants: crate::class::NameMap<Value>) -> Self {
-        Self(Rc::new(constants))
+        Self(Rc::new(constants), None)
+    }
+
+    /// The same table, noting what is asked of it in the list returned.
+    pub(crate) fn recording(&self) -> (Self, Rc<std::cell::RefCell<Vec<CtLookup>>>) {
+        let log = Rc::default();
+        (Self(self.0.clone(), Some(Rc::clone(&log))), log)
     }
 
     /// The value of the constant `name`, if it may be substituted.
     pub fn get(&self, name: &[u8]) -> Option<&Value> {
-        self.0.get(name)
+        let found = self.0.get(name);
+        if let Some(log) = &self.1 {
+            let mut log = log.borrow_mut();
+            if !log.iter().any(|(n, _)| **n == *name) {
+                log.push((name.into(), found.cloned()));
+            }
+        }
+        found
     }
 
     /// The number of substitutable constants.

@@ -2183,6 +2183,7 @@ impl ZStr {
         with_interner(|i| {
             i.gen += 1;
             i.gens.push((i.gen, Vec::new(), false));
+            i.compiling = true;
             i.gen
         })
     }
@@ -2195,6 +2196,13 @@ impl ZStr {
     /// declared nothing.
     pub fn permanentize_literals(gen: u32) {
         with_interner(|i| i.permanentize(gen));
+    }
+
+    /// The compilation that opened the current literal generation is over:
+    /// a string interned from here on that the request already had is no
+    /// literal of it. (The generation itself stays open.)
+    pub fn end_literal_compile() {
+        with_interner(|i| i.compiling = false);
     }
 
     /// Makes one interned string permanent: its memory (and every handle
@@ -3076,6 +3084,9 @@ struct Interner {
     /// and whether that generation's unit was registered (or fataled):
     /// its leftovers go permanent with the rest at scope end.
     gens: Vec<(u32, Vec<(u64, *mut u8)>, bool)>,
+    /// A compilation is running: the strings it finds in the request table
+    /// are recorded under its generation like those it adds.
+    compiling: bool,
     /// Addresses of request blocks a generation kept for good; the next
     /// `release_request` gives them to the permanent arena.
     kept: Vec<usize>,
@@ -3091,6 +3102,7 @@ impl Interner {
             depth: 0,
             gen: 0,
             gens: Vec::new(),
+            compiling: false,
             kept: Vec::new(),
         }
     }
@@ -3106,9 +3118,20 @@ impl Interner {
 
     #[inline(always)]
     fn intern(&mut self, hash: u64, bytes: &[u8], permanent: bool) -> *mut u8 {
-        let p = self.find(hash, bytes);
+        let p = self.perm.find(hash, bytes);
         if !p.is_null() {
             return p;
+        }
+        if self.req.len != 0 {
+            let p = self.req.find(hash, bytes);
+            if !p.is_null() {
+                // A literal of the code being compiled that the request had
+                // interned before: it must live as long as that code.
+                if self.compiling {
+                    self.note_generation(hash, p);
+                }
+                return p;
+            }
         }
         self.add(hash, bytes, permanent)
     }
@@ -3141,8 +3164,8 @@ impl Interner {
         }
     }
 
-    /// Records that the current literal generation first brought `bytes`
-    /// (at `p`) into the request table.
+    /// Records that the current literal generation brought `bytes` (at
+    /// `p`) into the request table, or found it there while compiling.
     fn note_generation(&mut self, hash: u64, p: *mut u8) {
         if self.gen == 0 {
             return;
@@ -3175,6 +3198,10 @@ impl Interner {
         for (hash, p) in list {
             // SAFETY: `p` is a live block this interner handed out.
             unsafe {
+                // (Recorded twice, or by another generation too.)
+                if rd32(p.add(OFF_FLAGS)) & F_PERMANENT != 0 {
+                    continue;
+                }
                 wr32(p.add(OFF_FLAGS), rd32(p.add(OFF_FLAGS)) | F_PERMANENT);
             }
             self.perm.insert(hash, p);
@@ -3239,6 +3266,9 @@ impl Interner {
             for (hash, p) in list.drain(..) {
                 // SAFETY: `p` is a live block this interner handed out.
                 unsafe {
+                    if rd32(p.add(OFF_FLAGS)) & F_PERMANENT != 0 {
+                        continue;
+                    }
                     wr32(p.add(OFF_FLAGS), rd32(p.add(OFF_FLAGS)) | F_PERMANENT);
                 }
                 self.perm.insert(hash, p);
@@ -3256,6 +3286,7 @@ impl Interner {
         }
         self.gens.clear();
         self.gen = 0;
+        self.compiling = false;
     }
 
     /// Ends the request scope keeping its strings: they become permanent.
@@ -3271,6 +3302,7 @@ impl Interner {
         self.req_arena.end = ptr::null_mut();
         self.gens.clear();
         self.gen = 0;
+        self.compiling = false;
         self.kept.clear();
     }
 

@@ -25,17 +25,17 @@ pub enum CompileSource {
 /// `phar_has_marker_in_filename()`: the basename contains `.phar` followed
 /// by the end or another `.`.
 pub fn has_marker_in_filename(filename: &[u8]) -> bool {
-    let base = match filename.iter().rposition(|&c| c == b'/') {
-        Some(p) => &filename[p + 1..],
-        None => filename,
-    };
-    let mut rest = base;
-    while let Some(p) = find(rest, b".phar") {
-        let after = rest.get(p + 5).copied();
-        if matches!(after, None | Some(b'.')) {
-            return true;
+    // From the end, once: asked for every include.
+    for (i, &c) in filename.iter().enumerate().rev() {
+        if c == b'/' {
+            return false;
         }
-        rest = &rest[p + 5..];
+        if c == b'.' {
+            let after = &filename[i + 1..];
+            if after.starts_with(b"phar") && matches!(after.get(4), None | Some(b'.')) {
+                return true;
+            }
+        }
     }
     false
 }
@@ -83,6 +83,10 @@ mod tests {
         assert!(has_marker_in_filename(b"/x/app.phar"));
         assert!(has_marker_in_filename(b"/x/app.phar.gz"));
         assert!(!has_marker_in_filename(b"/x/app.pharx"));
+        assert!(has_marker_in_filename(b"app.pharx.phar.php"));
+        assert!(has_marker_in_filename(b".phar"));
+        assert!(!has_marker_in_filename(b"/x/phar.php"));
+        assert!(!has_marker_in_filename(b""));
         assert!(!has_marker_in_filename(b"/x.phar/app.php"));
         assert_eq!(
             compile_source(b"/nonexistent/a.php"),

@@ -188,6 +188,7 @@ pub(crate) fn run_web_entry(vm: &mut Vm, url: &[u8]) -> bool {
 
 /// Opens `target` (with `include_path` resolution) and reads it.
 fn open(vm: &mut Vm, target: &[u8], kind: &str) -> VmResult<IncludeOpen> {
+    KIND.with(|k| k.set(kind_static(kind)));
     let r = bridge::enter(vm, || {
         let mut opened = None;
         let s = php_streams::open::open_wrapper(
@@ -221,7 +222,6 @@ fn open(vm: &mut Vm, target: &[u8], kind: &str) -> VmResult<IncludeOpen> {
 
 /// The include opener.
 fn opener(vm: &mut Vm, name: &[u8], kind: &str) -> VmResult<IncludeOpen> {
-    KIND.with(|k| k.set(kind_static(kind)));
     if name.is_empty() {
         return chain(vm, name, kind);
     }

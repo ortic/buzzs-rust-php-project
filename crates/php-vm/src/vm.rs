@@ -4622,6 +4622,10 @@ pub struct Vm {
     /// a later one on a persistent VM) skips the open, read, lex and
     /// compile until the file changes.
     pub(crate) script_cache: HashMap<ZStr, crate::include::CachedScript, rustc_hash::FxBuildHasher>,
+    /// The kept units of `eval()`'d code, for this request and later ones.
+    pub(crate) eval_cache: crate::include::EvalCache,
+    /// The constants the last eval's compile asked for.
+    pub(crate) eval_constants: Vec<crate::compiler::CtLookup>,
     /// Registered class loaders, in call order
     /// (`zend_class_autoload_functions`).
     pub autoloaders: Vec<ClassLoader>,

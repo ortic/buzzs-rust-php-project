@@ -310,6 +310,8 @@ impl Vm {
             included: Vec::new(),
             included_set: HashSet::default(),
             script_cache: HashMap::default(),
+            eval_cache: crate::include::EvalCache::default(),
+            eval_constants: Vec::new(),
             autoloaders: Vec::new(),
             autoloading: Vec::new(),
             autoload_depths: Vec::new(),
