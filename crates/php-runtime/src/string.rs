@@ -1217,9 +1217,7 @@ impl ZStr {
         // SAFETY: non-inline `ZStr` word is already the exact block header
         // pointer (counted blocks are 4-byte aligned; uncounted/interned
         // blocks live at an odd `base + 1` address — never mask off bit 0).
-        unsafe {
-            rd64(hdr.add(OFF_LEN)) as usize == needle_len && rd64(hdr.add(HDR)) == needle_w0
-        }
+        unsafe { rd64(hdr.add(OFF_LEN)) as usize == needle_len && rd64(hdr.add(HDR)) == needle_w0 }
     }
 
     #[inline(always)]
@@ -1797,44 +1795,6 @@ impl ZStr {
         self.append(format_long(n, &mut buf));
     }
 
-    /// `$s .= $s`. A block this handle alone holds grows in place
-    /// (`zend_string_extend`) and its first half is copied onto the second:
-    /// a second handle to it would make the append copy the whole string,
-    /// the old and the new block alive together.
-    #[inline]
-    pub fn append_self(&mut self) {
-        // SAFETY: a counted block with refcount 1 is ours alone; after the
-        // growth it has room for twice its length and a zero tail, and the
-        // two halves do not overlap. The repeated bytes keep the content
-        // flags (valid UTF-8 twice is valid UTF-8, lower case stays so); the
-        // hash field takes the capacity, which forgets a cached hash.
-        unsafe {
-            let mut p = self.0.as_ptr();
-            if self.is_counted() && rd32(p) == 1 {
-                let len = len_of(p);
-                if len == 0 {
-                    return;
-                }
-                if len > MAX_LEN - len {
-                    too_long();
-                }
-                let new_len = 2 * len;
-                let mut size = block_size(p);
-                if HDR + new_len + 1 > size {
-                    p = grow_block(p, size, new_len);
-                    size = block_size(p);
-                    self.0 = NonNull::new_unchecked(p);
-                }
-                ptr::copy_nonoverlapping(p.add(HDR), p.add(HDR + len), len);
-                wr64(p.add(OFF_LEN), new_len as u64);
-                wr64(p.add(OFF_HASH), (size - HDR - 1) as u64);
-                return;
-            }
-        }
-        let me = self.clone();
-        self.append_str(&me);
-    }
-
     /// [`append_str`](Self::append_str) (which keeps room for the next
     /// append).
     #[inline(always)]
@@ -2043,12 +2003,20 @@ impl ZStr {
                 }
                 let new_len = len + n;
                 let mut size = block_size(p);
+                let mut from = add.as_ptr();
                 if HDR + new_len + 1 > size {
+                    // `$s .= $s` appends this very block, which moves: its
+                    // bytes are read where they are then (`concat_function`,
+                    // "the realloc is done").
+                    let own = from == p.add(HDR).cast_const();
                     p = grow_block(p, size, new_len);
                     size = block_size(p);
                     self.0 = NonNull::new_unchecked(p);
+                    if own {
+                        from = p.add(HDR);
+                    }
                 }
-                copy_bytes(add.as_ptr(), p.add(HDR + len), n);
+                copy_bytes(from, p.add(HDR + len), n);
                 wr64(p.add(OFF_LEN), new_len as u64);
                 wr64(p.add(OFF_HASH), (size - HDR - 1) as u64);
                 wr32(p.add(OFF_FLAGS), flags_of(p) & (!F_CONTENT | keep));
@@ -4411,32 +4379,6 @@ mod tests {
         check(&s);
         // 20 kB appended a few bytes at a time: a handful of moves.
         assert!(moves < 40, "{moves} reallocations");
-    }
-
-    #[test]
-    fn append_self_doubles_in_place_and_separates_a_shared_string() {
-        // In the handle, and past what a handle holds.
-        let mut s = ZStr::from("abc");
-        s.append_self();
-        assert_eq!(s, "abcabc");
-        s.append_self();
-        assert_eq!(s, "abcabcabcabc");
-        // A block this handle alone holds, its hash cached first.
-        let mut b = ZStr::from("0123456789abcdef");
-        let h = b.hash_value();
-        for _ in 0..6 {
-            b.append_self();
-        }
-        assert_eq!(b.len(), 16 << 6);
-        assert_eq!(&b.as_bytes()[..32], b"0123456789abcdef0123456789abcdef");
-        assert_ne!(b.hash_value(), h);
-        assert_eq!(b.hash_value(), ZStr::from(b.as_bytes()).hash_value());
-        // A shared block: the other holder keeps its bytes.
-        let mut c = ZStr::from("shared string!!");
-        let other = c.clone();
-        c.append_self();
-        assert_eq!(c, "shared string!!shared string!!");
-        assert_eq!(other, "shared string!!");
     }
 
     #[test]

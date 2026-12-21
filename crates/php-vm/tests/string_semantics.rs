@@ -216,3 +216,32 @@ $x = $c . $e; debug_zval_dump($x);
          string(1) \"a\" refcount(2)\nstring(1) \"a\" interned\n"
     );
 }
+
+/// `$s .= $s`: the block that grows is the one appended, so its bytes are
+/// read after the move (`concat_function` with `result == op1 == op2`).
+/// Each size takes the growth through another block class.
+#[test]
+fn a_string_is_appended_to_itself() {
+    assert_eq!(
+        run(r#"<?php
+class P { public $p; public static $s; }
+$bad = 0;
+for ($n = 0; $n < 400; $n += 7) {
+    $a = str_repeat('0123456789abcdef', intdiv($n, 16)) . substr('0123456789abcdef', 0, $n % 16);
+    $want = $a . $a . $a . $a;
+    $b = $a . ''; $b .= $b; $b .= $b;
+    $c = [$a . '-']; $c[0] = substr($c[0], 0, -1); $c[0] .= $c[0]; $c[0] .= $c[0];
+    $o = new P; $o->p = substr($a . '-', 0, -1); $o->p .= $o->p; $o->p .= $o->p;
+    P::$s = substr($a . '-', 0, -1); P::$s .= P::$s; P::$s .= P::$s;
+    $d = substr($a . '-', 0, -1); $r = &$d; $r .= $d; $d .= $r;
+    $e = substr($a . '-', 0, -1); $keep = $e; $e .= $e; $e .= $e;
+    $bad += $b !== $want || $c[0] !== $want || $o->p !== $want || P::$s !== $want;
+    $bad += $d !== $want || $e !== $want || $keep !== $a;
+}
+$s = 'ab';
+for ($i = 0; $i < 22; $i++) { $s .= $s; }
+var_dump($bad, strlen($s), $s === str_repeat('ab', 1 << 22), md5($s));
+"#),
+        "int(0)\nint(8388608)\nbool(true)\nstring(32) \"11277f1cc5c49223905ba264a73b08f9\"\n"
+    );
+}
