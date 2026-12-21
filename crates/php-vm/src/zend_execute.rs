@@ -6846,25 +6846,26 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
         // the calling scope, so visibility was settled when it was filled;
         // a class with a `get_method` hook and `__invoke` (a closure's) go
         // the full way.
+        // Whether the shared cache was asked and had nothing: then
+        // `method_call`'s own probe of it is skipped.
+        let mut probed_miss = false;
         if literal {
             let cls = crate::object::class_of(&o);
             if cls.hooks.as_ref().is_none_or(|h| h.get_method.is_none())
                 && !name.eq_ignore_ascii_case(b"__invoke")
             {
                 let scope = vm.scope_ptr();
-                let hit = vm
-                    .call_bufs
-                    .methods
-                    .get_ref(cls, scope, name)
-                    .and_then(|m| {
-                        let crate::func::Func::User(u) = &m.func else {
-                            return None;
-                        };
-                        if m.is_static() || u.flags & crate::func::flags::STATIC != 0 {
-                            return None;
-                        }
-                        u.zend_op_array().map(std::ptr::from_ref::<OpArray>)
-                    });
+                let entry = vm.call_bufs.methods.get_ref(cls, scope, name);
+                probed_miss = entry.is_none();
+                let hit = entry.and_then(|m| {
+                    let crate::func::Func::User(u) = &m.func else {
+                        return None;
+                    };
+                    if m.is_static() || u.flags & crate::func::flags::STATIC != 0 {
+                        return None;
+                    }
+                    u.zend_op_array().map(std::ptr::from_ref::<OpArray>)
+                });
                 if let Some(oa) = hit {
                     *cache = ce;
                     *cache.add(1) = oa as usize;
@@ -6872,7 +6873,15 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
                 }
             }
         }
-        let pending = vm.method_call(&o, name)?;
+        let pending = if probed_miss {
+            let cls = crate::object::class_of(&o).clone();
+            // The site's second literal: the name in lower case
+            // (`zend_compile_method_call`'s `zend_add_func_name_literal`).
+            let lc = (*rt_constant(opline, (*opline).op2).add(1)).as_str();
+            vm.method_call_on(&o, &cls, name, lc)?
+        } else {
+            vm.method_call(&o, name)?
+        };
         if literal {
             cache_builtin_method(&o, name, &pending, cache, ce);
         }

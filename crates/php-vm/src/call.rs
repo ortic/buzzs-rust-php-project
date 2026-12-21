@@ -272,7 +272,7 @@ impl Vm {
                             } else {
                                 self.lookup_class_or_error(&cn)?
                             };
-                            let mut c = self.method_call_on(&o, &cls, &mn)?;
+                            let mut c = self.method_call_on(&o, &cls, &mn, None)?;
                             c.called = Some(object::class_of(&o).clone());
                             return Ok(c);
                         }
@@ -356,16 +356,28 @@ impl Vm {
         if let Some(m) = self.call_bufs.methods.get(&cls, scope.as_ref(), name) {
             return Ok(self.pending_for_method(&m, Some(o.clone()), cls));
         }
-        self.method_call_on(o, &cls, name)
+        self.method_call_on(o, &cls, name, None)
     }
 
-    fn method_call_on(&mut self, o: &Obj, cls: &Rc<Class>, name: &ZStr) -> VmResult<PendingCall> {
+    /// [`Vm::method_call`] past its hook, `__invoke` and cache checks: the
+    /// method `zend_std_get_method` finds for `name` on `o` (of class
+    /// `cls`) called from the current scope. `known_lc` is the name in
+    /// lower case when the caller has it (a call site's second literal).
+    pub(crate) fn method_call_on(
+        &mut self,
+        o: &Obj,
+        cls: &Rc<Class>,
+        name: &ZStr,
+        known_lc: Option<&ZStr>,
+    ) -> VmResult<PendingCall> {
         let scope = self.scope();
         // The name lower-cased on the stack (the method tables' keys): a
         // call `__call()` answers is never cached, so this runs on each one.
         let mut buf = [0u8; 64];
         let long;
-        let lc: &[u8] = if !name.as_bytes().iter().any(u8::is_ascii_uppercase) {
+        let lc: &[u8] = if let Some(lc) = known_lc {
+            lc.as_bytes()
+        } else if !name.as_bytes().iter().any(u8::is_ascii_uppercase) {
             name.as_bytes()
         } else if let Some(dst) = buf.get_mut(..name.len()) {
             for (d, s) in dst.iter_mut().zip(name.as_bytes()) {
@@ -379,8 +391,14 @@ impl Vm {
         // Only a lookup for the object's own class is cached: the private
         // method rule below depends on it.
         let cacheable = Rc::ptr_eq(cls, object::class_of(o));
-        // A private method of the calling scope takes precedence.
-        if let Some(s) = &scope {
+        let found = cls.methods.get(lc);
+        // A private method of the calling scope takes precedence. When the
+        // class's own entry is declared in that scope, the scope's entry
+        // is that method, so it is not looked up again.
+        if let Some(s) = scope
+            .as_ref()
+            .filter(|s| !found.is_some_and(|m| m.is_scope(s)))
+        {
             if let Some(m) = s.methods.get(lc) {
                 if m.visibility() == flags::PRIVATE
                     && Rc::ptr_eq(&m.scope(), s)
@@ -397,7 +415,7 @@ impl Vm {
                 }
             }
         }
-        if let Some(m) = cls.methods.get(lc).cloned() {
+        if let Some(m) = found.cloned() {
             if self.can_access_method(&m, scope.as_ref()) {
                 if cacheable {
                     self.call_bufs.methods.insert(cls, scope.as_ref(), name, &m);
@@ -4957,9 +4975,10 @@ impl MethodCache {
         };
         let hit = std::ptr::eq(Rc::as_ptr(cls), e.class.as_ptr())
             && same_scope
-            && e.name
-                .get(..usize::from(e.name_len))
-                .is_some_and(|n| n.eq_ignore_ascii_case(name.as_bytes()));
+            && e.name.get(..usize::from(e.name_len)).is_some_and(|n| {
+                // Mostly spelled as when it was cached.
+                n == name.as_bytes() || n.eq_ignore_ascii_case(name.as_bytes())
+            });
         hit.then_some(&e.method)
     }
 
