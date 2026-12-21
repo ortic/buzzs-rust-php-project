@@ -887,44 +887,15 @@ impl Vm {
 
     /// Declares the hoisted functions and classes of a unit.
     pub(crate) fn declare_hoisted(&mut self, unit: &CompiledUnit) -> VmResult<()> {
-        for &i in &unit.hoisted_functions {
-            let f = unit.decls.functions.borrow()[i as usize].clone();
-            let lc = f.name.to_ascii_lowercase();
-            // One probe of the table (`zend_hash_add_ptr`) for a function
-            // not declared yet; the observer, when there is one, is told
-            // before the function is in the table, as below.
-            if !self.observer.enabled {
-                if let std::collections::hash_map::Entry::Vacant(v) =
-                    self.functions.entry(lc.clone())
-                {
-                    crate::builtins::info::note_user_function(v.key());
-                    v.insert(crate::func::Func::User(f));
-                    crate::func::bump_func_table_version();
-                    continue;
-                }
-            }
-            if let Some(existing) = self.functions.get(&lc) {
-                // A preloaded script included again: its preloaded
-                // functions are not declared again.
-                if self.is_preloaded_function(&f) {
-                    continue;
-                }
-                let msg = match existing {
-                    crate::func::Func::User(u) => format!(
-                        "Cannot redeclare function {}() (previously declared in {}:{})",
-                        f.name, u.code.filename, u.line_start
-                    ),
-                    crate::func::Func::Builtin(_) => {
-                        format!("Cannot redeclare function {}()", f.name)
-                    }
-                };
-                self.report_compile_error(&msg, &f.code.filename, f.line_start, false);
-                return Err(Throw::Fatal);
-            }
-            self.observer_declared(&lc, false);
-            crate::builtins::info::note_user_function(&lc);
-            self.functions.insert(lc, crate::func::Func::User(f));
+        if !unit.hoisted_functions.is_empty() {
+            // The table grows once for the file (`zend_hash_extend` in
+            // `zend_accel_load_script`), not entry by entry, and the
+            // function-table version moves once: nothing reads it while
+            // the file's functions go in.
+            self.functions.reserve(unit.hoisted_functions.len());
+            let r = self.declare_hoisted_functions(unit);
             crate::func::bump_func_table_version();
+            r?;
         }
         if unit.decls.classes.borrow().is_empty() {
             return Ok(());
@@ -973,6 +944,51 @@ impl Vm {
         }
         self.link_unbound_anon_classes(unit)?;
         self.order_unit_classes(unit, start, &fresh);
+        Ok(())
+    }
+
+    /// The file's hoisted functions into the function table, for
+    /// [`Vm::declare_hoisted`] (which moves the table's version once
+    /// after them, also when one is a redeclaration).
+    fn declare_hoisted_functions(&mut self, unit: &CompiledUnit) -> VmResult<()> {
+        let functions = unit.decls.functions.borrow();
+        for &i in &unit.hoisted_functions {
+            let f = functions[i as usize].clone();
+            let lc = f.name.to_ascii_lowercase();
+            // One probe of the table (`zend_hash_add_ptr`) for a function
+            // not declared yet; the observer, when there is one, is told
+            // before the function is in the table, as below.
+            if !self.observer.enabled {
+                if let std::collections::hash_map::Entry::Vacant(v) =
+                    self.functions.entry(lc.clone())
+                {
+                    crate::builtins::info::note_user_function(v.key());
+                    v.insert(crate::func::Func::User(f));
+                    continue;
+                }
+            }
+            if let Some(existing) = self.functions.get(&lc) {
+                // A preloaded script included again: its preloaded
+                // functions are not declared again.
+                if self.is_preloaded_function(&f) {
+                    continue;
+                }
+                let msg = match existing {
+                    crate::func::Func::User(u) => format!(
+                        "Cannot redeclare function {}() (previously declared in {}:{})",
+                        f.name, u.code.filename, u.line_start
+                    ),
+                    crate::func::Func::Builtin(_) => {
+                        format!("Cannot redeclare function {}()", f.name)
+                    }
+                };
+                self.report_compile_error(&msg, &f.code.filename, f.line_start, false);
+                return Err(Throw::Fatal);
+            }
+            self.observer_declared(&lc, false);
+            crate::builtins::info::note_user_function(&lc);
+            self.functions.insert(lc, crate::func::Func::User(f));
+        }
         Ok(())
     }
 
