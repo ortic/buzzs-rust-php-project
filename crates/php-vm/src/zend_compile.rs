@@ -13818,35 +13818,53 @@ mod decl_oracle_tests;
 /// Anything that could reach a local another way (`$$`, `extract()`,
 /// `include`/`eval`, `global`, `static`, a closure's `use`, a parameter or
 /// `catch` of that name) keeps it out; so does any other mention.
-#[allow(clippy::too_many_lines)] // one analysis: the visitor and the checks on its counts
+///
+/// Only the body's own statements are looked at for such assignments first
+/// (most bodies have none, and are compiled every request without an
+/// opcode cache); one walk then counts the mentions of their names alone.
 fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[u8]>, Vec<u8>)> {
     use php_parser::ast::{Callee, InterpPart, InterpSyntax};
     use php_parser::visit::{walk_expr, walk_stmt, Visitor};
-    #[derive(Default)]
+    /// The name of a `"$v"` / `"{$v}"` part.
+    fn interp_name(p: &InterpPart) -> Option<&[u8]> {
+        match p {
+            InterpPart::Expr {
+                expr:
+                    Expr {
+                        kind: ExprKind::Var(VarName::Name(n)),
+                        ..
+                    },
+                syntax: InterpSyntax::Simple | InterpSyntax::Braced,
+            } => Some(&n.name),
+            _ => None,
+        }
+    }
+    /// The walk's count for a candidate: (the name, all
+    /// mentions, those in interpolations, the top-level statement of the
+    /// first mention, kept out).
+    type Use = (Box<[u8]>, usize, usize, usize, bool);
     struct Uses {
-        /// Every `$name`: (name, all mentions, mentions as `"$v"`).
-        names: Vec<(Box<[u8]>, usize, usize)>,
-        /// Names reached some other way.
-        bad: Vec<Box<[u8]>>,
+        names: Vec<Use>,
+        top: usize,
         dynamic: bool,
     }
     impl Uses {
-        fn entry(&mut self, n: &[u8]) -> &mut (Box<[u8]>, usize, usize) {
-            let i = self
-                .names
-                .iter()
-                .position(|(m, _, _)| **m == *n)
-                .unwrap_or_else(|| {
-                    self.names.push((n.into(), 0, 0));
-                    self.names.len() - 1
-                });
-            &mut self.names[i]
+        fn entry(&mut self, n: &[u8]) -> Option<&mut Use> {
+            self.names.iter_mut().find(|e| *e.0 == *n)
         }
-        fn count(&self, n: &[u8]) -> (usize, usize) {
-            self.names
-                .iter()
-                .find(|(m, _, _)| **m == *n)
-                .map_or((0, 0), |(_, a, b)| (*a, *b))
+        fn mention(&mut self, n: &[u8]) {
+            let top = self.top;
+            if let Some(e) = self.entry(n) {
+                if e.1 == 0 {
+                    e.3 = top;
+                }
+                e.1 += 1;
+            }
+        }
+        fn keep_out(&mut self, n: &[u8]) {
+            if let Some(e) = self.entry(n) {
+                e.4 = true;
+            }
         }
     }
     impl Visitor for Uses {
@@ -13854,15 +13872,14 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
             match &s.kind {
                 StmtKind::Goto(_) | StmtKind::Label(_) => self.dynamic = true,
                 StmtKind::Static(vars) => {
-                    self.bad.extend(vars.iter().map(|v| v.name.name.clone()));
+                    for v in vars {
+                        self.keep_out(&v.name.name);
+                    }
                 }
                 StmtKind::Try { catches, .. } => {
-                    self.bad.extend(
-                        catches
-                            .iter()
-                            .filter_map(|c| c.var.as_ref())
-                            .map(|v| v.name.clone()),
-                    );
+                    for v in catches.iter().filter_map(|c| c.var.as_ref()) {
+                        self.keep_out(&v.name);
+                    }
                 }
                 _ => {}
             }
@@ -13870,39 +13887,28 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
         }
         fn visit_expr(&mut self, e: &Expr) {
             match &e.kind {
-                ExprKind::Var(VarName::Name(n)) => self.entry(&n.name).1 += 1,
+                ExprKind::Var(VarName::Name(n)) => self.mention(&n.name),
                 ExprKind::Var(VarName::Expr(_)) | ExprKind::Include { .. } => self.dynamic = true,
                 ExprKind::Call { callee, .. } => {
                     if let Callee::Name(n) = &**callee {
                         let last = n.name.rsplit(|&b| b == b'\\').next().unwrap_or(&[]);
-                        if [
-                            &b"extract"[..],
-                            b"parse_str",
-                            b"mb_parse_str",
-                            b"get_defined_vars",
-                        ]
-                        .iter()
-                        .any(|f| last.eq_ignore_ascii_case(f))
+                        if [&b"extract"[..], b"parse_str", b"mb_parse_str", b"get_defined_vars"]
+                            .iter()
+                            .any(|f| last.eq_ignore_ascii_case(f))
                         {
                             self.dynamic = true;
                         }
                     }
                 }
                 ExprKind::Closure(c) => {
-                    self.bad.extend(c.uses.iter().map(|u| u.name.name.clone()));
+                    for u in &c.uses {
+                        self.keep_out(&u.name.name);
+                    }
                 }
                 ExprKind::Interpolated(parts) => {
-                    for p in parts {
-                        if let InterpPart::Expr {
-                            expr:
-                                Expr {
-                                    kind: ExprKind::Var(VarName::Name(n)),
-                                    ..
-                                },
-                            syntax: InterpSyntax::Simple | InterpSyntax::Braced,
-                        } = p
-                        {
-                            self.entry(&n.name).2 += 1;
+                    for n in parts.iter().filter_map(interp_name) {
+                        if let Some(e) = self.entry(n) {
+                            e.2 += 1;
                         }
                     }
                 }
@@ -13911,16 +13917,12 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
             walk_expr(self, e);
         }
         fn visit_param(&mut self, p: &php_parser::ast::Param) {
-            self.bad.push(p.name.name.clone());
+            self.keep_out(&p.name.name);
             php_parser::visit::walk_param(self, p);
         }
     }
-    let mut all = Uses::default();
-    php_parser::visit::walk_stmts(&mut all, body);
-    if all.dynamic || all.names.iter().all(|(_, _, i)| *i == 0) {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
+    // The candidates: `$v = '...';` statements of the body itself.
+    let mut cands: Vec<(usize, &[u8], &Vec<u8>)> = Vec::new();
     for (i, s) in body.iter().enumerate() {
         let StmtKind::Expr(Expr {
             kind: ExprKind::Assign { target, value },
@@ -13929,18 +13931,13 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
         else {
             continue;
         };
-        let (ExprKind::Var(VarName::Name(n)), ExprKind::String(v)) = (&target.kind, &value.kind)
-        else {
+        let (ExprKind::Var(VarName::Name(n)), ExprKind::String(v)) = (&target.kind, &value.kind) else {
             continue;
         };
-        let name = &n.name;
-        let (total, interp) = all.count(name);
-        if interp == 0
-            || total != interp + 1
-            || all.bad.iter().any(|b| **b == **name)
-            || params.iter().any(|p| *p.name.name == **name)
+        let name: &[u8] = &n.name;
+        if params.iter().any(|p| *p.name.name == *name)
             || matches!(
-                &**name,
+                name,
                 b"this"
                     | b"GLOBALS"
                     | b"_GET"
@@ -13952,22 +13949,37 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
                     | b"_REQUEST"
                     | b"_SESSION"
             )
-            || out
-                .iter()
-                .any(|(o, _): &(Box<[u8]>, Vec<u8>)| **o == **name)
+            || cands.iter().any(|(_, o, _)| *o == name)
         {
             continue;
         }
-        // The assignment is the only mention up to here: every read comes
-        // after it.
-        let mut before = Uses::default();
-        php_parser::visit::walk_stmts(&mut before, &body[..=i]);
-        if before.count(name).0 != 1 {
-            continue;
-        }
-        out.push((name.clone(), v.clone()));
+        cands.push((i, name, v));
     }
-    out
+    if cands.is_empty() {
+        return Vec::new();
+    }
+    let mut uses = Uses {
+        names: cands.iter().map(|(_, n, _)| (Box::from(*n), 0, 0, 0, false)).collect(),
+        top: 0,
+        dynamic: false,
+    };
+    for (i, s) in body.iter().enumerate() {
+        uses.top = i;
+        uses.visit_stmt(s);
+    }
+    if uses.dynamic {
+        return Vec::new();
+    }
+    // The assignment is the first mention (every read comes after it) and
+    // the only one besides the interpolations, of which there is one.
+    cands
+        .iter()
+        .zip(&uses.names)
+        .filter(|((i, _, _), (_, total, interp, at, out_of_it))| {
+            !out_of_it && at == i && *interp > 0 && *total == interp + 1
+        })
+        .map(|((_, n, v), _)| (Box::from(*n), (*v).clone()))
+        .collect()
 }
 
 #[cfg(test)]
