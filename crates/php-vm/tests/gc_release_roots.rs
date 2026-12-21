@@ -318,3 +318,20 @@ foreach ([[1, 2], [3]] as $p) { q($p); } r(); $s = ['x' => [1]]; q($s['x']); r()
 "#;
     assert_eq!(run(src), "0 1 1 1 1 1 1 1 2 1 1 0 ");
 }
+
+/// The empty array is not counted: returning a variable that holds it
+/// buffers nothing (`/usr/bin/php8.5 -n`).
+#[test]
+fn a_returned_empty_array_is_no_possible_root() {
+    let src = r#"<?php
+function e() { $a = []; return $a; }
+function i($x = []) { return $x; }
+$n = gc_status()['roots'];
+for ($k = 0; $k < 3; $k++) { $x = e(); $y = i(); $z = i($x); }
+var_dump($x, $y, $z, gc_status()['roots'] - $n);
+"#;
+    assert_eq!(
+        run(src),
+        "array(0) {\n}\narray(0) {\n}\narray(0) {\n}\nint(0)\n"
+    );
+}

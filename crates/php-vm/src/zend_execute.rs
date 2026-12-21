@@ -20109,6 +20109,10 @@ unsafe fn gc_may_leak(slot: *const Value) -> bool {
     // SAFETY: the caller's: `slot` is a live zval, and one of these types
     // points to its counted block.
     unsafe {
+        // An uncounted array (the empty one, a cached literal) is no block.
+        if !(*slot).is_refcounted() {
+            return false;
+        }
         match (*slot).ty() {
             ty::ARRAY => !php_runtime::ZArray::block_skip_gc_root(*slot.cast::<*mut u32>()),
             ty::OBJECT => {
