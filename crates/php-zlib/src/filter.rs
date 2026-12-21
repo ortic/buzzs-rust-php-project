@@ -288,8 +288,37 @@ fn options_of(params: &Value) -> &[(php_streams::value::Key, Value)] {
     params.as_array().unwrap_or(&[])
 }
 
-fn warn_compression(msg: String) {
-    diag::warning(msg);
+/// The deprecation `php_zlib_{inflate,deflate}_filter_create()` raise for
+/// an object given as filter parameters.
+fn deprecate_object(name: &str, params: Option<&Value>) {
+    if let Some(Value::Object { .. }) = params {
+        diag::emit(Diagnostic::new(
+            Severity::Deprecated,
+            format!(
+                "Passing an object for filter parameters for {} is deprecated, call get_object_vars() first instead",
+                name.to_ascii_lowercase()
+            ),
+        ));
+    }
+}
+
+/// One integer filter parameter (`zval_try_get_long()` then a range
+/// check); a bad one warns and makes the filter fail.
+fn ranged_param(v: &Value, what: &str, min: i32, max: i32) -> Option<i32> {
+    let Some(n) = crate::conv::try_get_long(v) else {
+        diag::warning(format!(
+            "{what} must be of type int, {} given",
+            crate::conv::type_name(v)
+        ));
+        return None;
+    };
+    match i32::try_from(n) {
+        Ok(n) if (min..=max).contains(&n) => Some(n),
+        _ => {
+            diag::warning(format!("{what} must be between {min} and {max}, {n} given"));
+            None
+        }
+    }
 }
 
 impl FilterFactory for ZlibFilterFactory {
@@ -299,75 +328,64 @@ impl FilterFactory for ZlibFilterFactory {
         params: Option<&Value>,
         _persistent: bool,
     ) -> Option<Box<dyn StreamFilter>> {
-        if let Some(Value::Object { .. }) = params {
-            diag::emit(Diagnostic::new(
-                Severity::Deprecated,
-                format!(
-                    "Passing an object for filter parameters for {name} is deprecated, call get_object_vars() first instead"
-                ),
-            ));
-        }
-        let write_seekable = parse_write_seek_mode(params)?;
         if name.eq_ignore_ascii_case("zlib.inflate") {
-            let mut window_bits = -MAX_WBITS;
-            if let Some(p @ (Value::Array(_) | Value::Object { .. })) = params {
-                if let Some(v) = crate::conv::find(options_of(p), "window") {
-                    let tmp = v.to_long();
-                    if (-i64::from(MAX_WBITS)..=i64::from(MAX_WBITS) + 32).contains(&tmp) {
-                        window_bits = i32::try_from(tmp).unwrap_or(-MAX_WBITS);
-                    } else {
-                        warn_compression(format!(
-                            "Invalid parameter given for window size ({tmp})"
-                        ));
-                    }
+            if let Some(p) = params {
+                if !matches!(p, Value::Array(_) | Value::Object { .. }) {
+                    diag::warning(format!(
+                        "Filter parameters for zlib.inflate filter must be of type array, {} given",
+                        crate::conv::type_name(p)
+                    ));
+                    return None;
                 }
+            }
+            deprecate_object(name, params);
+            let write_seekable = parse_write_seek_mode(params)?;
+            let mut window_bits = -MAX_WBITS;
+            if let Some(v) = params.and_then(|p| crate::conv::find(options_of(p), "window")) {
+                window_bits = ranged_param(v, "Window size", -MAX_WBITS, MAX_WBITS + 32)?;
             }
             InflateFilter::new(window_bits, write_seekable)
                 .map(|f| Box::new(f) as Box<dyn StreamFilter>)
         } else if name.eq_ignore_ascii_case("zlib.deflate") {
-            let mut level = -1i32;
+            let mut write_seekable = Seekable::Always;
             let mut window_bits = -MAX_WBITS;
             let mut mem_level = MAX_MEM_LEVEL;
-            let mut set_level = |tmp: i64| {
-                if (-1..=9).contains(&tmp) {
-                    level = i32::try_from(tmp).unwrap_or(-1);
-                } else {
-                    warn_compression(format!("Invalid compression level specified. ({tmp})"));
-                }
-            };
-            match params {
-                None => {}
+            let level_value = match params {
+                None => None,
                 Some(p @ (Value::Array(_) | Value::Object { .. })) => {
+                    deprecate_object(name, params);
+                    write_seekable = parse_write_seek_mode(params)?;
                     let ht = options_of(p);
                     if let Some(v) = crate::conv::find(ht, "memory") {
-                        let tmp = v.to_long();
-                        if (1..=i64::from(MAX_MEM_LEVEL)).contains(&tmp) {
-                            mem_level = i32::try_from(tmp).unwrap_or(MAX_MEM_LEVEL);
-                        } else {
-                            warn_compression(format!(
-                                "Invalid parameter given for memory level ({tmp})"
-                            ));
-                        }
+                        mem_level = ranged_param(v, "Memory level", 1, MAX_MEM_LEVEL)?;
                     }
                     if let Some(v) = crate::conv::find(ht, "window") {
-                        let tmp = v.to_long();
-                        if (-i64::from(MAX_WBITS)..=i64::from(MAX_WBITS) + 16).contains(&tmp) {
-                            window_bits = i32::try_from(tmp).unwrap_or(-MAX_WBITS);
-                        } else {
-                            warn_compression(format!(
-                                "Invalid parameter given for window size ({tmp})"
-                            ));
-                        }
+                        window_bits = ranged_param(v, "Window size", -MAX_WBITS, MAX_WBITS + 16)?;
                     }
-                    if let Some(v) = crate::conv::find(ht, "level") {
-                        set_level(v.to_long());
-                    }
+                    crate::conv::find(ht, "level")
                 }
                 Some(v @ (Value::Str(_) | Value::Float(_) | Value::Int(_))) => {
-                    set_level(v.to_long());
+                    if crate::conv::try_get_long(v).is_none() {
+                        diag::warning(format!(
+                            "Filter parameters for zlib.deflate filter must be of type array|int, {} given",
+                            crate::conv::type_name(v)
+                        ));
+                        return None;
+                    }
+                    Some(v)
                 }
-                Some(_) => warn_compression("Invalid filter parameter, ignored".into()),
-            }
+                Some(v) => {
+                    diag::warning(format!(
+                        "Filter parameters for zlib.deflate filter must be of type array|int, {} given",
+                        crate::conv::type_name(v)
+                    ));
+                    return None;
+                }
+            };
+            let level = match level_value {
+                Some(v) => ranged_param(v, "Compression level", -1, 9)?,
+                None => -1,
+            };
             DeflateFilter::new(level, window_bits, mem_level, write_seekable)
                 .map(|f| Box::new(f) as Box<dyn StreamFilter>)
         } else {
@@ -451,30 +469,47 @@ mod tests {
     }
 
     #[test]
-    fn param_warnings() {
+    fn param_errors_make_the_filter_fail() {
+        // php-src master (zlib_filter_{deflate,inflate}_param_errors.phpt).
         let _ = diag::take();
-        assert!(create("zlib.deflate", Some(&Value::Int(10))).is_some());
-        assert!(create("zlib.deflate", Some(&Value::Bool(true))).is_some());
-        let p = Value::Array(vec![
-            (Key::str("memory"), Value::Int(0)),
-            (Key::str("window"), Value::Int(99)),
-            (Key::str("level"), Value::Int(-5)),
-        ]);
-        assert!(create("zlib.deflate", Some(&p)).is_some());
-        let p = Value::Array(vec![(Key::str("window"), Value::Int(48))]);
-        assert!(create("zlib.inflate", Some(&p)).is_some());
+        let arr = |k: &str, v: Value| Value::Array(vec![(Key::str(k), v)]);
+        let bad: [(&str, Value); 11] = [
+            ("zlib.deflate", Value::str("abc")),
+            ("zlib.deflate", Value::Int(10)),
+            ("zlib.deflate", Value::Bool(true)),
+            ("zlib.deflate", arr("memory", Value::Int(0))),
+            ("zlib.deflate", arr("memory", Value::str("x"))),
+            ("zlib.deflate", arr("window", Value::Int(32))),
+            ("zlib.deflate", arr("level", Value::Int(-2))),
+            ("zlib.deflate", arr("level", Value::str("x"))),
+            ("zlib.inflate", Value::Int(1)),
+            ("zlib.inflate", arr("window", Value::Int(48))),
+            ("zlib.inflate", arr("window", Value::Int(-16))),
+        ];
+        for (name, p) in &bad {
+            assert!(create(name, Some(p)).is_none(), "{name} {p:?}");
+        }
         let texts: Vec<String> = diag::take().iter().map(Diagnostic::text).collect();
         assert_eq!(
             texts,
             [
-                "Invalid compression level specified. (10)",
-                "Invalid filter parameter, ignored",
-                "Invalid parameter given for memory level (0)",
-                "Invalid parameter given for window size (99)",
-                "Invalid compression level specified. (-5)",
-                "Invalid parameter given for window size (48)",
+                "Filter parameters for zlib.deflate filter must be of type array|int, string given",
+                "Compression level must be between -1 and 9, 10 given",
+                "Filter parameters for zlib.deflate filter must be of type array|int, bool given",
+                "Memory level must be between 1 and 9, 0 given",
+                "Memory level must be of type int, string given",
+                "Window size must be between -15 and 31, 32 given",
+                "Compression level must be between -1 and 9, -2 given",
+                "Compression level must be of type int, string given",
+                "Filter parameters for zlib.inflate filter must be of type array, int given",
+                "Window size must be between -15 and 47, 48 given",
+                "Window size must be between -15 and 47, -16 given",
             ]
         );
+        assert!(create("zlib.deflate", Some(&Value::str("9"))).is_some());
+        assert!(create("zlib.deflate", Some(&arr("window", Value::Int(31)))).is_some());
+        assert!(create("zlib.inflate", Some(&arr("window", Value::Int(47)))).is_some());
+        assert_eq!(diag::take().len(), 0);
         assert!(create("zlib.nope", None).is_none());
         let obj = Value::Object {
             class: "stdClass".into(),

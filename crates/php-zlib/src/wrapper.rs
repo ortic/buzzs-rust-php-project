@@ -88,11 +88,16 @@ impl StreamOps for GzStreamOps {
         let mut total = 0;
         for chunk in buf.chunks(i32::MAX as usize) {
             let n = gz.write(chunk);
-            if n == 0 && !chunk.is_empty() {
-                if st.flags & flags::SUPPRESS_ERRORS == 0 {
-                    if let Some(msg) = gz.io_error_report("Write", chunk.len()) {
-                        st.notice(StreamErrorCode::ReadFailed, msg);
+            if n == 0 {
+                // gzwrite() returns 0 on error (err != Z_OK): a failure before anything
+                // was written fails the write (php-src master).
+                if gz.error().0 != 0 && total == 0 {
+                    if st.flags & flags::SUPPRESS_ERRORS == 0 {
+                        if let Some(msg) = gz.io_error_report("Write", chunk.len()) {
+                            st.notice(StreamErrorCode::ReadFailed, msg);
+                        }
                     }
+                    return Err(OpFailed);
                 }
                 break;
             }
