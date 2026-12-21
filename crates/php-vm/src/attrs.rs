@@ -197,37 +197,44 @@ impl Vm {
     /// Whether fetching constant `name` may report something (a deprecated
     /// constant, or one with attributes): such a fetch is not cached.
     pub(crate) fn constant_is_deprecated(&self, name: &ZStr) -> bool {
-        self.deprecated_constants.contains_key(name) || self.const_attributes.contains_key(name)
+        self.const_filter_hit(name)
+            && (self.deprecated_constants.contains_key(name)
+                || self.const_attributes.contains_key(name))
+    }
+
+    /// Whether `name` may be a deprecated constant or one with attributes:
+    /// its hash among those of the two tables' names (a sorted index, made
+    /// again when the tables change size), so a constant that is neither
+    /// takes no lookup in either table.
+    fn const_filter_hit(&self, name: &ZStr) -> bool {
+        let total = self.deprecated_constants.len() + self.const_attributes.len();
+        if total == 0 {
+            return false;
+        }
+        let h = name.hash_value();
+        let mut f = self.const_deprecation_filter.borrow_mut();
+        if f.0 != total {
+            // php-src keeps the deprecation flag in the constant
+            // itself (`ZEND_ACC_DEPRECATED`), so this index is not
+            // request memory: building it on the first fetch must not
+            // move `memory_get_usage()` (Symfony's
+            // NativeSessionStorageTest, the first `STDERR` fetch).
+            php_memlimit::persistent(|| {
+                let mut hashes: Vec<u64> = self
+                    .deprecated_constants
+                    .keys()
+                    .chain(self.const_attributes.keys())
+                    .map(ZStr::hash_value)
+                    .collect();
+                hashes.sort_unstable();
+                *f = (total, hashes);
+            });
+        }
+        f.1.binary_search(&h).is_ok()
     }
 
     pub(crate) fn constant_deprecation(&mut self, name: &ZStr) -> VmResult<()> {
-        let total = self.deprecated_constants.len() + self.const_attributes.len();
-        if total == 0 {
-            return Ok(());
-        }
-        let h = name.hash_value();
-        let hit = {
-            let mut f = self.const_deprecation_filter.borrow_mut();
-            if f.0 != total {
-                // php-src keeps the deprecation flag in the constant
-                // itself (`ZEND_ACC_DEPRECATED`), so this index is not
-                // request memory: building it on the first fetch must not
-                // move `memory_get_usage()` (Symfony's
-                // NativeSessionStorageTest, the first `STDERR` fetch).
-                php_memlimit::persistent(|| {
-                    let mut hashes: Vec<u64> = self
-                        .deprecated_constants
-                        .keys()
-                        .chain(self.const_attributes.keys())
-                        .map(ZStr::hash_value)
-                        .collect();
-                    hashes.sort_unstable();
-                    *f = (total, hashes);
-                });
-            }
-            f.1.binary_search(&h).is_ok()
-        };
-        if !hit {
+        if !self.const_filter_hit(name) {
             return Ok(());
         }
         self.constant_deprecation_slow(name)

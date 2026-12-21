@@ -8733,3 +8733,93 @@ bool(false)
 "#####
     );
 }
+
+#[test]
+fn deprecated_constants_fetched_again_match_php() {
+    // A deprecated constant (internal, or `#[Deprecated]`) reports on every
+    // fetch; the others are cached in the op's slot after the first.
+    assert_eq!(
+        run(r#####"<?php
+namespace N;
+#[\Deprecated("use B")] const A = 1;
+const B = 2;
+#[\Deprecated] const C = 3;
+function f() { return [A, B, C, \E_ALL, PHP_VERSION_ID > 0, \N\B, SORT_STRING]; }
+for ($i = 0; $i < 3; $i++) var_dump(f());
+define('D', 4); function g() { return D; } echo g(), g(), "\n";
+echo \E_STRICT ?? '', "\n";
+function h() { return \MHASH_SHA1 ?? null; } var_dump(h(), h());
+"#####),
+        r#####"
+Deprecated: Constant N\A is deprecated, use B in Standard input code on line 6
+
+Deprecated: Constant N\C is deprecated in Standard input code on line 6
+array(7) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+  [3]=>
+  int(30719)
+  [4]=>
+  bool(true)
+  [5]=>
+  int(2)
+  [6]=>
+  int(2)
+}
+
+Deprecated: Constant N\A is deprecated, use B in Standard input code on line 6
+
+Deprecated: Constant N\C is deprecated in Standard input code on line 6
+array(7) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+  [3]=>
+  int(30719)
+  [4]=>
+  bool(true)
+  [5]=>
+  int(2)
+  [6]=>
+  int(2)
+}
+
+Deprecated: Constant N\A is deprecated, use B in Standard input code on line 6
+
+Deprecated: Constant N\C is deprecated in Standard input code on line 6
+array(7) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+  [3]=>
+  int(30719)
+  [4]=>
+  bool(true)
+  [5]=>
+  int(2)
+  [6]=>
+  int(2)
+}
+44
+
+Deprecated: Constant E_STRICT is deprecated since 8.4, the error level was removed in Standard input code on line 9
+2048
+
+Deprecated: Constant MHASH_SHA1 is deprecated since 8.5, as the mhash*() functions were deprecated in Standard input code on line 10
+
+Deprecated: Constant MHASH_SHA1 is deprecated since 8.5, as the mhash*() functions were deprecated in Standard input code on line 10
+int(2)
+int(2)
+"#####
+    );
+}
