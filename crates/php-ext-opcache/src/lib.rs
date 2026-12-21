@@ -106,7 +106,10 @@ struct ThreadGlobals {
     pending_key: Option<(ZStr, Vec<u8>)>,
     /// `ZCG(cache_persistent_script)`: the address of the script
     /// `opcache_resolve_hook` just found (0 for none), which the include's
-    /// load takes instead of looking its path up again.
+    /// load takes instead of looking its path up again. Set only while
+    /// `counted`: the read lock keeps the segment from being reset, so the
+    /// address stays good until the request ends (a file included already
+    /// leaves it set, for a later include to find).
     cache_script: usize,
     /// Script whose lookup `opcache_precompiled_hook` just missed, with its
     /// modification time taken before the VM read the file.
@@ -1715,7 +1718,9 @@ fn opcache_resolve_hook(vm: &mut Vm, filename: &ZStr) -> Option<ZStr> {
             ZCG.with(|g| {
                 let mut g = g.borrow_mut();
                 g.pending_key = None;
-                g.cache_script = std::ptr::from_ref(script) as usize;
+                if g.counted {
+                    g.cache_script = std::ptr::from_ref(script) as usize;
+                }
             });
             return Some(ZStr::from(script.path()));
         }
@@ -1763,9 +1768,10 @@ fn lookup_shm_or_file_cache(
                 // found for this include (it returned that script's path).
                 let cached = ZCG.with(|g| std::mem::take(&mut g.borrow_mut().cache_script));
                 if cached != 0 && !dirs.revalidate_path {
-                    // SAFETY: a script record stays in the segment until a
-                    // restart, and none started (checked above) since the
-                    // hook found it in this include.
+                    // SAFETY: the hook set it with this request's read lock
+                    // held (`counted`), which is kept until the request ends
+                    // and clears it; no restart resets the segment, and so
+                    // no script record goes away, before that.
                     let script = unsafe { &*(cached as *const SharedScript) };
                     if script.path() == filename.as_bytes() && !script.corrupted() {
                         found = Some((script, None));
