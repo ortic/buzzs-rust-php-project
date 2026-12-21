@@ -322,8 +322,8 @@ impl ConnData {
             );
             return None;
         }
-        let mut buf = vec![0u8; size];
-        if !self.net.receive(&mut buf, &mut self.stats) {
+        let mut buf = Vec::new();
+        if !self.net.receive_append(&mut buf, size, &mut self.stats) {
             self.state = ConnState::QuitSent;
             self.error_info
                 .set_client(CR_SERVER_GONE_ERROR, MSG_SERVER_GONE);
@@ -361,9 +361,7 @@ impl ConnData {
                     gone()
                 };
             };
-            let start = data.len();
-            data.resize(start + size, 0);
-            if !self.net.receive(&mut data[start..], &mut self.stats) {
+            if !self.net.receive_append(&mut data, size, &mut self.stats) {
                 self.state = ConnState::QuitSent;
                 return gone();
             }

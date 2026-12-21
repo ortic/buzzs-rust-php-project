@@ -35,11 +35,18 @@ enum Kind {
 
 /// zlib's allocator callback. `libz-sys` declares the callback slots as
 /// non-nullable function pointers, so the default (`Z_NULL`) allocator cannot
-/// be requested; this mirrors zlib's own `zcalloc()`.
+/// be requested; this mirrors zlib's own `zcalloc()`, which (where `uInt` is
+/// wider than 16 bits) is a plain `malloc`: zlib initialises what it reads,
+/// and php-src's `php_zlib_alloc` is an uncleared `emalloc` too. (Zeroing
+/// the deflate window and hash tables cost ~440k instructions per
+/// `gzdeflate()`.)
 extern "C" fn zalloc(_opaque: z::voidpf, items: z::uInt, size: z::uInt) -> z::voidpf {
-    // SAFETY: calloc has no preconditions; it returns NULL on failure (or on
-    // overflow of items * size), which zlib handles as Z_MEM_ERROR.
-    unsafe { libc::calloc(items as usize, size as usize) }
+    let Some(n) = (items as usize).checked_mul(size as usize) else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: malloc has no preconditions; it returns NULL on failure,
+    // which zlib handles as Z_MEM_ERROR.
+    unsafe { libc::malloc(n) }
 }
 
 /// zlib's free callback (mirrors `zcfree()`).

@@ -510,6 +510,32 @@ impl Net {
         s.write_all(buf).and_then(|()| s.flush()).is_ok()
     }
 
+    /// [`receive`](Self::receive) of `n` bytes appended to `out`: what the
+    /// read-ahead buffer holds is copied over without zero-filling `out`
+    /// first (a row packet's buffer was cleared, then overwritten).
+    pub fn receive_append(&mut self, out: &mut Vec<u8>, n: usize, stats: &mut Stats) -> bool {
+        if self.compressed {
+            let start = out.len();
+            out.resize(start + n, 0);
+            return self.receive(&mut out[start..], stats);
+        }
+        out.reserve(n);
+        let mut left = n;
+        while left > 0 && self.pre_pos < self.pre_len {
+            let k = (self.pre_len - self.pre_pos).min(left);
+            out.extend_from_slice(&self.prefetch[self.pre_pos..self.pre_pos + k]);
+            self.pre_pos += k;
+            left -= k;
+        }
+        inc_conn(stats, Stat::BytesReceived, (n - left) as u64);
+        if left == 0 {
+            return true;
+        }
+        let start = out.len();
+        out.resize(start + left, 0);
+        self.network_read(&mut out[start..], stats)
+    }
+
     /// `mysqlnd_pfc::receive`: reads `buf.len()` payload bytes, transparently
     /// decompressing when the compressed protocol is active.
     pub fn receive(&mut self, buf: &mut [u8], stats: &mut Stats) -> bool {
