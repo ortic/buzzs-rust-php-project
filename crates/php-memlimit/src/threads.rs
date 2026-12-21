@@ -484,6 +484,30 @@ unsafe impl GlobalAlloc for ThreadAlloc {
 
     #[inline]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        // As in `dealloc`: a small block of the heap the calling thread
+        // owns, resized to a small size, without the accounting layers.
+        if let Some(info) = heap::small_layout_info(layout) {
+            if heap::is_heap_block(ptr) {
+                // SAFETY: a block of a live heap chunk, held by the caller.
+                // (`home` is only compared, never read through.)
+                #[allow(clippy::cast_ptr_alignment)]
+                let home = unsafe { heap::chunk_home(ptr) }.cast::<CountingAlloc<MiHeap>>();
+                let a = owned();
+                if ptr::eq(home, a) {
+                    // SAFETY: `realloc`'s contract makes this a valid layout.
+                    let new_layout =
+                        unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
+                    // SAFETY: as in `dealloc`, `a` is the static allocator
+                    // the calling thread owns and `ptr` a live small block of
+                    // its heap of `layout`, whose info is `info`.
+                    let q =
+                        unsafe { (*a).realloc_small_owned(ptr, info, layout.size(), new_layout) };
+                    if !q.is_null() {
+                        return q;
+                    }
+                }
+            }
+        }
         if !THREADED.load(Relaxed) {
             // SAFETY: as in `dealloc_slow`.
             return unsafe { GLOBAL.realloc(ptr, layout, new_size) };

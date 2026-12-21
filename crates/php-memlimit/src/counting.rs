@@ -1991,6 +1991,55 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
         p
     }
 
+    /// `realloc` of a small heap block by the thread that owns this
+    /// allocator, to a size a bin serves (`zend_mm_realloc_heap` of a small
+    /// block): the same block when the bin stays, otherwise the new bin's
+    /// free head ([`alloc_fast_as`](Self::alloc_fast_as)), the bytes
+    /// copied and the old block pushed on its list
+    /// ([`free_small_owned`](Self::free_small_owned)). Null, nothing
+    /// changed, when the new size is not small or the fast allocation
+    /// declines (an empty list, the soft threshold): the general path takes
+    /// over. A string grown by appends came through three layers of
+    /// accounting here (~200 instructions a call more than C's).
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns this allocator; `ptr` is a live small block
+    /// of its heap allocated with a layout of size `old_size` whose
+    /// [`heap::small_layout_info`] is `info`; `new_layout` has a non-zero
+    /// size and that layout's alignment.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // the body of `ThreadAlloc::realloc`'s fast path
+    pub(crate) unsafe fn realloc_small_owned(
+        &self,
+        ptr: *mut u8,
+        info: u32,
+        old_size: usize,
+        new_layout: Layout,
+    ) -> *mut u8 {
+        let Some(new_info) = heap::small_layout_info(new_layout) else {
+            return ptr::null_mut();
+        };
+        if heap::size_info_bin(new_info) == heap::size_info_bin(info) {
+            bump(&self.reallocs);
+            return ptr;
+        }
+        // SAFETY: forwarded contract; the calling thread owns the allocator.
+        let q = unsafe { self.alloc_fast_as::<false>(new_layout, false) };
+        if q.is_null() {
+            return q;
+        }
+        // SAFETY: two live, distinct blocks, each holding the bytes copied;
+        // then `ptr` (a small block of this heap whose bin `info` gives)
+        // goes back to its list.
+        unsafe {
+            ptr::copy_nonoverlapping(ptr, q, old_size.min(new_layout.size()));
+            self.free_small_owned(ptr, info);
+        }
+        bump(&self.reallocs);
+        q
+    }
+
     /// [`alloc_fast`](Self::alloc_fast), the owner test made only when
     /// `CHECK_OWNER` (`ThreadAlloc` knows the owner from its `OWNED`
     /// thread-local: [`alloc_owned`](Self::alloc_owned)).
