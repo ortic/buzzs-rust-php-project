@@ -8221,3 +8221,77 @@ array(2) {
 "#####
     );
 }
+
+#[test]
+fn interpolated_constant_locals_match_php() {
+    // A local assigned a string literal and only read inside interpolations
+    // is folded into the string at compile time; every other way of
+    // reaching it keeps it a variable.
+    assert_eq!(
+        run(r#####"<?php
+function hair($attr) {
+    if ('' === $attr) return [];
+    $regex = '(?:[_a-zA-Z][-_a-zA-Z0-9:.]*)(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\']+(?:\s|$))|(?:\s|$))\s*';
+    $validation = "/^($regex)+$/x";
+    $extraction = "/$regex/x";
+    if (1 === preg_match($validation, $attr)) { preg_match_all($extraction, $attr, $m); return $m[0]; }
+    return false;
+}
+var_dump(hair('a="b" c=d e'), hair(''), hair('"'));
+function later() { $a = 'x'; $s = "<$a>"; $a = 'y'; return $s . "<$a>"; }
+function byref() { $a = 'x'; $r = &$a; $r = 'z'; return "<$a>"; }
+function viaclosure() { $a = 'x'; $f = function () use (&$a) { $a = 'q'; }; $f(); return "<$a>"; }
+function viaextract() { $a = 'x'; extract(['a' => 'e']); return "<$a>"; }
+function viavarvar() { $a = 'x'; $n = 'a'; $$n = 'v'; return "<$a>"; }
+function viagoto() { goto l; $a = 'x'; l: return "<{$a}>"; }
+function viastatic() { static $a = 's'; $a = 'x'; return "<$a>"; }
+function nested() { if (true) { $a = 'x'; } return "<$a>"; }
+function beforeuse() { $s = "<$a>"; $a = 'x'; return $s; }
+function viainclude() { $a = 'x'; eval('$a = "ev";'); return "<$a>"; }
+function viaglobal() { $a = 'x'; global $a; return "<$a>"; }
+function dims() { $a = 'xyz'; return "<$a[1]> <{$a}> {$a}{$a}"; }
+function viaforeach() { $a = 'x'; foreach ([1, 2] as $a) {} return "<$a>"; }
+function onlyinterp() { $a = 'only'; $b = "$a"; return $b; }
+function heredoc() { $a = 'h'; return <<<EOT
+  [$a] {$a}
+  EOT; }
+class C { function m() { $p = 'meth'; return "<$p>" . self::class; } }
+$g = 'glob'; echo "<$g>\n";
+$fn = function () { $a = 'cl'; return "<$a>"; };
+foreach (['later', 'byref', 'viaclosure', 'viaextract', 'viavarvar', 'viastatic', 'nested', 'beforeuse', 'viainclude', 'viaglobal', 'dims', 'viaforeach', 'onlyinterp', 'heredoc'] as $f) { echo $f, ': ', @$f(), "\n"; }
+echo (new C)->m(), ' ', $fn(), "\n";
+try { echo viagoto(), "\n"; } catch (Throwable $e) { echo get_class($e), "\n"; }
+"#####),
+        r#####"array(3) {
+  [0]=>
+  string(6) "a="b" "
+  [1]=>
+  string(4) "c=d "
+  [2]=>
+  string(1) "e"
+}
+array(0) {
+}
+bool(false)
+<glob>
+later: <x><y>
+byref: <z>
+viaclosure: <q>
+viaextract: <e>
+viavarvar: <v>
+viastatic: <x>
+nested: <x>
+beforeuse: <>
+viainclude: <ev>
+viaglobal: <>
+dims: <y> <xyz> xyzxyz
+viaforeach: <2>
+onlyinterp: only
+heredoc: [h] h
+<meth>C <cl>
+
+Warning: Undefined variable $a in Standard input code on line 16
+<>
+"#####
+    );
+}

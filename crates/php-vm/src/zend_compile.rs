@@ -340,6 +340,9 @@ pub struct ZendCompile {
     /// `ZEND_ACC_GENERATOR`: its `RETURN`s become `ZEND_GENERATOR_RETURN`
     /// (`pass_two`).
     pub is_generator: bool,
+    /// Locals whose value is known wherever an interpolation reads them
+    /// ([`folded_locals`]): such a read compiles to the string itself.
+    folded: Vec<(Box<[u8]>, Vec<u8>)>,
     /// The fetch type of the `new self`/`parent`/`static` being compiled.
     new_fetch_type: u32,
     /// The `ZEND_FETCH_CLASS` result of the `new $class` being compiled.
@@ -6184,6 +6187,22 @@ impl ZendCompile {
                 // the variable as written any other way. Their compile-time
                 // deprecation is the parser's, raised once the file is
                 // compiled, whichever ops run it.)
+                InterpPart::Expr {
+                    expr:
+                        Expr {
+                            kind: ExprKind::Var(VarName::Name(n)),
+                            ..
+                        },
+                    syntax:
+                        php_parser::ast::InterpSyntax::Simple | php_parser::ast::InterpSyntax::Braced,
+                } if self.folded.iter().any(|(f, _)| **f == *n.name) => {
+                    let v = self
+                        .folded
+                        .iter()
+                        .find(|(f, _)| **f == *n.name)
+                        .map(|(_, v)| v);
+                    Znode::Const(Value::Str(ZStr::from(v.map_or(&[][..], |v| &v[..]))))
+                }
                 InterpPart::Expr { expr, .. } => self.compile_expr(expr)?,
             };
             if let Znode::Const(v) = &elem {
@@ -6217,7 +6236,12 @@ impl ZendCompile {
             j += 1;
         }
         if j == 0 {
-            return Err(unsup());
+            // Every part was known (a folded local's): the string itself,
+            // as opcache's SCCP leaves it. (Its reserved op stays a NOP.)
+            return match last_const.take() {
+                Some(c) if !self.folded.is_empty() => Ok(Znode::Const(Value::Str(c))),
+                _ => Err(unsup()),
+            };
         }
         if let Some(c) = last_const.take() {
             last_op = reserved;
@@ -7143,6 +7167,7 @@ impl ZendCompile {
                 }
                 f.emit_op(op::GENERATOR_CREATE, Znode::Unused, Znode::Unused, false);
             }
+            f.folded = folded_locals(&d.params, &d.body);
             for s in &d.body {
                 f.compile_stmt(s)?;
             }
@@ -7241,6 +7266,7 @@ impl ZendCompile {
                 }
                 f.emit_op(op::GENERATOR_CREATE, Znode::Unused, Znode::Unused, false);
             }
+            f.folded = folded_locals(&d.params, &d.body);
             for s in &d.body {
                 f.compile_stmt(s)?;
             }
@@ -7508,6 +7534,7 @@ impl ZendCompile {
             }
             f.emit_op(op::GENERATOR_CREATE, Znode::Unused, Znode::Unused, false);
         }
+        f.folded = folded_locals(&m.params, body);
         for s in body {
             f.compile_stmt(s)?;
         }
@@ -13780,6 +13807,168 @@ fn is_simple_cv(name: &[u8]) -> bool {
 #[cfg(test)]
 #[path = "decl_oracle_tests.rs"]
 mod decl_oracle_tests;
+
+/// The locals of a function body whose value an interpolation can take at
+/// compile time, as opcache's SCCP finds it (`"/$re/x"` after
+/// `$re = '...';` becomes one interned literal, so `preg_*()` find their
+/// compiled pattern without hashing and comparing a fresh string): a local
+/// assigned a string literal by a statement of the body itself (not
+/// nested: it runs before every later one, there being no `goto`), and
+/// otherwise only ever read as `"$v"` / `"{$v}"` in later statements.
+/// Anything that could reach a local another way (`$$`, `extract()`,
+/// `include`/`eval`, `global`, `static`, a closure's `use`, a parameter or
+/// `catch` of that name) keeps it out; so does any other mention.
+#[allow(clippy::too_many_lines)] // one analysis: the visitor and the checks on its counts
+fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[u8]>, Vec<u8>)> {
+    use php_parser::ast::{Callee, InterpPart, InterpSyntax};
+    use php_parser::visit::{walk_expr, walk_stmt, Visitor};
+    #[derive(Default)]
+    struct Uses {
+        /// Every `$name`: (name, all mentions, mentions as `"$v"`).
+        names: Vec<(Box<[u8]>, usize, usize)>,
+        /// Names reached some other way.
+        bad: Vec<Box<[u8]>>,
+        dynamic: bool,
+    }
+    impl Uses {
+        fn entry(&mut self, n: &[u8]) -> &mut (Box<[u8]>, usize, usize) {
+            let i = self
+                .names
+                .iter()
+                .position(|(m, _, _)| **m == *n)
+                .unwrap_or_else(|| {
+                    self.names.push((n.into(), 0, 0));
+                    self.names.len() - 1
+                });
+            &mut self.names[i]
+        }
+        fn count(&self, n: &[u8]) -> (usize, usize) {
+            self.names
+                .iter()
+                .find(|(m, _, _)| **m == *n)
+                .map_or((0, 0), |(_, a, b)| (*a, *b))
+        }
+    }
+    impl Visitor for Uses {
+        fn visit_stmt(&mut self, s: &Stmt) {
+            match &s.kind {
+                StmtKind::Goto(_) | StmtKind::Label(_) => self.dynamic = true,
+                StmtKind::Static(vars) => {
+                    self.bad.extend(vars.iter().map(|v| v.name.name.clone()));
+                }
+                StmtKind::Try { catches, .. } => {
+                    self.bad.extend(
+                        catches
+                            .iter()
+                            .filter_map(|c| c.var.as_ref())
+                            .map(|v| v.name.clone()),
+                    );
+                }
+                _ => {}
+            }
+            walk_stmt(self, s);
+        }
+        fn visit_expr(&mut self, e: &Expr) {
+            match &e.kind {
+                ExprKind::Var(VarName::Name(n)) => self.entry(&n.name).1 += 1,
+                ExprKind::Var(VarName::Expr(_)) | ExprKind::Include { .. } => self.dynamic = true,
+                ExprKind::Call { callee, .. } => {
+                    if let Callee::Name(n) = &**callee {
+                        let last = n.name.rsplit(|&b| b == b'\\').next().unwrap_or(&[]);
+                        if [
+                            &b"extract"[..],
+                            b"parse_str",
+                            b"mb_parse_str",
+                            b"get_defined_vars",
+                        ]
+                        .iter()
+                        .any(|f| last.eq_ignore_ascii_case(f))
+                        {
+                            self.dynamic = true;
+                        }
+                    }
+                }
+                ExprKind::Closure(c) => {
+                    self.bad.extend(c.uses.iter().map(|u| u.name.name.clone()));
+                }
+                ExprKind::Interpolated(parts) => {
+                    for p in parts {
+                        if let InterpPart::Expr {
+                            expr:
+                                Expr {
+                                    kind: ExprKind::Var(VarName::Name(n)),
+                                    ..
+                                },
+                            syntax: InterpSyntax::Simple | InterpSyntax::Braced,
+                        } = p
+                        {
+                            self.entry(&n.name).2 += 1;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            walk_expr(self, e);
+        }
+        fn visit_param(&mut self, p: &php_parser::ast::Param) {
+            self.bad.push(p.name.name.clone());
+            php_parser::visit::walk_param(self, p);
+        }
+    }
+    let mut all = Uses::default();
+    php_parser::visit::walk_stmts(&mut all, body);
+    if all.dynamic || all.names.iter().all(|(_, _, i)| *i == 0) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (i, s) in body.iter().enumerate() {
+        let StmtKind::Expr(Expr {
+            kind: ExprKind::Assign { target, value },
+            ..
+        }) = &s.kind
+        else {
+            continue;
+        };
+        let (ExprKind::Var(VarName::Name(n)), ExprKind::String(v)) = (&target.kind, &value.kind)
+        else {
+            continue;
+        };
+        let name = &n.name;
+        let (total, interp) = all.count(name);
+        if interp == 0
+            || total != interp + 1
+            || all.bad.iter().any(|b| **b == **name)
+            || params.iter().any(|p| *p.name.name == **name)
+            || matches!(
+                &**name,
+                b"this"
+                    | b"GLOBALS"
+                    | b"_GET"
+                    | b"_POST"
+                    | b"_COOKIE"
+                    | b"_FILES"
+                    | b"_SERVER"
+                    | b"_ENV"
+                    | b"_REQUEST"
+                    | b"_SESSION"
+            )
+            || out
+                .iter()
+                .any(|(o, _): &(Box<[u8]>, Vec<u8>)| **o == **name)
+        {
+            continue;
+        }
+        // The assignment is the only mention up to here: every read comes
+        // after it.
+        let mut before = Uses::default();
+        php_parser::visit::walk_stmts(&mut before, &body[..=i]);
+        if before.count(name).0 != 1 {
+            continue;
+        }
+        out.push((name.clone(), v.clone()));
+    }
+    out
+}
 
 #[cfg(test)]
 mod tests {
