@@ -264,8 +264,13 @@ fn stmt_class_ctor_errors() {
         Ok(v) => h.dump(&v),
         Err(e) => print_err(&mut h, &e),
     }
-    let r = h.set_fetch_mode(&st, FETCH_CLASS, &[s("TestBase"), args]);
+    let r = h.set_fetch_mode(&st, FETCH_CLASS, &[s("TestBase"), args.clone()]);
     print_bool_or_err(&mut h, r);
+    let sql = "SELECT id, val, val2 from c";
+    match h.query_mode(&db, sql, Some(FETCH_CLASS), &[s("TestBase"), args]) {
+        Ok(v) => h.dump(&v),
+        Err(e) => print_err(&mut h, &e),
+    }
     assert_phpt!(h, "pdo_stmt_class_ctor_errors.phpt");
 }
 
