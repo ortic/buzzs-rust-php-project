@@ -18901,10 +18901,25 @@ unsafe fn verify_recv_arg_type(
         if may_be_mask(ty) >> (*param).ty() & 1 != 0 {
             return Ok(());
         }
-        let scope = oa
-            .scope_lc
-            .as_ref()
-            .and_then(|lc| vm.classes.get(lc.as_slice()).cloned());
+        // The declaring class: for `self`/`parent` in the type, else only
+        // for the message of a failed check (a lookup by name, ~100
+        // instructions, on every call passing a class-typed argument).
+        let find_scope = |vm: &Vm| {
+            oa.scope_lc
+                .as_ref()
+                .and_then(|lc| vm.classes.get(lc.as_slice()).cloned())
+        };
+        let refs = ty.class_refs();
+        let mut scope = if refs
+            .classes
+            .iter()
+            .chain(refs.intersections.iter().flatten())
+            .any(|c| !matches!(c, crate::types::ClassRef::Named(_)))
+        {
+            find_scope(vm)
+        } else {
+            None
+        };
         // `ZEND_ARG_USES_STRICT_TYPES()`: the caller's mode (a call from
         // the old ops or a builtin carries its own, `call_function`'s
         // `strict`; a caller on C's ops its op array's
@@ -18928,6 +18943,9 @@ unsafe fn verify_recv_arg_type(
         }
         let given = crate::typecheck::given_type(&v);
         ptr::write(param, v);
+        if scope.is_none() {
+            scope = find_scope(vm);
+        }
         let tyname = ty.display(
             scope.as_ref().map(|s| &s.name),
             scope.as_ref().and_then(|s| s.parent_name()),

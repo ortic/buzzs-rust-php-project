@@ -8295,3 +8295,35 @@ Warning: Undefined variable $a in Standard input code on line 16
 "#####
     );
 }
+
+#[test]
+fn class_typed_parameters_match_php() {
+    // The declaring class is looked up only for `self`/`parent` and for
+    // the message of a failed check.
+    assert_eq!(
+        run(r#####"<?php
+interface I {} class A implements I {} class B extends A { function s(self $x) { return 's'; } function p(parent $x) { return 'p'; } function i(I $x) { return 'i'; } function n(?A $x) { return 'n'; } function u(A|int $x) { return 'u'; } }
+class_alias('A', 'AA');
+function f(A $a) { return get_class($a); } function g(AA $a) { return 'g'; } function h(I&Countable $x) { return 'h'; }
+$b = new B; $a = new A;
+foreach ([fn() => f($b), fn() => f($a), fn() => g($b), fn() => $b->s($b), fn() => $b->s($a), fn() => $b->p($a), fn() => $b->p(new stdClass), fn() => $b->i($a), fn() => $b->n(null), fn() => $b->u('5'), fn() => $b->u(new stdClass), fn() => f(new stdClass), fn() => f(1), fn() => h($a)] as $i => $c) {
+    try { echo $i, ' ', $c(), "\n"; } catch (TypeError $e) { echo $i, ' ', $e->getMessage(), "\n"; }
+}
+"#####),
+        r#####"0 B
+1 A
+2 g
+3 s
+4 4 B::s(): Argument #1 ($x) must be of type B, A given, called in Standard input code on line 6
+5 p
+6 6 B::p(): Argument #1 ($x) must be of type A, stdClass given, called in Standard input code on line 6
+7 i
+8 n
+9 u
+10 10 B::u(): Argument #1 ($x) must be of type A|int, stdClass given, called in Standard input code on line 6
+11 11 f(): Argument #1 ($a) must be of type A, stdClass given, called in Standard input code on line 6
+12 12 f(): Argument #1 ($a) must be of type A, int given, called in Standard input code on line 6
+13 13 h(): Argument #1 ($x) must be of type I&Countable, A given, called in Standard input code on line 6
+"#####
+    );
+}
