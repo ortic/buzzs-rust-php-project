@@ -9729,3 +9729,69 @@ ret(): Return value must be of type I, C returned
 "#####
     );
 }
+
+/// Property sites that see objects of several classes in turn (a parent's
+/// method on subclasses, private properties shadowed in a subclass), the
+/// same closure rebound to different scopes on one object, and `eval()`'d
+/// closures naming different properties made and freed in turn (a new
+/// run-time cache may take a freed one's address): each access resolves as
+/// php8.5 does.
+#[test]
+fn property_sites_seeing_several_classes_and_scopes_match_php() {
+    assert_eq!(
+        run(r#####"<?php
+class A { private $p = 'A'; protected $q = 'qA'; public int $n = 0; public readonly int $r;
+  function get() { return $this->p . $this->q; } function put($v) { $this->p = $v; $this->q = $v; $this->n++; }
+  function initR($v) { $this->r = $v; } }
+class B extends A { private $p = 'B'; function getB() { return $this->p; } }
+class C extends A { protected $q = 'qC'; public $extra; }
+class D extends B {}
+$objs = [new A, new B, new C, new D, new B, new A, new C];
+foreach ($objs as $i => $o) { $o->put("v$i"); echo get_class($o), ' ', $o->get(), ' ', $o->n, "\n"; }
+foreach ($objs as $i => $o) { if ($o instanceof B) echo $o->getB(), "\n"; }
+$f = function () { return $this->p; };
+$b = new B;
+for ($i = 0; $i < 3; $i++) { echo Closure::bind($f, $b, A::class)(), Closure::bind($f, $b, B::class)(), "\n"; }
+$g = function ($v) { $this->p = $v; };
+for ($i = 0; $i < 2; $i++) { Closure::bind($g, $b, A::class)("a$i"); Closure::bind($g, $b, B::class)("b$i"); echo $b->get(), $b->getB(), "\n"; }
+foreach ([new A, new C, new A] as $o) { $o->initR(1); try { $o->initR(2); } catch (Error $e) { echo $e->getMessage(), "\n"; } }
+foreach ([new A, new C, new B, new C] as $o) { try { $o->n = "x"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
+class P1 { public $a = 'a1'; public $b = 'b1'; } class P2 extends P1 { public $c = 'c2'; public $a = 'a2'; }
+for ($i = 0; $i < 6; $i++) {
+  $n = ['a', 'b', 'c'][$i % 3];
+  $f = eval("return function () { return \$this->$n ?? '-'; };");
+  echo Closure::bind($f, new P1, $i % 2 ? P1::class : P2::class)(), Closure::bind($f, new P2, P2::class)(), Closure::bind($f, new P1, P1::class)(), "\n";
+  unset($f);
+}
+"#####),
+        r#####"A v0v0 1
+B v1v1 1
+C v2v2 1
+D v3v3 1
+B v4v4 1
+A v5v5 1
+C v6v6 1
+B
+B
+B
+AB
+AB
+AB
+a0qAb0
+a1qAb1
+Cannot modify readonly property A::$r
+Cannot modify readonly property A::$r
+Cannot modify readonly property A::$r
+Cannot assign string to property A::$n of type int
+Cannot assign string to property A::$n of type int
+Cannot assign string to property A::$n of type int
+Cannot assign string to property A::$n of type int
+a1a2a1
+b1b1b1
+-c2-
+a1a2a1
+b1b1b1
+-c2-
+"#####
+    );
+}

@@ -9652,6 +9652,72 @@ unsafe fn prop_cache_fill(
     unsafe { prop_cache_fill_at(vm, ex, opline, prop_cache_pair(ex, opline), o, write) }
 }
 
+thread_local! {
+    /// The declared-property slots the property sites resolved for the
+    /// classes they saw (site word address, class word, slot, accepted
+    /// type bits, request epoch): a site's one-class cache words refilled
+    /// for a class it saw before (a parent's method run on objects of two
+    /// subclasses in turn) take them from here instead of the lookup by
+    /// name. Direct-mapped; the epoch keeps an entry from outliving the
+    /// request whose classes it names.
+    static PROP_POLY: [std::cell::Cell<[usize; 6]>; 256] =
+        const { [const { std::cell::Cell::new([0; 6]) }; 256] };
+    /// Bumped whenever a run-time cache is freed: a new one may reuse its
+    /// address, with other names at the same offsets, so [`PROP_POLY`]'s
+    /// entries of older generations are void.
+    static CACHE_GEN: std::cell::Cell<usize> = const { std::cell::Cell::new(1) };
+}
+
+/// A run-time cache is being freed ([`CACHE_GEN`]).
+#[inline]
+pub(crate) fn note_run_time_cache_freed() {
+    CACHE_GEN.with(|g| g.set(g.get().wrapping_add(1)));
+}
+
+impl Drop for OpArray {
+    fn drop(&mut self) {
+        if !self.cache.is_empty() {
+            note_run_time_cache_freed();
+        }
+    }
+}
+
+#[inline]
+fn prop_poly_index(pair: *mut usize, cls_word: usize) -> usize {
+    ((pair as usize >> 3) ^ (cls_word >> 4) ^ (cls_word >> 12)) & 255
+}
+
+/// The slot and accepted type bits `pair`'s site resolved for the class
+/// `cls_word` in this request, if remembered.
+#[inline]
+fn prop_poly_get(pair: *mut usize, cls_word: usize) -> Option<(usize, u32)> {
+    let e = PROP_POLY.with(|t| t[prop_poly_index(pair, cls_word)].get());
+    #[allow(clippy::cast_possible_truncation)]
+    (e[0] == pair as usize
+        && e[1] == cls_word
+        && e[5] == CACHE_GEN.with(std::cell::Cell::get)
+        && e[4] as u64 == crate::classlink::request_epoch())
+    .then_some((e[2], e[3] as u32))
+}
+
+/// Remembers what `pair`'s site resolved for the class `cls_word`.
+#[inline]
+fn prop_poly_put(pair: *mut usize, cls_word: usize, slot: usize, accept: u32) {
+    #[allow(clippy::cast_possible_truncation)]
+    let epoch = crate::classlink::request_epoch() as usize;
+    let generation = CACHE_GEN.with(std::cell::Cell::get);
+    PROP_POLY.with(|t| {
+        t[prop_poly_index(pair, cls_word)].set([
+            pair as usize,
+            cls_word,
+            slot,
+            accept as usize,
+            epoch,
+            generation,
+        ]);
+    });
+}
+
 /// [`prop_cache_fill`] into the slots at `pair` (`ZEND_ASSIGN_OBJ_OP`'s are
 /// its `OP_DATA`'s).
 #[cold]
@@ -9666,8 +9732,15 @@ unsafe fn prop_cache_fill_at(
 ) -> Option<(usize, u32)> {
     // SAFETY: the caller's.
     unsafe {
-        let name = (*rt_constant(opline, (*opline).op2)).as_str()?;
         let cls = crate::object::class_of(o);
+        let cls_word = std::mem::transmute_copy::<std::rc::Rc<crate::class::Class>, usize>(cls);
+        if let Some((slot, accept)) = prop_poly_get(pair, cls_word) {
+            *pair = cls_word;
+            *pair.add(1) = slot;
+            *pair.add(2) = accept as usize;
+            return Some((slot, accept));
+        }
+        let name = (*rt_constant(opline, (*opline).op2)).as_str()?;
         if cls.hooks.as_ref().is_some_and(|h| {
             if write {
                 h.write_property.is_some()
@@ -9694,6 +9767,7 @@ unsafe fn prop_cache_fill_at(
                 *pair.add(1) = info.slot as usize;
                 let accept = info.ty.as_ref().map_or(u32::MAX, |t| t.mask);
                 *pair.add(2) = accept as usize;
+                prop_poly_put(pair, cls_word, info.slot as usize, accept);
                 Some((info.slot as usize, accept))
             }
             crate::props::PropLookupRef::Inaccessible(_) => None,

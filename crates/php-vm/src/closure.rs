@@ -135,6 +135,7 @@ impl Drop for ClosureOpArray {
                 std::ptr::drop_in_place(&raw mut self.oa.scope_lc);
             }
             if self.own_cache {
+                crate::zend_execute::note_run_time_cache_freed();
                 std::ptr::drop_in_place(&raw mut self.oa.cache);
             }
         }
@@ -174,7 +175,9 @@ pub(crate) fn closure_call_is_own(o: &Obj, this: Option<&Obj>, scope: Option<&Rc
 ///
 /// The caller must keep `o` alive for as long as the returned `*const OpArray`
 /// is dereferenced.
-pub(crate) fn closure_fast_call(o: &Obj) -> Option<(*const crate::zend_execute::OpArray, u64, bool)> {
+pub(crate) fn closure_fast_call(
+    o: &Obj,
+) -> Option<(*const crate::zend_execute::OpArray, u64, bool)> {
     let data = object::data(o);
     if data.class.internal != crate::class::InternalKind::Closure {
         return None;
@@ -278,7 +281,10 @@ pub(crate) fn zend_closure_call(o: &Obj) -> Option<ZendClosureCall> {
             own_scope: !same_scope,
             own_cache: !same_scope,
             this_word: d.this.as_ref().map_or(0, crate::zend_execute::obj_word),
-            called_word: d.called.as_ref().map_or(0, crate::zend_execute::called_scope_word),
+            called_word: d
+                .called
+                .as_ref()
+                .map_or(0, crate::zend_execute::called_scope_word),
         });
         let _ = d.zend.0.set(made);
         let copy = d.zend.0.get()?;
@@ -1185,7 +1191,11 @@ fn closure_invoke(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     }
     let mut args = Vec::with_capacity(a.values.len());
     let mut named = std::mem::take(&mut a.named);
-    for (i, v) in std::mem::take(&mut a.values).into_vec().into_iter().enumerate() {
+    for (i, v) in std::mem::take(&mut a.values)
+        .into_vec()
+        .into_iter()
+        .enumerate()
+    {
         if !a.passed.get(i).copied().unwrap_or(true) {
             continue;
         }
