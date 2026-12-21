@@ -852,8 +852,29 @@ impl<A> CountingAlloc<A> {
         self.limit().is_none()
     }
 
-    #[inline]
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // a few loads, before every direct builtin's result
     pub fn would_fit(&self, bytes: usize) -> bool {
+        // Below the soft threshold every small or large allocation is
+        // admitted (`alloc_fast`'s test; it is zero while observing): with a
+        // chunk to spare there, no need to ask the limit.
+        if bytes <= 255 * crate::limit::PAGE_SIZE
+            && self
+                .owned
+                .load(Relaxed)
+                .wrapping_add(self.shared.load(Relaxed))
+                .saturating_add(bytes)
+                .saturating_add(crate::limit::CHUNK_SIZE)
+                <= self.soft_raw.load(Relaxed)
+        {
+            return true;
+        }
+        self.would_fit_slow(bytes)
+    }
+
+    /// [`would_fit`](Self::would_fit) against the limit itself.
+    #[inline(never)]
+    fn would_fit_slow(&self, bytes: usize) -> bool {
         let Some(l) = self.limit() else {
             return true;
         };
