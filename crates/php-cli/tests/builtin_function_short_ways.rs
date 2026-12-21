@@ -8360,3 +8360,32 @@ foreach ($tests as $i => $t) { try { echo $i, ' ', json_encode($t()), "\n"; } ca
 "#####
     );
 }
+
+#[test]
+fn protected_property_access_matches_php() {
+    // The prototype class of a protected property is found along the
+    // object's class and its parents.
+    assert_eq!(
+        run(r#####"<?php
+class A { protected $x = 'ax'; protected $y = 'ay'; private $z = 'az'; public $w = 'aw'; function rd($o) { return [$o->x, $o->y]; } }
+class B extends A { protected $x = 'bx'; function rd2($o) { return $o->x; } }
+class C extends B { protected $y = 'cy'; }
+class S extends A { }
+class U { protected $x = 'ux'; function rd($o) { return $o->x; } }
+class V extends U {}
+$tests = [fn() => (new A)->rd(new C), fn() => (new C)->rd(new A), fn() => (new B)->rd2(new C), fn() => (new S)->rd(new B), fn() => (new C)->rd2(new S), fn() => (new U)->rd(new V), fn() => (new V)->rd(new A), fn() => (new A)->rd(new U), fn() => (new C)->x, fn() => (new C)->w];
+foreach ($tests as $i => $t) { try { echo $i, ' ', json_encode($t()), "\n"; } catch (Error $e) { echo $i, ' ', $e->getMessage(), "\n"; } }
+"#####),
+        r#####"0 ["bx","cy"]
+1 ["ax","ay"]
+2 "bx"
+3 ["bx","ay"]
+4 "ax"
+5 "ux"
+6 6 Cannot access protected property A::$x
+7 7 Cannot access protected property U::$x
+8 8 Cannot access protected property C::$x
+9 "aw"
+"#####
+    );
+}

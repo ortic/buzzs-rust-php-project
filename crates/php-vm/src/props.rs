@@ -103,9 +103,15 @@ impl Vm {
             }
             _ => {
                 // `is_protected_compatible_scope(prototype->ce, scope)`.
-                let ok = scope.is_some_and(|s| match self.prop_proto_class(pi) {
-                    Some(root) => s.is_subclass_of(&root) || root.is_subclass_of(s),
-                    None => true,
+                let ok = scope.is_some_and(|s| {
+                    let by_name;
+                    let root = if let Some(r) = prop_proto_in(cls, pi) {
+                        Some(r)
+                    } else {
+                        by_name = self.prop_proto_class(pi);
+                        by_name.as_deref()
+                    };
+                    root.is_none_or(|root| s.is_subclass_of(root) || root.is_subclass_of(s))
                 });
                 if ok {
                     PropLookupRef::Found(pi)
@@ -3187,4 +3193,28 @@ impl Vm {
         };
         Ok(call)
     }
+}
+
+/// [`Vm::prop_proto_class`] of a property `cls` has: its declaring class
+/// is `cls` or one of its parents, found along the chain by name (the
+/// lookup in the class table cost ~250 instructions on each access to a
+/// protected property from outside its class), then the topmost
+/// non-private declaration above it. `None` when the chain does not hold
+/// the declaring class.
+fn prop_proto_in<'c>(cls: &'c Class, pi: &PropInfo) -> Option<&'c Class> {
+    let mut c = cls;
+    while !c.name.as_bytes().eq_ignore_ascii_case(pi.class.as_bytes()) {
+        c = c.parent.as_deref()?;
+    }
+    while let Some(p) = c.parent.as_deref() {
+        if p.prop_map
+            .get(&pi.name)
+            .is_some_and(|x| x.visibility() != flags::PRIVATE && x.flags & flags::STATIC == 0)
+        {
+            c = p;
+        } else {
+            break;
+        }
+    }
+    Some(c)
 }
