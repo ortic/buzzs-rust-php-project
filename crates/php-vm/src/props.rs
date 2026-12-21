@@ -54,7 +54,7 @@ const G_REINIT: u8 = 4;
 /// case: a private property read in its own class), else compared as
 /// class names are, without case.
 #[inline]
-fn same_class_name(a: &ZStr, b: &ZStr) -> bool {
+pub(crate) fn same_class_name(a: &ZStr, b: &ZStr) -> bool {
     // Mostly the very spelling (two copies of the declared name): the
     // word-wise `zend_string_equals` before the byte-wise case fold.
     // Names of different classes mostly share a namespace prefix and
