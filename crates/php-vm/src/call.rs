@@ -1437,7 +1437,7 @@ impl Vm {
         }
     }
 
-/// `ZEND_DO_ICALL` (ref: `Zend/zend_vm_def.h`) on C's ops of builtin
+    /// `ZEND_DO_ICALL` (ref: `Zend/zend_vm_def.h`) on C's ops of builtin
     /// `b` with the `sent` arguments its frame holds: the handler called on
     /// its copies of them, as C's handler reads them in the frame, without a
     /// pending call. The arguments move to the builtin frame, the slots
@@ -1604,8 +1604,7 @@ impl Vm {
     ) -> Option<VmResult<Value>> {
         // SAFETY: the caller's.
         let sent = unsafe { std::slice::from_raw_parts(slots.cast_const(), n) };
-        if bare
-            && (self.observer.enabled || b.flags & (flags::DEPRECATED | flags::NODISCARD) != 0)
+        if bare && (self.observer.enabled || b.flags & (flags::DEPRECATED | flags::NODISCARD) != 0)
         {
             std::hint::cold_path();
             return None;
@@ -1633,7 +1632,7 @@ impl Vm {
                 };
                 if v.ty_in(php_runtime::tymask::UNDEF | php_runtime::tymask::REFERENCE)
                     || !(crate::func::accepted_param(v, mask, b, i)
-                            || self.function_name_callable(v, mask))
+                        || self.function_name_callable(v, mask))
                 {
                     ok = false;
                     break;
@@ -1718,9 +1717,8 @@ impl Vm {
             // directly from `ExecuteData` (`ZEND_CALL_ARG`): no `call_bufs`,
             // no `Frame`, no `Rc::clone(b)`, no `drop_glue::<Args>`.
             // SAFETY: `slots[0..n]` and `b` stay live for the call and `n <= 16`.
-            let mut args = unsafe {
-                crate::func::Args::borrowed_on_stack(slots.cast_const(), n, n, b)
-            };
+            let mut args =
+                unsafe { crate::func::Args::borrowed_on_stack(slots.cast_const(), n, n, b) };
             let res = if bare {
                 let saved = std::mem::replace(
                     &mut self.zend_bare_icall,
@@ -1819,8 +1817,10 @@ impl Vm {
                     self.zend_bare_icall = saved;
                     res
                 } else {
-                    let saved_direct =
-                        std::mem::replace(&mut self.zend_direct_icall_ex, self.current_execute_data);
+                    let saved_direct = std::mem::replace(
+                        &mut self.zend_direct_icall_ex,
+                        self.current_execute_data,
+                    );
                     let res = (b.handler)(self, &mut args);
                     self.zend_direct_icall_ex = saved_direct;
                     res
@@ -1834,7 +1834,16 @@ impl Vm {
                 res
             }
         } else {
-            self.zend_icall_direct_pooled(b, slots, sent, n, upto, meta.required as usize, bare, first_default)
+            self.zend_icall_direct_pooled(
+                b,
+                slots,
+                sent,
+                n,
+                upto,
+                meta.required as usize,
+                bare,
+                first_default,
+            )
         };
         if php_runtime::hint::unexpected(php_memlimit::is_pending()) {
             r = self.oom_after_builtin(r);
@@ -2039,10 +2048,9 @@ impl Vm {
             let res = match handler(self, b, slots, n, out.as_mut_ptr()) {
                 crate::func::IcallRet::Done => Some(Ok(out.assume_init())),
                 crate::func::IcallRet::Declined => None,
-                crate::func::IcallRet::Threw => Some(Err(self
-                    .icall_thrown
-                    .take()
-                    .unwrap_or(Throw::Fatal))),
+                crate::func::IcallRet::Threw => {
+                    Some(Err(self.icall_thrown.take().unwrap_or(Throw::Fatal)))
+                }
             };
             self.vm_stack = saved_stack;
             self.current_execute_data = (*call).prev_execute_data;
@@ -4877,7 +4885,7 @@ fn ready_plain_builtin_frame(frame: &mut Frame) {
 }
 
 /// Entries of a [`MethodCache`] (a power of two).
-const METHOD_CACHE_SIZE: usize = 64;
+const METHOD_CACHE_SIZE: usize = 512;
 
 /// Longest method name a [`MethodCache`] entry holds.
 const METHOD_CACHE_NAME: usize = 31;
