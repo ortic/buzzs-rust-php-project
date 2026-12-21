@@ -7401,9 +7401,11 @@ impl ZArray {
     /// The offset of `GC_INFO` in an array's block, which the JIT tests.
     pub const GC_ROOT_OFFSET: usize = std::mem::offset_of!(ArrBox, gc);
 
-    /// Whether a refcounted (non-empty) `ZArray` whose `ArrBox` pointer is
-    /// `block` needs no GC root buffering when decremented while shared
-    /// (already buffered, empty, or `IMMUTABLE_LEAF`).
+    /// Whether a refcounted `ZArray` whose `ArrBox` pointer is `block` needs
+    /// no GC root buffering when decremented while shared: it is buffered
+    /// already, or uncounted. What it holds does not matter, an emptied
+    /// array counts too: `GC_MAY_LEAK()` looks at the type and the mark
+    /// alone.
     ///
     /// # Safety
     /// `block` points to a live heap `ArrBox` (never the static empty handle).
@@ -7411,7 +7413,7 @@ impl ZArray {
     pub unsafe fn block_skip_gc_root(block: *const u32) -> bool {
         // SAFETY: `count` is at offset 0 of `ArrBox`.
         let b = unsafe { &*block.cast::<ArrBox>() };
-        (b.gc.get() & !WATCHED != 0) || b.table.count == 0 || (b.table.flags & IMMUTABLE_LEAF != 0)
+        b.gc.get() & !WATCHED != 0
     }
 
     /// `GC_INFO`: the array's root-buffer slot + 1, 0 while it is not
@@ -7811,10 +7813,7 @@ unsafe fn release_slot<H: ElementRelease>(slot: *mut u8) {
                     H::on_array_visit();
                     if H::BUFFER_ARRAY_ROOTS {
                         let arr = rc.cast::<ArrBox>();
-                        if (*arr).table.count != 0
-                            && ((*arr).table.flags & IMMUTABLE_LEAF) == 0
-                            && unexpected((*arr).gc.get() & !WATCHED == 0)
-                        {
+                        if unexpected((*arr).gc.get() & !WATCHED == 0) {
                             release_slot_shared_array(NonNull::new_unchecked(arr));
                         }
                     }

@@ -1008,6 +1008,24 @@ pub(crate) fn possible_root_held_obj(o: &Obj) {
     }
 }
 
+/// `GC_MAY_LEAK(ref)` and `gc_possible_root(ref)` of a value that changes
+/// its holder with its count unchanged (`ZEND_RETURN` of a variable).
+#[inline(always)]
+#[allow(clippy::inline_always)] // a type and a flag test in each return
+pub(crate) fn possible_root_moved(v: &Value) {
+    match v.kind() {
+        Kind::Array(a) if a.gc_root_mark() == 0 => php_runtime::ref_roots::array_released(a),
+        Kind::Object(o) => {
+            if let Some(d) = o.downcast_ref::<ObjectData>() {
+                if d.flags.get() & oflags::GC_ROOTED == 0 {
+                    with_state(|s| buffer_obj_data(s, o, d));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Single-pass `zend_array_destroy` hook for `ZArray::release_last_with`:
 /// buffers shared child arrays/objects and releases unshared nested arrays
 /// in the same walk that frees the table (replacing the two-pass
@@ -1051,7 +1069,7 @@ pub(crate) fn release_array(a: php_runtime::ZArray) {
             a.release_last_with::<EngineRelease>();
         }
     } else {
-        if a.gc_root_mark() == 0 && !a.is_empty() {
+        if a.gc_root_mark() == 0 {
             php_runtime::ref_roots::array_released(&a);
         }
         drop(a);
@@ -1073,12 +1091,12 @@ pub(crate) fn possible_root_array(a: &php_runtime::ZArray) {
 /// (ext/standard/string.c): the function holds its own reference on an
 /// array of two or more elements while it joins them and drops it as a
 /// release that buffers the array as a possible root, so an array that
-/// outlives the call (a variable's, a literal's) is one more root in
-/// `gc_status()`. A temporary only the call holds is freed with it, as
-/// php-src's is (its root goes with it), so it is not buffered here.
+/// outlives the call (a variable's, a literal's, which the call borrows
+/// without counting) is one more root in `gc_status()`. A temporary's
+/// root goes with it when it is freed.
 #[inline]
 pub fn implode_released(pieces: &php_runtime::ZArray) {
-    if pieces.len() >= 2 && pieces.refcount() >= 2 && pieces.gc_root_mark() == 0 {
+    if pieces.len() >= 2 && pieces.gc_root_mark() == 0 {
         php_runtime::ref_roots::array_released(pieces);
     }
 }

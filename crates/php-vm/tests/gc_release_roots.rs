@@ -301,3 +301,20 @@ echo unprod(), " ", st(), "\n";
          10500 runs=3 collected=50000 threshold=10001 roots=0\n"
     );
 }
+
+/// `GC_MAY_LEAK()` asks what a released value is, not what it holds: an
+/// array of integers and an emptied one are possible roots as well, whether
+/// a variable, an argument, a returned variable or a literal lets go of
+/// them. Expected output from `/usr/bin/php8.5 -n`.
+#[test]
+fn arrays_of_scalars_and_emptied_arrays_are_possible_roots() {
+    let src = r#"<?php
+function r() { static $l = 0; $n = gc_status()['roots']; echo $n - $l, " "; $l = $n; }
+r(); $a = [1]; unset($a[0]); $b = $a; unset($b); r(); $c = [1, 2]; $d = $c; unset($d); r();
+$e = array_slice([1, 2, 3], 1); $f = $e; $f = 1; r();
+function q($x) { return 1; } $i = [4, 5]; q($i); r(); $j = array_slice([1, 2, 3], 1); q($j); q($j); r();
+function w() { $z = []; $z[] = 1; unset($z[0]); return $z; } $k = w(); r(); $m = w(); $n = $m; unset($n); r();
+foreach ([[1, 2], [3]] as $p) { q($p); } r(); $s = ['x' => [1]]; q($s['x']); r(); q([7, 8]); r(); count([1, 2]); r();
+"#;
+    assert_eq!(run(src), "0 1 1 1 1 1 1 1 2 1 1 0 ");
+}

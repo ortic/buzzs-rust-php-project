@@ -1953,9 +1953,7 @@ unsafe fn can_free_op_gc_leaf<const T: u8>(p: *const Value) -> bool {
             return true;
         }
         if ti as u8 == ty::ARRAY {
-            return (*p)
-                .as_array()
-                .is_some_and(|a| a.gc_root_mark() != 0 || a.is_empty());
+            return (*p).as_array().is_some_and(|a| a.gc_root_mark() != 0);
         }
         false
     }
@@ -4530,7 +4528,7 @@ unsafe fn zend_fe_fetch_r_handler<const WANT_KEY: bool>(
                         let already_buffered = if ty == ty::ARRAY {
                             (*variable_ptr)
                                 .as_array()
-                                .is_some_and(|a| a.gc_root_mark() != 0 || a.is_empty())
+                                .is_some_and(|a| a.gc_root_mark() != 0)
                         } else if ty == ty::OBJECT {
                             (*variable_ptr).as_object().is_some_and(|o| {
                                 crate::object::data_unchecked(o).flags.get()
@@ -13080,9 +13078,11 @@ unsafe fn zend_return_handler<const T1: u8, const OBS: bool>(
                 & (crate::vm_stack::call_info::CODE | crate::vm_stack::call_info::HAS_SYMBOL_TABLE)
                 == 0
         {
-            // C's `ZEND_RETURN` of a plain CV: move out of the CV slot directly
-            // into `return_value` without refcount bump/drop or GC root buffering.
-            ptr::write(return_value, ptr::replace(retval_ptr, Value::UNDEF));
+            // C's `ZEND_RETURN` of a plain CV: moved out of the slot, with no
+            // count touched; what may be part of a cycle is a possible root.
+            let v = ptr::replace(retval_ptr, Value::UNDEF);
+            crate::gc::possible_root_moved(&v);
+            ptr::write(return_value, v);
         } else {
             // A compiled variable: copied, dereferenced.
             ptr::write(return_value, (*retval_ptr).deref());
@@ -13119,6 +13119,22 @@ unsafe fn zend_leave_rethrow(vm: &mut Vm, ex: *mut ExecuteData, t: Throw) -> Flo
         vm.eg_exception = Some(t);
         Flow::Tail(zend_rethrow_in_caller as Handler)
     }
+}
+
+/// The destructors of an unused result released by a return, run while the
+/// callee's frame is current (its backtrace has the callee); an error is
+/// what one threw, the caller's once the frame is left.
+///
+/// # Safety
+/// `ex` is the live frame that returns, its `opline` saved.
+unsafe fn returning_poll_destructors(vm: &mut Vm, ex: *mut ExecuteData) -> VmResult<()> {
+    use crate::vm_stack::call_info::{CODE, TOP};
+    // SAFETY: the caller's.
+    let nested = unsafe { (*ex).call_info() & (CODE | TOP) == 0 };
+    if nested && crate::object::has_pending_destructors() {
+        return vm.run_pending_destructors();
+    }
+    Ok(())
 }
 
 /// `ZEND_RETURN_BY_REF`: the return value a reference to the variable
@@ -13176,6 +13192,12 @@ unsafe fn zend_return_by_ref_handler<const OBS: bool>(
                     Value::Reference(php_runtime::PhpRef::new(v))
                 };
                 ptr::write(return_value, r);
+            } else if v.is_refcounted() {
+                // `FREE_OP1()`, in the callee as in `zend_return_handler`.
+                drop(v);
+                if let Err(t) = returning_poll_destructors(vm, ex) {
+                    return Ok(zend_leave_rethrow(vm, ex, t));
+                }
             }
         } else {
             let retval_ptr = if t1 == IS_VAR { var_ptr(p) } else { p };
@@ -13185,6 +13207,11 @@ unsafe fn zend_return_by_ref_handler<const OBS: bool>(
                 free_var_ptr(p);
                 if !return_value.is_null() {
                     ptr::write(return_value, Value::Reference(php_runtime::PhpRef::new(v)));
+                } else if v.is_refcounted() {
+                    drop(v);
+                    if let Err(t) = returning_poll_destructors(vm, ex) {
+                        return Ok(zend_leave_rethrow(vm, ex, t));
+                    }
                 }
             } else {
                 if !return_value.is_null() {
@@ -19564,9 +19591,7 @@ unsafe fn release_cvs_range(mut cv: *mut Value, end: *mut Value) {
                     } else if t == ty::ARRAY {
                         let a = &*cv.cast::<php_runtime::ZArray>();
                         *count = c - 1;
-                        if php_runtime::hint::unexpected(
-                            a.gc_root_mark() == 0 && !a.is_empty() && !a.is_immutable_leaf(),
-                        ) {
+                        if php_runtime::hint::unexpected(a.gc_root_mark() == 0) {
                             php_runtime::ref_roots::array_released(a);
                         }
                     } else if t == ty::OBJECT {
@@ -19978,6 +20003,7 @@ impl<const T1: u8, const OBS: bool> OpBody for Return<T1, OBS> {
                                 & (crate::vm_stack::call_info::CODE
                                     | crate::vm_stack::call_info::HAS_SYMBOL_TABLE)
                                 == 0
+                            && !gc_may_leak(rv)
                         {
                             ptr::write(ret, ptr::replace(rv, Value::UNDEF));
                             return Ok(Flow::Tail(tc::<LeaveFast> as Handler));
@@ -20072,14 +20098,24 @@ unsafe fn can_overwrite_cv_leaf(slot: *const Value, ti: u32) -> bool {
         if ti & ((php_runtime::value::IS_TYPE_COLLECTABLE as u32) << 8) == 0 {
             return true;
         }
-        let ty = ti as u8;
-        if ty == ty::ARRAY {
-            php_runtime::ZArray::block_skip_gc_root(rc)
-        } else if ty == ty::OBJECT {
-            let o = &*slot.cast::<php_runtime::Obj>();
-            crate::object::data_unchecked(o).flags.get() & crate::object::oflags::GC_ROOTED != 0
-        } else {
-            false
+        ti as u8 != ty::REFERENCE && !gc_may_leak(slot)
+    }
+}
+
+/// `GC_MAY_LEAK()` of what `slot` holds: an array or an object that is not
+/// a possible root yet (nothing else is reported, a reference neither).
+#[inline(always)]
+unsafe fn gc_may_leak(slot: *const Value) -> bool {
+    // SAFETY: the caller's: `slot` is a live zval, and one of these types
+    // points to its counted block.
+    unsafe {
+        match (*slot).ty() {
+            ty::ARRAY => !php_runtime::ZArray::block_skip_gc_root(*slot.cast::<*mut u32>()),
+            ty::OBJECT => {
+                let o = &*slot.cast::<php_runtime::Obj>();
+                crate::object::data_unchecked(o).flags.get() & crate::object::oflags::GC_ROOTED == 0
+            }
+            _ => false,
         }
     }
 }
