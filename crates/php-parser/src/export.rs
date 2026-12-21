@@ -61,6 +61,8 @@ pub fn assert_message(arg: &Arg) -> Vec<u8> {
 
 /// Formats a float like `smart_str_append_double(.., precision, true)`
 /// (`zend_gcvt` with `%G`-style output and a `.0` for integral values).
+/// Precision 0 stands for C's -1: the shortest digits that read back as the
+/// same float, exponential from 17 digits on.
 pub fn format_double(value: f64, precision: usize) -> String {
     if value.is_nan() {
         return "NAN".to_owned();
@@ -68,7 +70,8 @@ pub fn format_double(value: f64, precision: usize) -> String {
     if value.is_infinite() {
         return if value < 0.0 { "-INF" } else { "INF" }.to_owned();
     }
-    let precision = precision.max(1);
+    let shortest = precision == 0;
+    let precision = if shortest { 17 } else { precision };
     let mut out = String::new();
     if value.is_sign_negative() {
         out.push('-');
@@ -77,7 +80,11 @@ pub fn format_double(value: f64, precision: usize) -> String {
     let (digits, decpt) = if v == 0.0 {
         ("0".to_owned(), 1i32)
     } else {
-        let s = format!("{:.*e}", precision - 1, v);
+        let s = if shortest {
+            format!("{v:e}")
+        } else {
+            format!("{:.*e}", precision - 1, v)
+        };
         let (mant, exp) = s.split_once('e').unwrap_or((&s, "0"));
         let exp: i32 = exp.parse().unwrap_or(0);
         let mut digits: String = mant.chars().filter(char::is_ascii_digit).collect();
@@ -457,7 +464,8 @@ impl Exporter {
     fn expr(&mut self, e: &Expr, prio: i32, indent: usize) {
         match &e.kind {
             ExprKind::Int(i) => self.s(&i.to_string()),
-            ExprKind::Float(f) => self.s(&format_double(*f, 14)),
+            // `smart_str_append_double(.., precision -1, true)`.
+            ExprKind::Float(f) => self.s(&format_double(*f, 0)),
             ExprKind::String(s) => self.quoted_str(s),
             ExprKind::Interpolated(parts) => {
                 self.c(b'"');
@@ -1635,6 +1643,13 @@ mod tests {
         assert_eq!(format_double(0.0001, 14), "0.0001");
         assert_eq!(format_double(0.00001, 14), "1.0E-5");
         assert_eq!(format_double(0.1 + 0.2, 14), "0.3");
+        assert_eq!(format_double(0.1 + 0.2, 0), "0.30000000000000004");
+        assert_eq!(
+            format_double(123_456_789_012_345_678.0, 0),
+            "1.2345678901234568E+17"
+        );
+        assert_eq!(format_double(1.5e-300, 0), "1.5E-300");
+        assert_eq!(format_double(100_000.0, 0), "100000.0");
         assert_eq!(
             format_double(123_456_789_012_345.0, 14),
             "1.2345678901234E+14"
