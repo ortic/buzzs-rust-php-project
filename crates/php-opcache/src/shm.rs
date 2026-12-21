@@ -1105,6 +1105,11 @@ impl Shm {
     #[must_use]
     pub fn find(&self, key: &[u8], root_hash: u64) -> Option<&SharedScript> {
         let idx = self.find_entry(key, root_hash)?;
+        Some(self.script_of(idx))
+    }
+
+    /// The script entry `idx` stands for (an indirect entry's target's).
+    fn script_of(&self, idx: u32) -> &SharedScript {
         let e = self.entry(idx);
         let script = if e.indirect {
             let target = e.data.load(Ordering::Acquire) as u32;
@@ -1114,7 +1119,7 @@ impl Shm {
         };
         // SAFETY: a direct entry's data is a script record in the segment,
         // published before the entry was linked.
-        Some(unsafe { &*(script as *const SharedScript) })
+        unsafe { &*(script as *const SharedScript) }
     }
 
     /// Whether `key` is an extra key standing for another one's script.
@@ -1124,45 +1129,32 @@ impl Shm {
             .is_some_and(|idx| self.entry(idx).indirect)
     }
 
-    /// `zend_inline_hash_func` of `key` (C's order of the scripts, which
-    /// `opcache_get_status()` shows, follows from it), with `root_hash`
-    /// mixed in. An include looks its path up twice in a row (the
-    /// resolver hook, then the load), so the last key's hash is kept.
+    /// The table's hash of `key` with `root_hash` mixed in: the hash a
+    /// [`php_runtime::ZStr`] of the key caches ([`php_runtime::string::hash_of`]),
+    /// so a caller holding the path as a string passes it with
+    /// [`find_hashed`](Self::find_hashed) instead of hashing the path
+    /// again. C's order of the scripts, which `opcache_get_status()` shows,
+    /// follows from `zend_inline_hash_func` instead: [`scripts`](Self::scripts)
+    /// works it out when asked.
     fn hash(key: &[u8], root_hash: u64) -> u64 {
-        /// Paths up to this long are remembered (in place: no allocation
-        /// a request's `memory_get_usage()` could see).
-        const KEPT: usize = 512;
-        struct Last {
-            len: usize,
-            hash: u64,
-            key: [u8; KEPT],
-        }
-        thread_local! {
-            static LAST: std::cell::RefCell<Last> =
-                const { std::cell::RefCell::new(Last { len: usize::MAX, hash: 0, key: [0; KEPT] }) };
-        }
-        let fresh = || php_runtime::string::zend_hash_bytes(key);
-        if key.len() > KEPT {
-            return fresh() ^ root_hash;
-        }
-        let h = LAST
-            .try_with(|last| {
-                let Ok(mut last) = last.try_borrow_mut() else {
-                    return fresh();
-                };
-                if last.len != key.len() || last.key[..key.len()] != *key {
-                    last.hash = fresh();
-                    last.key[..key.len()].copy_from_slice(key);
-                    last.len = key.len();
-                }
-                last.hash
-            })
-            .unwrap_or_else(|_| fresh());
-        h ^ root_hash
+        php_runtime::string::hash_of(key) ^ root_hash
+    }
+
+    /// [`find`](Self::find) for a key whose [`hash_of`] the caller has
+    /// (`ZSTR_H` of the path), so the path is not hashed again.
+    ///
+    /// [`hash_of`]: php_runtime::string::hash_of
+    pub fn find_hashed(&self, key: &[u8], key_hash: u64, root_hash: u64) -> Option<&SharedScript> {
+        debug_assert_eq!(key_hash, php_runtime::string::hash_of(key));
+        let idx = self.find_entry_by(key, key_hash ^ root_hash)?;
+        Some(self.script_of(idx))
     }
 
     fn find_entry(&self, key: &[u8], root_hash: u64) -> Option<u32> {
-        let hash = Self::hash(key, root_hash);
+        self.find_entry_by(key, Self::hash(key, root_hash))
+    }
+
+    fn find_entry_by(&self, key: &[u8], hash: u64) -> Option<u32> {
         let heads = self.heads();
         let mut idx =
             heads[(hash % u64::from(self.max_num_entries())) as usize].load(Ordering::Acquire);
@@ -1183,19 +1175,31 @@ impl Shm {
     /// Every script, in php-src's order (`accelerator_get_scripts`): by
     /// bucket, newest first within one.
     pub fn scripts(&self) -> Vec<&SharedScript> {
-        let mut out = Vec::new();
+        // C's bucket of each entry, `(zend_inline_hash_func(key) ^
+        // root_hash) % max_num_entries` (the root hash recovered from the
+        // table's own hash), newest (highest index) first within one.
+        let max = u64::from(self.max_num_entries());
+        let mut order: Vec<(u64, std::cmp::Reverse<u32>)> = Vec::new();
         for head in self.heads() {
             let mut idx = head.load(Ordering::Acquire);
             while idx != 0 {
                 let e = self.entry(idx);
                 if !e.indirect {
-                    // SAFETY: as in `find`.
-                    out.push(unsafe { &*(e.data.load(Ordering::Acquire) as *const SharedScript) });
+                    // SAFETY: an entry's key was copied into the segment
+                    // before the entry was linked.
+                    let key = unsafe { std::slice::from_raw_parts(e.key, e.key_len) };
+                    let root_hash = e.hash_value ^ php_runtime::string::hash_of(key);
+                    let c_hash = php_runtime::string::zend_hash_bytes(key) ^ root_hash;
+                    order.push((c_hash % max, std::cmp::Reverse(idx)));
                 }
                 idx = e.next;
             }
         }
-        out
+        order.sort_unstable();
+        order
+            .into_iter()
+            .map(|(_, std::cmp::Reverse(idx))| self.script_of(idx))
+            .collect()
     }
 
     /// Copies `bytes` into the segment, without charging them.
@@ -2172,6 +2176,49 @@ mod tests {
         let got: Vec<&[u8]> = shm.scripts().iter().map(|s| s.path()).collect();
         let want: Vec<&[u8]> = expected.iter().map(|e| e.2.as_bytes()).collect();
         assert_eq!(got, want);
+    }
+
+    #[test]
+    fn scripts_keep_c_order_under_a_root_hash_and_are_found_by_cached_hash() {
+        let shm = Shm::startup(&config(8, 0, 5), 1).unwrap();
+        let mut log = quiet();
+        let root = 0x5a5a_1234_u64;
+        let paths: [&[u8]; 5] = [
+            b"/var/www/w/includes/libs/objectcache/BagOStuff.php",
+            b"/x",
+            b"/var/www/w/vendor/wikimedia/\xc3\xa9t\xc3\xa9/Lib.php",
+            b"/var/www/w/includes/a.php",
+            b"/srv/abcdefgh",
+        ];
+        for p in paths {
+            shm.add_script(p, None, 1, true, 8, 1, root, 0.05, 180, &mut log)
+                .unwrap();
+        }
+        let mut expected: Vec<(u64, usize, &[u8])> = paths
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                (
+                    (php_runtime::string::zend_hash_bytes(p) ^ root) % 5,
+                    usize::MAX - i,
+                    *p,
+                )
+            })
+            .collect();
+        expected.sort_unstable();
+        let got: Vec<&[u8]> = shm.scripts().iter().map(|s| s.path()).collect();
+        let want: Vec<&[u8]> = expected.iter().map(|e| e.2).collect();
+        assert_eq!(got, want);
+        for p in paths {
+            let z = php_runtime::ZStr::new(p);
+            let by_hash = shm
+                .find_hashed(p, z.hash_value(), root)
+                .map(SharedScript::path);
+            assert_eq!(by_hash, Some(p));
+            assert_eq!(shm.find(p, root).map(SharedScript::path), Some(p));
+            assert!(shm.find_hashed(p, z.hash_value(), root ^ 1).is_none());
+        }
+        assert!(shm.find(b"/var/www/w/includes/b.php", root).is_none());
     }
 
     #[test]

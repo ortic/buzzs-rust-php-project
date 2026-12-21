@@ -55,6 +55,28 @@ thread_local! {
     static ZCG: RefCell<ThreadGlobals> = RefCell::new(ThreadGlobals::default());
 }
 
+/// The hasher of [`ThreadGlobals::local_units`]: its keys are script ids
+/// the segment hands out, not request data, so one multiply spreads them
+/// (`SipHash` cost ~120 instructions an include).
+#[derive(Default, Clone, Copy)]
+struct IdHasher(u64);
+
+impl std::hash::Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+
+    fn write_u64(&mut self, id: u64) {
+        self.0 = id.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
 /// Per-thread / per-request opcache state (`zend_accel_globals`).
 #[derive(Default)]
 struct ThreadGlobals {
@@ -72,7 +94,7 @@ struct ThreadGlobals {
     pcre_reseted: bool,
     /// Process/thread-local compiled units keyed by `SharedScript::id`
     /// (until O6 moves compiled bytecode into SHM).
-    local_units: HashMap<u64, Rc<CompiledUnit>>,
+    local_units: HashMap<u64, Rc<CompiledUnit>, std::hash::BuildHasherDefault<IdHasher>>,
     /// Preload statistics (until O7 moves preload into SHM).
     preload_stats: Option<PreloadStats>,
     /// Accounting-only JIT buffer (until O8 moves JIT into SHM).
@@ -81,6 +103,10 @@ struct ThreadGlobals {
     /// include, consumed by `opcache_precompiled_hook` or
     /// `opcache_compile_hook`.
     pending_key: Option<(ZStr, Vec<u8>)>,
+    /// `ZCG(cache_persistent_script)`: the address of the script
+    /// `opcache_resolve_hook` just found (0 for none), which the include's
+    /// load takes instead of looking its path up again.
+    cache_script: usize,
     /// Script whose lookup `opcache_precompiled_hook` just missed, with its
     /// modification time taken before the VM read the file.
     lookup_missed: Option<(ZStr, Option<i64>)>,
@@ -631,6 +657,7 @@ fn opcache_request_startup(vm: &mut Vm) {
         let mut g = g.borrow_mut();
         g.request_time = request_time;
         g.pending_key = None;
+        g.cache_script = 0;
         g.lookup_missed = None;
         g.hydrate_hit = None;
     });
@@ -706,6 +733,7 @@ fn opcache_request_shutdown(_vm: &mut Vm) {
     let was_counted = ZCG.with(|g| {
         let mut g = g.borrow_mut();
         g.pending_key = None;
+        g.cache_script = 0;
         g.lookup_missed = None;
         g.hydrate_hit = None;
         g.accelerator_enabled = false;
@@ -1663,7 +1691,8 @@ fn validate_timestamp_and_record(
 /// the relative key for `opcache_precompiled_hook` / `opcache_compile_hook`.
 fn opcache_resolve_hook(vm: &mut Vm, filename: &ZStr) -> Option<ZStr> {
     let (accel_enabled, root_hash) = ZCG.with(|g| {
-        let g = g.borrow();
+        let mut g = g.borrow_mut();
+        g.cache_script = 0;
         (g.accelerator_enabled, g.root_hash)
     });
     if !accel_enabled || FILE_CACHE_ONLY.load(Ordering::Acquire) {
@@ -1680,14 +1709,35 @@ fn opcache_resolve_hook(vm: &mut Vm, filename: &ZStr) -> Option<ZStr> {
         ZCG.with(|g| g.borrow_mut().pending_key = None);
         return None;
     };
-    if let Some(script) = shm.find(&key, root_hash) {
+    if let Some(script) = find_by_key(shm, &key, filename, root_hash) {
         if !script.corrupted() {
-            ZCG.with(|g| g.borrow_mut().pending_key = None);
+            ZCG.with(|g| {
+                let mut g = g.borrow_mut();
+                g.pending_key = None;
+                g.cache_script = std::ptr::from_ref(script) as usize;
+            });
             return Some(ZStr::from(script.path()));
         }
     }
     ZCG.with(|g| g.borrow_mut().pending_key = Some((filename.clone(), key)));
     None
+}
+
+/// `zend_accel_hash_find` of `key`, the persistent key made from
+/// `filename`: an absolute path is its own key, and its string's cached
+/// hash is the table's (a class map's literal paths are hashed once, as
+/// `ZSTR_H`), so the path is not hashed again.
+fn find_by_key<'s>(
+    shm: &'s php_opcache::shm::Shm,
+    key: &[u8],
+    filename: &ZStr,
+    root_hash: u64,
+) -> Option<&'s php_opcache::shm::SharedScript> {
+    if key == filename.as_bytes() {
+        shm.find_hashed(key, filename.hash_value(), root_hash)
+    } else {
+        shm.find(key, root_hash)
+    }
 }
 
 /// Tries to serve `filename` from SHM (by key or resolved path) or file cache.
@@ -1708,9 +1758,21 @@ fn lookup_shm_or_file_cache(
         if let Some(shm) = SHM.get() {
             if !shm.restart_in_progress() {
                 let mut found: Option<(&SharedScript, Option<Vec<u8>>)> = None;
-                if !dirs.revalidate_path {
+                // `ZCG(cache_persistent_script)`: what the resolver hook
+                // found for this include (it returned that script's path).
+                let cached = ZCG.with(|g| std::mem::take(&mut g.borrow_mut().cache_script));
+                if cached != 0 && !dirs.revalidate_path {
+                    // SAFETY: a script record stays in the segment until a
+                    // restart, and none started (checked above) since the
+                    // hook found it in this include.
+                    let script = unsafe { &*(cached as *const SharedScript) };
+                    if script.path() == filename.as_bytes() && !script.corrupted() {
+                        found = Some((script, None));
+                    }
+                }
+                if found.is_none() && !dirs.revalidate_path {
                     if let Some(key) = accel_make_persistent_key(vm, filename.as_bytes()) {
-                        if let Some(script) = shm.find(&key, root_hash) {
+                        if let Some(script) = find_by_key(shm, &key, filename, root_hash) {
                             if !script.corrupted() {
                                 found = Some((script, None));
                             }
