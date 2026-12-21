@@ -349,6 +349,7 @@ impl ImageBuilder {
             anon_end: original.anon_end,
             meta: original.meta.clone(),
             in_script_cache: Cell::new(original.in_script_cache.get()),
+            clear_list: std::cell::RefCell::default(),
         })
     }
 

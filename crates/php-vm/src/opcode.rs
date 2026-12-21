@@ -316,6 +316,15 @@ impl Code {
         self.used.get()
     }
 
+    /// [`Code::clear_caches`] of a used code, its version bump left to the
+    /// caller (`CompiledUnit::clear_runtime_caches` bumps once per unit).
+    #[inline]
+    pub(crate) fn clear_mark(&self, keep_marked: bool) {
+        if !keep_marked {
+            self.used.set(false);
+        }
+    }
+
     /// Whether the code has its op array on C's ops.
     #[must_use]
     pub fn has_zend_op_array(&self) -> bool {

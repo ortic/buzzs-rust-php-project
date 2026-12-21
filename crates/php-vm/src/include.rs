@@ -3845,41 +3845,130 @@ impl CompiledUnit {
     /// next request's clear empties what it filled.
     pub fn clear_runtime_caches(&self) {
         let keep = !self.note_seen();
-        clear_function(&self.main, keep);
+        // One version bump stands for every code's (`Code::clear_caches`).
+        crate::func::bump_func_table_version();
+        let lens = (
+            self.decls.functions.borrow().len(),
+            self.decls.classes.borrow().len(),
+            self.decls.const_attributes.borrow().len(),
+        );
+        let mut list = self.clear_list.borrow_mut();
+        if list.entries.is_empty() || list.lens != lens {
+            list.entries.clear();
+            list.lens = lens;
+            self.collect_codes(&mut list.entries);
+        }
+        for e in &list.entries {
+            e.clear(keep);
+        }
+    }
+
+    /// Every code of the unit, in the order the clear visits them: the
+    /// main code, the functions, then each class's constants, properties
+    /// (defaults, attributes, hooks), methods and enum cases, then the
+    /// attributes of `const` statements.
+    fn collect_codes(&self, out: &mut Vec<ClearEntry>) {
+        function_codes(&self.main, out);
         for f in self.decls.functions.borrow().iter() {
-            clear_function(f, keep);
+            function_codes(f, out);
         }
         for c in self.decls.classes.borrow().iter() {
-            clear_attributes(&c.attributes, keep);
+            attribute_codes(&c.attributes, out);
             for k in &c.consts {
-                clear_expr(&k.value, keep);
-                clear_attributes(&k.attributes, keep);
+                expr_code(&k.value, out);
+                attribute_codes(&k.attributes, out);
             }
             for p in &c.props {
                 if let Some(e) = &p.default {
-                    clear_expr(e, keep);
+                    expr_code(e, out);
                 }
-                clear_attributes(&p.attributes, keep);
+                attribute_codes(&p.attributes, out);
                 if let Some(h) = &p.hooks {
                     for f in [&h.get, &h.set].into_iter().flatten() {
-                        clear_function(f, keep);
+                        function_codes(f, out);
                     }
                 }
             }
             for m in &c.methods {
-                clear_function(&m.func, keep);
+                function_codes(&m.func, out);
             }
             for (_, e, _) in &c.cases {
                 if let Some(e) = e {
-                    clear_expr(e, keep);
+                    expr_code(e, out);
                 }
             }
             for a in &c.case_attributes {
-                clear_attributes(a, keep);
+                attribute_codes(a, out);
             }
         }
         for a in self.decls.const_attributes.borrow().iter() {
-            clear_attributes(a, keep);
+            attribute_codes(a, out);
+        }
+    }
+}
+
+/// The codes of a unit [`CompiledUnit::clear_runtime_caches`] visits, and
+/// the lengths of the unit's declaration lists they were collected from.
+/// Walking the declarations themselves cost ~75 instructions a function on
+/// every include of a cached file (most of them never ran); the list costs
+/// a few.
+#[derive(Debug, Default)]
+pub(crate) struct ClearList {
+    lens: (usize, usize, usize),
+    entries: Vec<ClearEntry>,
+}
+
+/// One code to clear, with the function whose static variables go with it.
+#[derive(Debug)]
+struct ClearEntry {
+    code: Rc<crate::opcode::Code>,
+    func: Option<Rc<crate::func::UserFunction>>,
+}
+
+impl ClearEntry {
+    fn clear(&self, keep: bool) {
+        // Static variables are set only while the function runs (or through
+        // `Code::mark_used`): without a run since the last clear they are
+        // empty, and borrowing them would write to the function's page.
+        if !self.code.was_used() {
+            return;
+        }
+        if let Some(f) = &self.func {
+            f.statics.borrow_mut().clear();
+        }
+        self.code.clear_mark(keep);
+    }
+}
+
+/// [`CompiledUnit::collect_codes`] of a function: its code, its parameters'
+/// defaults and attributes and its own.
+fn function_codes(f: &Rc<crate::func::UserFunction>, out: &mut Vec<ClearEntry>) {
+    out.push(ClearEntry {
+        code: Rc::clone(&f.code),
+        func: Some(Rc::clone(f)),
+    });
+    for p in &f.params {
+        if let Some(e) = &p.default_expr {
+            expr_code(e, out);
+        }
+        attribute_codes(&p.attributes, out);
+    }
+    attribute_codes(&f.attributes, out);
+}
+
+fn expr_code(e: &crate::class::ConstExpr, out: &mut Vec<ClearEntry>) {
+    if let crate::class::ConstExpr::Code(code) = e {
+        out.push(ClearEntry {
+            code: Rc::clone(code),
+            func: None,
+        });
+    }
+}
+
+fn attribute_codes(attrs: &[crate::class::AttributeInfo], out: &mut Vec<ClearEntry>) {
+    for a in attrs {
+        for (_, e) in &a.args {
+            expr_code(e, out);
         }
     }
 }
