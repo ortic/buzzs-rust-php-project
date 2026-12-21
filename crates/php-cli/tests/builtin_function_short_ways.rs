@@ -8389,3 +8389,94 @@ foreach ($tests as $i => $t) { try { echo $i, ' ', json_encode($t()), "\n"; } ca
 "#####
     );
 }
+
+#[test]
+fn increments_of_fetched_places_match_php() {
+    // `$a[$k]++` and friends on a fetched (IS_VAR) operand: the in-place int
+    // path and every fallback (overflow, non-int, typed and readonly
+    // properties, references, ArrayAccess, __get).
+    assert_eq!(
+        run(r#####"<?php
+$a = ['n' => 1, 's' => 'a9', 'z' => null, 'f' => 1.5, 'm' => PHP_INT_MAX, 'k' => PHP_INT_MIN];
+$a['n']++; ++$a['n']; $a['n']--; --$a['n']; $x = $a['n']++; $y = ++$a['n']; $z = $a['n']--; $w = --$a['n'];
+$a['s']++; $a['z']++; $a['f']++; $a['m']++; $a['k']--; @$a['new']++; $a['nested']['c'] = 5; $a['nested']['c']++;
+$r = &$a['n']; $a['n']++; unset($r);
+var_dump($a, $x, $y, $z, $w);
+class T { public int $i = 1; public ?int $ni = null; public float $f = 1; public int $max = PHP_INT_MAX; public readonly int $ro; public static int $s = 7; private static $p = 1; public $plain = 3;
+  function __construct() { $this->ro = 1; } static function p() { return ++self::$p; } }
+$t = new T; $t->i++; ++$t->i; $t->i--; $t->ni++; $t->f++; $t->plain++; T::$s++; --T::$s; echo T::p(), T::p(), "\n";
+try { $t->max++; } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }
+try { $t->ro++; } catch (Error $e) { echo $e->getMessage(), "\n"; }
+$ri = &$t->i; $ri++; unset($ri);
+var_dump($t, T::$s);
+class AA implements ArrayAccess { public $d = ['q' => 1]; function offsetExists($o): bool { return true; } function offsetGet($o): mixed { echo "get $o\n"; return $this->d[$o]; } function offsetSet($o, $v): void { echo "set $o\n"; $this->d[$o] = $v; } function offsetUnset($o): void {} }
+$o = new AA; $o['q']++; var_dump($o->d);
+class M { private $v = ['c' => 1]; function __get($n) { echo "__get $n\n"; return $this->v[$n]; } function __set($n, $v) { echo "__set $n\n"; $this->v[$n] = $v; } }
+$m = new M; $m->c++; 
+$list = [1, 2, 3]; foreach ($list as $k => $_) { $list[$k]++; } echo implode(',', $list), "\n";
+$cnt = []; foreach (['a', 'b', 'a'] as $w) { $cnt[$w] = ($cnt[$w] ?? 0); $cnt[$w]++; } var_dump($cnt);
+"#####),
+        r#####"
+Deprecated: Increment on non-numeric string is deprecated, use str_increment() instead in Standard input code on line 4
+array(8) {
+  ["n"]=>
+  int(2)
+  ["s"]=>
+  string(2) "b0"
+  ["z"]=>
+  int(1)
+  ["f"]=>
+  float(2.5)
+  ["m"]=>
+  float(9.223372036854776E+18)
+  ["k"]=>
+  float(-9.223372036854776E+18)
+  ["new"]=>
+  int(1)
+  ["nested"]=>
+  array(1) {
+    ["c"]=>
+    int(6)
+  }
+}
+int(1)
+int(3)
+int(3)
+int(1)
+23
+TypeError: Cannot increment property T::$max of type int past its maximal value
+Cannot modify readonly property T::$ro
+object(T)#1 (6) {
+  ["i"]=>
+  int(3)
+  ["ni"]=>
+  int(1)
+  ["f"]=>
+  float(2)
+  ["max"]=>
+  int(9223372036854775807)
+  ["ro"]=>
+  int(1)
+  ["plain"]=>
+  int(4)
+}
+int(7)
+get q
+
+Notice: Indirect modification of overloaded element of AA has no effect in Standard input code on line 15
+array(1) {
+  ["q"]=>
+  int(1)
+}
+__get c
+__set c
+2,3,4
+array(2) {
+  ["a"]=>
+  int(2)
+  ["b"]=>
+  int(1)
+}
+"#####
+    );
+}

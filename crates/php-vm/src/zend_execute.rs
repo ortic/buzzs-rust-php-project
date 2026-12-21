@@ -19782,6 +19782,38 @@ impl<const T1: u8, const INC: bool> OpBody for PostIncDec<T1, INC> {
         unsafe { zend_post_incdec_handler::<T1, INC>(vm, ex, opline) }
     }
 }
+/// `ZEND_PRE_INC`/`ZEND_PRE_DEC`/`ZEND_POST_INC`/`ZEND_POST_DEC` of an
+/// `IS_VAR` (`$a[$k]++`, `$o->n--`): the fetched place's int changed in
+/// place, as C's `SPEC(VAR)` handlers do (`fast_long_increment_function`),
+/// without the helper's copy and `increment_function`; anything else (and
+/// an overflow) is the helper's.
+struct IncDecVar<const INC: bool, const POST: bool, const RV: bool>;
+impl<const INC: bool, const POST: bool, const RV: bool> OpBody for IncDecVar<INC, POST, RV> {
+    #[inline(always)]
+    unsafe fn body(_: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract: the op's operand and result slot.
+        unsafe {
+            let slot = ex_var(ex, (*opline).op1);
+            if let Some(p) = (*slot).as_indirect() {
+                if let Some(l) = (*p).as_int_mut() {
+                    let old = *l;
+                    if let Some(n) = if INC { old.checked_add(1) } else { old.checked_sub(1) } {
+                        *l = n;
+                        if RV {
+                            ptr::write(
+                                ex_var(ex, (*opline).result),
+                                Value::Int(if POST { old } else { n }),
+                            );
+                        }
+                        // (An `IS_INDIRECT` operand: nothing to release.)
+                        return next(opline);
+                    }
+                }
+            }
+            Ok(Flow::Tail(tc_cold::<IncDecHelper<IS_VAR, INC, POST, RV>> as Handler))
+        }
+    }
+}
 struct IncDecHelper<const T1: u8, const INC: bool, const POST: bool, const RV: bool>;
 impl<const T1: u8, const INC: bool, const POST: bool, const RV: bool> OpBody
     for IncDecHelper<T1, INC, POST, RV>
@@ -24685,12 +24717,12 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
         op::PRE_INC | op::PRE_DEC | op::POST_INC | op::POST_DEC if opline.op1_type == IS_VAR => {
             let rv = opline.result_type != IS_UNUSED;
             Some(match (opline.opcode, rv) {
-                (op::PRE_INC, false) => hc!(IncDecHelper<IS_VAR, true, false, false>),
-                (op::PRE_INC, true) => hc!(IncDecHelper<IS_VAR, true, false, true>),
-                (op::PRE_DEC, false) => hc!(IncDecHelper<IS_VAR, false, false, false>),
-                (op::PRE_DEC, true) => hc!(IncDecHelper<IS_VAR, false, false, true>),
-                (op::POST_INC, _) => hc!(IncDecHelper<IS_VAR, true, true, true>),
-                _ => hc!(IncDecHelper<IS_VAR, false, true, true>),
+                (op::PRE_INC, false) => h!(IncDecVar<true, false, false>),
+                (op::PRE_INC, true) => h!(IncDecVar<true, false, true>),
+                (op::PRE_DEC, false) => h!(IncDecVar<false, false, false>),
+                (op::PRE_DEC, true) => h!(IncDecVar<false, false, true>),
+                (op::POST_INC, _) => h!(IncDecVar<true, true, true>),
+                _ => h!(IncDecVar<false, true, true>),
             })
         }
         op::POST_INC if opline.op1_type == IS_CV => Some(h!(PostIncDec<IS_CV, true>)),
