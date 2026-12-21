@@ -8577,3 +8577,159 @@ object(P)#2 (9) {
 "#####
     );
 }
+
+#[test]
+fn isset_of_dynamic_properties_matches_php() {
+    // `isset()`/`empty()` of a dynamic property answered from the
+    // object's own table, and the cases that still walk (magic, private
+    // ancestors, lazy objects, cast handlers).
+    assert_eq!(
+        run(r#####"<?php
+$o = new stdClass; $o->a = 1; $o->n = null; $o->z = 0; $o->s = '0'; $o->e = []; $o->{'12'} = 'num'; $x = 5; $o->r = &$x; $o->rn = &$nul; $o->obj = new ArrayObject([]);
+foreach (['a', 'n', 'z', 's', 'e', '12', 'r', 'rn', 'obj', 'missing', 12] as $k) { var_dump([$k, isset($o->$k), empty($o->$k), isset($o?->$k)]); }
+$k = 'a'; var_dump(isset($o->$k) ? 'y' : 'n', !empty($o->$k) ? 'y' : 'n');
+class M { function __isset($n) { echo "__isset $n\n"; return true; } function __get($n) { echo "__get $n\n"; return 0; } }
+$m = new M; $m->d = null; $m->e = 1; foreach (['d', 'e', 'x'] as $k) var_dump(isset($m->$k), empty($m->$k));
+class W { public $data; function __construct() { $this->data = new stdClass; $this->data->ID = 3; } function has($k) { return isset($this->data->$k); } }
+$w = new W; var_dump($w->has('ID'), $w->has('no'));
+$x = simplexml_load_string('<r><a></a><b>t</b></r>'); $h = new stdClass; $h->sx = $x->a; $h->sb = $x->b; var_dump(empty($h->sx), empty($h->sb));
+class PP { private $p = 1; } class C2 extends PP {} $c = new C2; $c->dyn = 1; var_dump(isset($c->p), isset($c->dyn));
+$r = new ReflectionClass('stdClass'); $l = $r->newLazyGhost(function ($o) { echo "init\n"; $o->q = 1; }); $k = 'q'; var_dump(isset($l->$k));
+"#####),
+        r#####"array(4) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(true)
+}
+array(4) {
+  [0]=>
+  string(1) "n"
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(false)
+}
+array(4) {
+  [0]=>
+  string(1) "z"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+}
+array(4) {
+  [0]=>
+  string(1) "s"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+}
+array(4) {
+  [0]=>
+  string(1) "e"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+}
+array(4) {
+  [0]=>
+  string(2) "12"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(true)
+}
+array(4) {
+  [0]=>
+  string(1) "r"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(true)
+}
+array(4) {
+  [0]=>
+  string(2) "rn"
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(false)
+}
+array(4) {
+  [0]=>
+  string(3) "obj"
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(true)
+}
+array(4) {
+  [0]=>
+  string(7) "missing"
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(false)
+}
+array(4) {
+  [0]=>
+  int(12)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(true)
+}
+string(1) "y"
+string(1) "y"
+
+Deprecated: Creation of dynamic property M::$d is deprecated in Standard input code on line 6
+
+Deprecated: Creation of dynamic property M::$e is deprecated in Standard input code on line 6
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+__isset x
+__isset x
+__get x
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+
+Deprecated: Creation of dynamic property C2::$dyn is deprecated in Standard input code on line 10
+bool(false)
+bool(true)
+bool(false)
+"#####
+    );
+}
