@@ -880,6 +880,32 @@ mod tests {
     };
     use php_runtime::{Value, ZStr};
 
+    #[test]
+    fn name_maps_find_names_by_string_and_by_bytes() {
+        let names = [
+            "",
+            "x",
+            "getname",
+            "__construct",
+            "getdefaultsortkey",
+            "mediawiki\\config\\serviceoptions\\assertrequiredoptions",
+        ];
+        let mut m: NameMap<usize> = name_map_with_capacity(names.len());
+        for (i, n) in names.iter().enumerate() {
+            m.insert(ZStr::from(*n), i);
+        }
+        for (i, n) in names.iter().enumerate() {
+            assert_eq!(m.get(n.as_bytes()), Some(&i), "{n}");
+            assert_eq!(m.get(&ZStr::new(n.as_bytes())), Some(&i), "{n}");
+            assert!([ZStr::from(*n)]
+                .into_iter()
+                .collect::<super::NameSet>()
+                .contains(n.as_bytes()));
+        }
+        assert_eq!(m.get(b"getnam".as_slice()), None);
+        assert_eq!(m.get(b"getname\0".as_slice()), None);
+    }
+
     /// An enum declaring `consts` (name, cases declared before it) and
     /// `cases` cases.
     fn enum_decl(consts: &[(&str, u32)], cases: usize) -> ClassDecl {
