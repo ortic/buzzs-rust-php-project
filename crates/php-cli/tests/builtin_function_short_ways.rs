@@ -9795,3 +9795,42 @@ b1b1b1
 "#####
     );
 }
+
+/// `A::$p ?? d` reads the static property for `BP_VAR_IS`
+/// (`zend_compile_coalesce`): an undeclared, inaccessible or uninitialized
+/// typed one gives the default instead of an error, through a literal,
+/// variable or `self`/`static`/`parent` class and a variable name
+/// (php8.5's output).
+#[test]
+fn coalesce_reads_static_properties_quietly() {
+    assert_eq!(
+        run(r#####"<?php
+class A { private static $priv = 7; protected static $prot = 8; public static $pub = 9; public static ?int $typed; private $inst = 1;
+  static function inside() { var_dump(self::$priv ?? 0, static::$prot ?? 0, self::$typed ?? 'u'); } }
+class B extends A { static function viaParent() { var_dump(parent::$prot ?? 'x', parent::$priv ?? 'y'); } }
+var_dump(A::$priv ?? 'd1', A::$prot ?? 'd2', A::$pub ?? 'd3', A::$nope ?? 'd4', A::$typed ?? 'd5', A::$inst ?? 'd6');
+$c = 'A'; $n = 'priv';
+var_dump($c::$priv ?? 'e1', A::$$n ?? 'e2', $c::$pub ?? 'e3');
+A::inside(); B::viaParent();
+try { var_dump(Missing::$x ?? 'f'); } catch (Error $e) { echo $e->getMessage(), "\n"; }
+A::$pub = null; var_dump(A::$pub ?? 'null-default');
+"#####),
+        r#####"string(2) "d1"
+string(2) "d2"
+int(9)
+string(2) "d4"
+string(2) "d5"
+string(2) "d6"
+string(2) "e1"
+string(2) "e2"
+int(9)
+int(7)
+int(8)
+string(1) "u"
+int(8)
+string(1) "y"
+Class "Missing" not found
+string(12) "null-default"
+"#####
+    );
+}

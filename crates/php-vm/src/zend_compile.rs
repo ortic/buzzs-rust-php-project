@@ -2264,6 +2264,18 @@ impl ZendCompile {
                     let n = self.compile_dim(left, op::FETCH_DIM_IS)?;
                     self.short_circuiting_commit(checkpoint, &n, 0);
                     n
+                } else if let ExprKind::StaticProp { class, name, .. } = &left.kind {
+                    // `zend_compile_static_prop` for `BP_VAR_IS`: an
+                    // undeclared or inaccessible property reads as null.
+                    let at = self.compile_static_prop(
+                        class,
+                        name,
+                        op::FETCH_STATIC_PROP_IS,
+                        left.span.line,
+                    )?;
+                    let r = self.get_temporary_variable();
+                    (self.ops[at].result_type, self.ops[at].result) = (IS_TMP_VAR, r);
+                    Znode::Tmp(r)
                 } else {
                     self.compile_expr(left)?
                 };
@@ -13892,9 +13904,14 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
                 ExprKind::Call { callee, .. } => {
                     if let Callee::Name(n) = &**callee {
                         let last = n.name.rsplit(|&b| b == b'\\').next().unwrap_or(&[]);
-                        if [&b"extract"[..], b"parse_str", b"mb_parse_str", b"get_defined_vars"]
-                            .iter()
-                            .any(|f| last.eq_ignore_ascii_case(f))
+                        if [
+                            &b"extract"[..],
+                            b"parse_str",
+                            b"mb_parse_str",
+                            b"get_defined_vars",
+                        ]
+                        .iter()
+                        .any(|f| last.eq_ignore_ascii_case(f))
                         {
                             self.dynamic = true;
                         }
@@ -13931,7 +13948,8 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
         else {
             continue;
         };
-        let (ExprKind::Var(VarName::Name(n)), ExprKind::String(v)) = (&target.kind, &value.kind) else {
+        let (ExprKind::Var(VarName::Name(n)), ExprKind::String(v)) = (&target.kind, &value.kind)
+        else {
             continue;
         };
         let name: &[u8] = &n.name;
@@ -13959,7 +13977,10 @@ fn folded_locals(params: &[php_parser::ast::Param], body: &[Stmt]) -> Vec<(Box<[
         return Vec::new();
     }
     let mut uses = Uses {
-        names: cands.iter().map(|(_, n, _)| (Box::from(*n), 0, 0, 0, false)).collect(),
+        names: cands
+            .iter()
+            .map(|(_, n, _)| (Box::from(*n), 0, 0, 0, false))
+            .collect(),
         top: 0,
         dynamic: false,
     };
