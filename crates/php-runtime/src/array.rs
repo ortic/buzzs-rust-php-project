@@ -4105,14 +4105,31 @@ impl HashTable {
     }
 
     /// `zend_symtable_to_proptable`: integer keys become strings
-    /// (`(object) $array`).
+    /// (`(object) $array`). A table whose keys are all strings is shared
+    /// by C until a write separates it (`zend_array_dup`); here it is
+    /// duplicated at once, the block in one copy. Either way a reference
+    /// only the array holds is unwrapped, unless it holds the array itself,
+    /// so a write to the object's property does not reach the array.
     #[must_use]
     pub fn to_proptable(&self) -> HashTable {
+        if self.flags & PACKED == 0 && self.iter().all(|(k, _)| matches!(k.kind(), KeyRef::Str(_)))
+        {
+            return self.clone();
+        }
         let mut t = HashTable::with_capacity_mixed(self.len());
         for (k, v) in self {
+            let v = match v.kind() {
+                Kind::Reference(r)
+                    if r.refcount() == 1
+                        && !matches!((*r.borrow()).kind(), Kind::Array(a) if std::ptr::eq(a.table(), self)) =>
+                {
+                    r.get()
+                }
+                _ => v.clone(),
+            };
             match k.kind() {
-                KeyRef::Int(i) => t.insert_str_raw(ZStr::from_long(*i), v.clone()),
-                KeyRef::Str(s) => t.insert_str_raw(s.clone(), v.clone()),
+                KeyRef::Int(i) => t.insert_str_raw(ZStr::from_long(*i), v),
+                KeyRef::Str(s) => t.insert_str_raw(s.clone(), v),
             };
         }
         t

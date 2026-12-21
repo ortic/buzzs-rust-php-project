@@ -8932,3 +8932,99 @@ string(2) "B7"
 "#####
     );
 }
+
+#[test]
+fn object_cast_of_arrays_holding_lone_references_matches_php() {
+    // `(object) $array` unwraps a reference only the array holds (as
+    // `zend_symtable_to_proptable` and `zend_array_dup` do): writing the
+    // object's property leaves the array alone, keys all strings or not.
+    assert_eq!(
+        run(r#####"<?php
+function t($a) { $o = (object)$a; foreach ($o as $k => $_) { $o->$k = 'w'; } var_dump($a, $o); }
+$r = 1; $a = ['x' => &$r, 'y' => 2]; unset($r); t($a);
+$r = 1; $a = ['x' => &$r, 5 => 'five']; unset($r); t($a);
+$r = 1; $a = ['x' => &$r]; t($a); var_dump($r);
+$a = ['k' => [1, 2], 3 => new stdClass, 'n' => null]; $o = (object)$a; $o->k[] = 3; var_dump($a, $o, $o->{'3'});
+$a = []; var_dump((object)$a);
+$a = ['a' => 1]; unset($a['a']); $a['b'] = 2; $o = (object)$a; $o->c = 3; var_dump($o, $a);
+"#####),
+        r#####"array(2) {
+  ["x"]=>
+  int(1)
+  ["y"]=>
+  int(2)
+}
+object(stdClass)#1 (2) {
+  ["x"]=>
+  string(1) "w"
+  ["y"]=>
+  string(1) "w"
+}
+array(2) {
+  ["x"]=>
+  int(1)
+  [5]=>
+  string(4) "five"
+}
+object(stdClass)#1 (2) {
+  ["x"]=>
+  string(1) "w"
+  ["5"]=>
+  string(1) "w"
+}
+array(1) {
+  ["x"]=>
+  &string(1) "w"
+}
+object(stdClass)#1 (1) {
+  ["x"]=>
+  &string(1) "w"
+}
+string(1) "w"
+array(3) {
+  ["k"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  [3]=>
+  object(stdClass)#1 (0) {
+  }
+  ["n"]=>
+  NULL
+}
+object(stdClass)#2 (3) {
+  ["k"]=>
+  array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+    [2]=>
+    int(3)
+  }
+  ["3"]=>
+  object(stdClass)#1 (0) {
+  }
+  ["n"]=>
+  NULL
+}
+object(stdClass)#1 (0) {
+}
+object(stdClass)#3 (0) {
+}
+object(stdClass)#3 (2) {
+  ["b"]=>
+  int(2)
+  ["c"]=>
+  int(3)
+}
+array(1) {
+  ["b"]=>
+  int(2)
+}
+"#####
+    );
+}
