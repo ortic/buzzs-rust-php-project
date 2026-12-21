@@ -147,15 +147,19 @@ impl Vm {
         // A link that ran a loader depended on what the loader did.
         LINK_IMPURE.with(|i| i.set(true));
         let mut pos = 0;
-        while let Some(loader) = self.autoloaders.get(pos).cloned() {
+        while let Some(loader) = self.autoloaders.get(pos) {
+            // The callable kept to find the loader again (`is_same`), the
+            // resolved call taken by the call: one copy of each.
+            let callable = loader.callable.clone();
+            let fcc = loader.fcc.clone();
             let arg = Value::Str(name.clone());
-            match loader.fcc.clone() {
+            match fcc {
                 Some(mut call) => {
                     call.args = vec![arg].into();
                     self.call_pending(call)?;
                 }
                 None => {
-                    self.call_value(&loader.callable, vec![arg])?;
+                    self.call_value(&callable, vec![arg])?;
                 }
             }
             if self.classes.contains_key(lc) {
@@ -166,7 +170,9 @@ impl Vm {
             pos = self
                 .autoloaders
                 .iter()
-                .position(|l| l.is_same(&loader))
+                .position(|l| {
+                    php_runtime::ops::is_identical(&l.callable, &callable).unwrap_or(false)
+                })
                 .map_or(pos, |i| i + 1);
         }
         Ok(())
