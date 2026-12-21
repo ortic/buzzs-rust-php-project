@@ -17,7 +17,7 @@ use crate::opcode::FetchMode;
 use crate::vm::{FrameKind, Throw, Vm, VmResult};
 use php_runtime::{ArrayKey, HashTable, Obj, Value, ZArray, ZStr};
 use php_runtime::{KeyRef, Kind, Owned};
-use std::fmt::Write as _;
+use std::io::Write as _;
 use std::rc::Rc;
 
 const PUB: u32 = flags::PUBLIC;
@@ -841,7 +841,14 @@ impl Vm {
 
     /// `zend_trace_to_string`.
     pub(crate) fn trace_to_string(&mut self, trace: &ZArray, include_main: bool) -> String {
-        let mut s = String::new();
+        String::from_utf8_lossy(&self.trace_to_bytes(trace, include_main)).into_owned()
+    }
+
+    /// `zend_trace_to_string`: one line per frame, the names and strings
+    /// in it as their bytes.
+    pub(crate) fn trace_to_bytes(&mut self, trace: &ZArray, include_main: bool) -> Vec<u8> {
+        let maxlen = self.trace_param_max_len();
+        let mut s = Vec::new();
         let mut num = 0;
         for (k, frame) in trace {
             let Owned::Array(fr) = frame.deref().into_owned() else {
@@ -852,7 +859,7 @@ impl Vm {
                 let _ = self.warning(&format!("Expected array for frame {idx}"));
                 continue;
             };
-            self.build_trace_string(&mut s, &fr, num);
+            self.build_trace_string(&mut s, &fr, num, maxlen);
             num += 1;
         }
         if include_main {
@@ -861,9 +868,14 @@ impl Vm {
         s
     }
 
+    /// `EG(exception_string_param_max_len)`.
+    fn trace_param_max_len(&self) -> usize {
+        usize::try_from(self.ini.get_long("zend.exception_string_param_max_len")).unwrap_or(15)
+    }
+
     /// `build_trace_string`.
-    fn build_trace_string(&mut self, s: &mut String, fr: &ZArray, num: usize) {
-        let get = |k: &str| fr.get(&ArrayKey::Str(ZStr::from(k))).map(Value::deref);
+    fn build_trace_string(&mut self, s: &mut Vec<u8>, fr: &ZArray, num: usize, maxlen: usize) {
+        let get = |k: &str| fr.get_str(k).map(Value::deref);
         let _ = write!(s, "#{num} ");
         match get("file").map(Value::into_owned) {
             Some(Owned::Str(file)) => {
@@ -875,109 +887,125 @@ impl Vm {
                     }
                     None => 0,
                 };
-                let _ = write!(s, "{}({line}): ", file.to_string_lossy());
+                s.extend_from_slice(file.as_bytes());
+                let _ = write!(s, "({line}): ");
             }
             Some(_) => {
                 let _ = self.warning("File name is not a string");
-                s.push_str("[unknown file]: ");
+                s.extend_from_slice(b"[unknown file]: ");
             }
-            None => s.push_str("[internal function]: "),
+            None => s.extend_from_slice(b"[internal function]: "),
         }
         match get("class").map(Value::into_owned) {
-            Some(Owned::Str(c)) => s.push_str(&object::display_name(&c).to_string_lossy()),
+            Some(Owned::Str(c)) => s.extend_from_slice(object::display_name(&c).as_bytes()),
             Some(_) => {
                 let _ = self.warning("Value for class is not a string");
-                s.push_str("[unknown]");
+                s.extend_from_slice(b"[unknown]");
             }
             None => {}
         }
         for key in ["type", "function"] {
             match get(key).map(Value::into_owned) {
-                Some(Owned::Str(t)) => s.push_str(&t.to_string_lossy()),
+                Some(Owned::Str(t)) => s.extend_from_slice(t.as_bytes()),
                 Some(_) => {
                     let _ = self.warning(&format!("Value for {key} is not a string"));
-                    s.push_str("[unknown]");
+                    s.extend_from_slice(b"[unknown]");
                 }
                 None => {}
             }
         }
-        s.push('(');
+        s.push(b'(');
         match get("args").map(Value::into_owned) {
-            Some(Owned::Array(args)) => {
-                let rendered = self.trace_args_list(&args);
-                s.push_str(&rendered);
-            }
+            Some(Owned::Array(args)) => self.trace_args_into(s, &args, maxlen),
             Some(_) => {
                 let _ = self.warning("args element is not an array");
             }
             None => {}
         }
-        s.push_str(")\n");
+        s.extend_from_slice(b")\n");
     }
 
     /// `build_trace_args_list`: a frame's `args` as `a, b, name: c`.
     pub(crate) fn trace_args_list(&mut self, args: &ZArray) -> String {
-        let mut s = String::new();
-        for (k, a) in args {
-            if !s.is_empty() {
-                s.push_str(", ");
-            }
-            if let KeyRef::Str(name) = k.kind() {
-                s.push_str(&name.to_string_lossy());
-                s.push_str(": ");
-            }
-            let rendered = self.trace_arg(&a.deref());
-            s.push_str(&rendered);
-        }
-        s
+        let maxlen = self.trace_param_max_len();
+        let mut s = Vec::new();
+        self.trace_args_into(&mut s, args, maxlen);
+        String::from_utf8_lossy(&s).into_owned()
     }
 
-    #[allow(clippy::many_single_char_names)]
+    /// [`trace_args_list`](Self::trace_args_list) appended to `s`.
+    fn trace_args_into(&mut self, s: &mut Vec<u8>, args: &ZArray, maxlen: usize) {
+        let mut first = true;
+        for (k, a) in args {
+            if !first {
+                s.extend_from_slice(b", ");
+            }
+            first = false;
+            if let KeyRef::Str(name) = k.kind() {
+                s.extend_from_slice(name.as_bytes());
+                s.extend_from_slice(b": ");
+            }
+            self.trace_arg_into(s, &a.deref(), maxlen);
+        }
+    }
+
     pub(crate) fn trace_arg(&mut self, v: &Value) -> String {
-        let maxlen =
-            usize::try_from(self.ini.get_long("zend.exception_string_param_max_len")).unwrap_or(15);
+        let maxlen = self.trace_param_max_len();
+        let mut s = Vec::new();
+        self.trace_arg_into(&mut s, v, maxlen);
+        String::from_utf8_lossy(&s).into_owned()
+    }
+
+    /// `_build_trace_args`: one argument appended to `s`.
+    fn trace_arg_into(&mut self, s: &mut Vec<u8>, v: &Value, maxlen: usize) {
         match v.kind() {
-            Kind::Undef | Kind::Null => "NULL".into(),
-            Kind::Bool(true) => "true".into(),
-            Kind::Bool(false) => "false".into(),
-            Kind::Int(i) => i.to_string(),
+            Kind::Undef | Kind::Null => s.extend_from_slice(b"NULL"),
+            Kind::Bool(true) => s.extend_from_slice(b"true"),
+            Kind::Bool(false) => s.extend_from_slice(b"false"),
+            Kind::Int(i) => {
+                let _ = write!(s, "{i}");
+            }
             Kind::Float(f) => {
-                let mut s = php_runtime::float::zend_gcvt(
+                let g = php_runtime::float::zend_gcvt(
                     *f,
                     i32::try_from(self.precision).unwrap_or(14).max(1),
                     b'.',
                     b'E',
                 );
-                if f.is_finite() && !s.contains('.') {
-                    s.push_str(".0");
+                s.extend_from_slice(g.as_bytes());
+                if f.is_finite() && !g.contains('.') {
+                    s.extend_from_slice(b".0");
                 }
-                s
             }
             Kind::Str(st) => {
                 let b = st.as_bytes();
                 let n = b.len().min(maxlen);
-                let mut s = String::from("'");
-                s.push_str(&escape_bytes(&b[..n]));
+                s.push(b'\'');
+                escape_bytes_into(s, &b[..n]);
                 if b.len() > maxlen {
-                    s.push_str("...");
+                    s.extend_from_slice(b"...");
                 }
-                s.push('\'');
-                s
+                s.push(b'\'');
             }
-            Kind::Array(_) => "Array".into(),
+            Kind::Array(_) => s.extend_from_slice(b"Array"),
             Kind::Object(o) => {
                 let cls = object::class_of(o);
                 if cls.is_enum() {
-                    let case = self
-                        .enum_case_name(o)
-                        .map(|c| c.to_string_lossy())
-                        .unwrap_or_default();
-                    return format!("{}::{case}", cls.name);
+                    s.extend_from_slice(cls.name.as_bytes());
+                    s.extend_from_slice(b"::");
+                    if let Some(case) = self.enum_case_name(o) {
+                        s.extend_from_slice(case.as_bytes());
+                    }
+                    return;
                 }
-                format!("Object({})", object::display_name(&cls.name))
+                s.extend_from_slice(b"Object(");
+                s.extend_from_slice(object::display_name(&cls.name).as_bytes());
+                s.push(b')');
             }
-            Kind::Resource(r) => format!("Resource id #{}", r.handle()),
-            Kind::Reference(r) => self.trace_arg(&r.get()),
+            Kind::Resource(r) => {
+                let _ = write!(s, "Resource id #{}", r.handle());
+            }
+            Kind::Reference(r) => self.trace_arg_into(s, &r.get(), maxlen),
         }
     }
 
@@ -1018,29 +1046,27 @@ impl Vm {
     }
 }
 
-/// `smart_str_append_escaped`.
-pub(crate) fn escape_bytes(b: &[u8]) -> String {
-    let mut s = String::new();
+/// `smart_str_append_escaped`, appended to `s`.
+pub(crate) fn escape_bytes_into(s: &mut Vec<u8>, b: &[u8]) {
     for &c in b {
         if c < 32 || c == b'\\' || c > 126 {
-            s.push('\\');
+            s.push(b'\\');
             match c {
-                b'\n' => s.push('n'),
-                b'\r' => s.push('r'),
-                b'\t' => s.push('t'),
-                0x0c => s.push('f'),
-                0x0b => s.push('v'),
-                b'\\' => s.push('\\'),
-                0x1b => s.push('e'),
+                b'\n' => s.push(b'n'),
+                b'\r' => s.push(b'r'),
+                b'\t' => s.push(b't'),
+                0x0c => s.push(b'f'),
+                0x0b => s.push(b'v'),
+                b'\\' => s.push(b'\\'),
+                0x1b => s.push(b'e'),
                 _ => {
                     let _ = write!(s, "x{c:02X}");
                 }
             }
         } else {
-            s.push(c as char);
+            s.push(c);
         }
     }
-    s
 }
 
 // ----------------------------------------------------------------------
@@ -1274,18 +1300,18 @@ fn get_severity(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 }
 
 /// `Exception::getTraceAsString` for `o`.
-fn trace_as_string(vm: &mut Vm, o: &Obj) -> VmResult<String> {
+fn trace_as_string(vm: &mut Vm, o: &Obj) -> VmResult<Vec<u8>> {
     let t = read_prop(vm, o, "trace")?;
     Ok(match t.into_owned() {
-        Owned::Array(t) => vm.trace_to_string(&t, true),
-        _ => "#0 {main}".to_string(),
+        Owned::Array(t) => vm.trace_to_bytes(&t, true),
+        _ => b"#0 {main}".to_vec(),
     })
 }
 
 /// `Exception::__toString` calls `getTraceAsString()` through
 /// `zend_call_function`: a real call, which observers see.
 #[cold]
-fn observed_trace_as_string(vm: &mut Vm, o: &Obj) -> VmResult<String> {
+fn observed_trace_as_string(vm: &mut Vm, o: &Obj) -> VmResult<Vec<u8>> {
     let m = object::class_of(o)
         .methods
         .get(&ZStr::from("gettraceasstring"))
@@ -1294,8 +1320,8 @@ fn observed_trace_as_string(vm: &mut Vm, o: &Obj) -> VmResult<String> {
         return trace_as_string(vm, o);
     };
     Ok(match vm.call_method(o, &m, Vec::new())?.into_owned() {
-        Owned::Str(s) => s.to_string_lossy(),
-        _ => String::new(),
+        Owned::Str(s) => s.as_bytes().to_vec(),
+        _ => Vec::new(),
     })
 }
 
@@ -1325,7 +1351,7 @@ fn exc_to_string(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             trace_as_string(vm, &e)?
         };
         let trace = if trace.is_empty() {
-            "#0 {main}\n".to_string()
+            b"#0 {main}\n".to_vec()
         } else {
             trace
         };
@@ -1343,7 +1369,8 @@ fn exc_to_string(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         }
         s.extend_from_slice(b" in ");
         s.extend_from_slice(file.as_bytes());
-        s.extend_from_slice(format!(":{line}\nStack trace:\n{trace}").as_bytes());
+        let _ = write!(s, ":{line}\nStack trace:\n");
+        s.extend_from_slice(&trace);
         if !out.is_empty() {
             s.extend_from_slice(b"\n\nNext ");
             s.extend_from_slice(&out);

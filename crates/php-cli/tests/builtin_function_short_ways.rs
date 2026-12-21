@@ -9536,3 +9536,41 @@ Stack trace:
 "#####
     );
 }
+
+/// `getTraceAsString()` and `debug_print_backtrace()` write the names in a
+/// trace as their bytes (a function named with byte 0xE9 stays 0xE9, not
+/// U+FFFD), with every argument kind, named arguments, the parameter length
+/// limit read from `zend.exception_string_param_max_len` (php8.5's output).
+#[test]
+fn trace_strings_keep_the_bytes_of_names_and_match_php() {
+    assert_eq!(
+        run(r#####"<?php
+enum Suit { case Hearts; }
+class K { function m($a, ...$r) { return new Exception("x"); } static function s($x) { return (new K)->m($x, 1.0, 2.5e30, NAN, null, true, [1], Suit::Hearts, fopen("php://memory","r"), "0123456789abcdefghij", "a\nb\\c\xff", new ArrayObject([])); } }
+eval("function f\xe9t(\$v) { return K::s(\$v); }");
+$e = ("f\xe9t")("long string here ok");
+echo addcslashes($e->getTraceAsString(), "\x80..\xff"), "\n---\n";
+function named(int $a, string $b) { return new LogicException("n"); }
+echo named(b: "bee", a: 3)->getTraceAsString(), "\n---\n";
+class MyE extends Exception { }
+echo strlen((string) new MyE("m")), "\n";
+ini_set("zend.exception_string_param_max_len", "3");
+function g($s) { return new Exception; } echo g("abcdef")->getTraceAsString(), "\n";
+debug_print_backtrace();
+function dpb() { debug_print_backtrace(); } dpb("q\xfe");
+"#####),
+        r#####"#0 Standard input code(3): K->m('long string her...', 1.0, 2.5E+30, NAN, NULL, true, Array, Suit::Hearts, Resource id #5, '0123456789abcde...', 'a\nb\\c\xFF', Object(ArrayObject))
+#1 Standard input code(4) : eval()'d code(1): K::s('long string her...')
+#2 Standard input code(5): f\351t('long string her...')
+#3 {main}
+---
+#0 Standard input code(8): named(3, 'bee')
+#1 {main}
+---
+55
+#0 Standard input code(12): g('abc...')
+#1 {main}
+#0 Standard input code(14): dpb('q\xFE')
+"#####
+    );
+}
