@@ -4750,7 +4750,8 @@ array(2) refcount(1){
 
 #[test]
 fn class_of_temporaries_and_literal_globals_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 class Foo {
     const TEST = 7;
     public static $s = 's';
@@ -4799,7 +4800,8 @@ rd();
 $name = 'g_var';
 echo $$name, "\n";
 echo "end\n";
-"#####), r#####"7
+"#####),
+        r#####"7
 destruct Bar
 8
 before
@@ -4839,12 +4841,14 @@ Warning: Undefined global variable $missing2 in Standard input code on line 41
 end
 destruct Bar
 destruct Foo
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn array_element_writes_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 class D { function __construct(public $n) {} function __destruct() { echo "destruct {$this->n}\n"; } }
 function show($a) { echo json_encode($a), "\n"; }
 $a = [1, 2, 3, 4];
@@ -4889,7 +4893,8 @@ $big = range(0, 9);
 $copy = $big;
 foreach ($big as $k => $v) { $big[$k] = $v * 10; }
 show($big); show($copy);
-"#####), r#####"[4,5,6,7]
+"#####),
+        r#####"[4,5,6,7]
 [4,5,6,7]
 [4,"x",6,7]
 array(3) {
@@ -4932,12 +4937,14 @@ aXc
 [1]
 [0,10,20,30,40,50,60,70,80,90]
 [0,1,2,3,4,5,6,7,8,9]
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn increments_and_decrements_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 function f() {
     $a = 1; ++$a; $a++; --$a; $a--; echo $a, "\n";
     $b = 5; $r = &$b; ++$b; $b++; echo $r, " "; --$b; $b--; echo $r, " ", $b++, " ", $b--, " ", ++$b, " ", --$b, "\n";
@@ -4963,7 +4970,8 @@ try { ++$tr; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
 $g = 1; $g++; ++$g; echo $g, "\n";
 function u() { $q++; var_dump($q); }
 u();
-"#####), r#####"1
+"#####),
+        r#####"1
 7 5 5 6 6 5
 float(9.223372036854776E+18)
 float(9.223372036854776E+18)
@@ -4991,12 +4999,14 @@ Cannot increment a reference held by property T::$p of type int past its maximal
 
 Warning: Undefined variable $q in Standard input code on line 25
 int(1)
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn compound_assignment_matches_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 function f() {
     $n = 0;
     for ($i = 0; $i < 5; $i++) { $n += $i; $n -= 1; $n += strlen("ab"); }
@@ -5032,7 +5042,8 @@ $c = new C; $ri = &$c->i; $ri += 2; var_dump($c->i);
 $ri = PHP_INT_MAX;
 try { $ri += 1; } catch (TypeError $ex) { echo $ex->getMessage(), "\n"; }
 $rf = &$c->fl; $rf += 1; var_dump($c->fl);
-"#####), r#####"int(15)
+"#####),
+        r#####"int(15)
 float(9.223372036854776E+18)
 float(-9.223372036854776E+18)
 float(9.223372036854776E+18)
@@ -5071,12 +5082,14 @@ float(2.5)
 int(3)
 Cannot assign float to reference held by property C::$i of type int
 float(2)
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn float_functions_of_one_argument_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 declare(strict_types=0);
 foreach ([4, 2.25, -1, 0, -0.0, 1e308, INF, -INF, NAN, PHP_INT_MAX, "9", "2.5", true, null] as $v) {
     echo var_export($v, true), ": ";
@@ -5100,7 +5113,8 @@ printf("%.10f\n", $f);
 var_dump(array_map('sqrt', [1, 4, 9]));
 function strict_call() { return sqrt(2); }
 var_dump(strict_call());
-"#####), r#####"4: 2.0 -0.7568024953079282 -0.6536436208636119 54.598150033144236 1.3862943611198906 1
+"#####),
+        r#####"4: 2.0 -0.7568024953079282 -0.6536436208636119 54.598150033144236 1.3862943611198906 1
 2.25: 1.5 0.7780731968879212 -0.6281736227227391 9.487735836358526 0.8109302162163288 1
 -1: 0 -0.8414709848078965 0.5403023058681398 0.36787944117144233 0 1
 0: 0.0 0.0 1.0 1.0 0 -1
@@ -5141,28 +5155,33 @@ array(3) {
   float(3)
 }
 float(1.4142135623730951)
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn float_functions_under_strict_types_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 declare(strict_types=1);
 var_dump(sqrt(4), sin(1));
 try { sqrt("4"); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
 try { log(true); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
 try { exp(null); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
-"#####), r#####"float(2)
+"#####),
+        r#####"float(2)
 float(0.8414709848078965)
 sqrt(): Argument #1 ($num) must be of type float, string given
 log(): Argument #1 ($num) must be of type float, true given
 exp(): Argument #1 ($num) must be of type float, null given
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn compound_assignment_to_properties_and_elements_matches_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 class P {
     public $i = 1; public $f = 1.5; public $s = 'a'; public $m = null;
     public int $ti = 2; public float $tf = 0.5; public string $ts = 'x';
@@ -5218,7 +5237,8 @@ $v = $a[2] .= '?'; var_dump($v);
 function loc() { $s = ['', '']; for ($i = 0; $i < 5; $i++) { $s[$i & 1] .= $i; } $f = [0.0]; for ($i = 0; $i < 4; $i++) { $f[0] += 0.25; } var_dump($s, $f); }
 loc();
 $nan = [NAN]; $nan[0] -= 1.0; var_dump($nan[0]);
-"#####), r#####"int(10)
+"#####),
+        r#####"int(10)
 float(5)
 string(4) "abab"
 int(6)
@@ -5299,12 +5319,14 @@ array(1) {
   float(1)
 }
 float(NAN)
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn compound_assignment_to_dynamic_properties_matches_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 function bump($o, $n) { for ($i = 0; $i < $n; $i++) { $o->c += 1; $o->f *= 1.5; $o->s .= $i; } }
 $o = new stdClass; $o->c = 0; $o->f = 1.0; $o->s = '';
 bump($o, 5); var_dump($o);
@@ -5333,7 +5355,8 @@ class T { function run() { $this->c = 0; $this->s = ''; for ($i = 0; $i < 3; $i+
 (new T2)->run();
 $v = new stdClass; $v->{'1'} = 1; $v->{'1'} += 2; var_dump($v);
 $n = new stdClass; $n->c = null; $n->c += 1; $n->c .= 'z'; var_dump($n->c);
-"#####), r#####"object(stdClass)#1 (3) {
+"#####),
+        r#####"object(stdClass)#1 (3) {
   ["c"]=>
   int(5)
   ["f"]=>
@@ -5389,12 +5412,14 @@ object(stdClass)#8 (1) {
   int(3)
 }
 string(2) "1z"
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn concat_assignment_of_variables_matches_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 function f() {
     $s = ''; for ($i = 0; $i < 30; $i++) { $s .= chr(65 + $i % 26); $s .= 'x'; $s .= $i; } var_dump($s);
     $a = 'lit'; $b = $a; $a .= '!'; var_dump($a, $b);
@@ -5414,7 +5439,8 @@ function f() {
 }
 f();
 $g = 'global'; $g .= ' scope'; for ($i = 0; $i < 3; $i++) { $g .= $i; } var_dump($g);
-"#####), r#####"string(110) "Ax0Bx1Cx2Dx3Ex4Fx5Gx6Hx7Ix8Jx9Kx10Lx11Mx12Nx13Ox14Px15Qx16Rx17Sx18Tx19Ux20Vx21Wx22Xx23Yx24Zx25Ax26Bx27Cx28Dx29"
+"#####),
+        r#####"string(110) "Ax0Bx1Cx2Dx3Ex4Fx5Gx6Hx7Ix8Jx9Kx10Lx11Mx12Nx13Ox14Px15Qx16Rx17Sx18Tx19Ux20Vx21Wx22Xx23Yx24Zx25Ax26Bx27Cx28Dx29"
 string(4) "lit!"
 string(3) "lit"
 string(4) "zzzz"
@@ -5437,12 +5463,14 @@ string(5) "k42AB"
 Warning: Undefined variable $q in Standard input code on line 17
 string(5) "undef"
 string(15) "global scope012"
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn one_argument_builtins_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 $fh = fopen('php://memory', 'r'); $closed = fopen('php://memory', 'r'); fclose($closed);
 $vals = [0, -5, PHP_INT_MIN, 2.5, -0.0, NAN, '12', ' 7', '1e3', 'abc', '', true, false, null, [1, 2], [], ['a' => 1], new ArrayObject([1]), new stdClass, $fh, $closed, (function () { yield 1; })()];
 $fns = ['is_int', 'is_string', 'is_array', 'is_bool', 'is_null', 'is_float', 'is_object', 'is_resource', 'is_scalar', 'is_numeric', 'is_iterable', 'is_countable', 'gettype', 'intval', 'floatval', 'boolval'];
@@ -5471,7 +5499,8 @@ try { is_int(); } catch (ArgumentCountError $e) { echo $e->getMessage(), "\n"; }
 try { is_int(1, 2); } catch (ArgumentCountError $e) { echo $e->getMessage(), "\n"; }
 try { abs(); } catch (ArgumentCountError $e) { echo $e->getMessage(), "\n"; }
 $fn = 'abs'; var_dump($fn(-9), $fn(value: -8));
-"#####), r#####"0: true false false false false false false false true true false false "integer" 0 0 false
+"#####),
+        r#####"0: true false false false false false false false true true false false "integer" 0 0 false
 1: true false false false false false false false true true false false "integer" -5 -5 true
 2: true false false false false false false false true true false false "integer" -9223372036854775808 -9.223372036854776e+18 true
 3: false false false false false true false false true true false false "double" 2 2.5 true
@@ -5592,18 +5621,21 @@ Fatal error: Uncaught Error: Unknown named parameter $value in Standard input co
 Stack trace:
 #0 {main}
   thrown in Standard input code on line 29
-"#####);
+"#####
+    );
 }
 
 #[test]
 fn one_argument_builtins_under_strict_types_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 declare(strict_types=1);
 foreach (['5', 5.0, true, null] as $v) { try { var_dump(abs($v)); } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
 foreach ([5, 5.5, null] as $v) { try { var_dump(strlen($v)); } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
 foreach (['A', 1.5] as $v) { try { var_dump(chr($v)); } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
 var_dump(is_int('5'), intval('12abc'), gettype(1));
-"#####), r#####"abs(): Argument #1 ($num) must be of type int|float, string given
+"#####),
+        r#####"abs(): Argument #1 ($num) must be of type int|float, string given
 float(5)
 abs(): Argument #1 ($num) must be of type int|float, true given
 abs(): Argument #1 ($num) must be of type int|float, null given
@@ -5615,7 +5647,8 @@ chr(): Argument #1 ($codepoint) must be of type int, float given
 bool(false)
 int(12)
 string(7) "integer"
-"#####);
+"#####
+    );
 }
 
 #[test]
@@ -6458,7 +6491,8 @@ array(4) {
 /// constructed objects, freed or kept, between array roots (`gc_status`).
 #[test]
 fn constructed_object_roots_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 class D2 { public $o; public $n; function __construct($n) { $this->n = $n; } function __destruct() { echo "d{$this->n} "; } }
 class P { public $x; function __construct($x) { $this->x = $x; } }
 function roots() { $s = gc_status(); return $s['roots']; }
@@ -6525,7 +6559,8 @@ unset($k[2], $k[0]); echo st(), ' ';
 $k[] = new D(6); $k[] = new D(7); echo st(), ' ';
 $k[5]->o = $k[6]; $k[6]->o = $k[5];
 $k = null; echo st(), ' ', gc_collect_cycles(), ' ', st(), "\n";
-"#####), r#####"1
+"#####),
+        r#####"1
 2
 1
 6
@@ -6543,7 +6578,8 @@ NULL
 2/16384 3/16384 4/16384 
 8/16384 4/16384 4/16384 5/16384 3/16384
 9/16384 d2 d0 7/16384 9/16384 d1 d3 d4 d7 5/16384 d6 d5 2 0/16384
-"#####);
+"#####
+    );
 }
 
 /// A collection compacts the one root buffer php-src has: live arrays
@@ -6551,7 +6587,8 @@ NULL
 /// their destructors run first.
 #[test]
 fn collection_order_with_array_roots_matches_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 class D { public $o; public $n; function __destruct() { echo "d{$this->n} "; } }
 $keep = [];
 for ($i = 0; $i < 8; $i++) {
@@ -6560,8 +6597,10 @@ for ($i = 0; $i < 8; $i++) {
 }
 $c = null;
 gc_collect_cycles(); echo "\n";
-"#####), r#####"d7 d0 d1 d2 d6 d3 d4 d5 
-"#####);
+"#####),
+        r#####"d7 d0 d1 d2 d6 d3 d4 d5 
+"#####
+    );
 }
 
 /// A constructor whose `$this` crosses the root threshold collects right
@@ -6569,7 +6608,8 @@ gc_collect_cycles(); echo "\n";
 /// inside `gc_possible_root_when_full`).
 #[test]
 fn threshold_runs_with_constructed_cycles_match_php() {
-    assert_eq!(run(r#####"<?php
+    assert_eq!(
+        run(r#####"<?php
 class P { public $x; function __construct($x) { $this->x = $x; } }
 function roots() { $s = gc_status(); return $s['roots']; }
 // threshold runs with many constructed cyclic objects
@@ -6584,12 +6624,14 @@ $e = new P(2); echo roots(), "\n";
 $w = WeakReference::create($e);
 $e = null; var_dump($w->get());
 echo roots(), " ", gc_collect_cycles(), "\n";
-"#####), r#####"2 19998 5002
+"#####),
+        r#####"2 19998 5002
 5003
 5004
 NULL
 5004 5001
-"#####);
+"#####
+    );
 }
 
 #[test]
@@ -9025,6 +9067,71 @@ array(1) {
   ["b"]=>
   int(2)
 }
+"#####
+    );
+}
+
+#[test]
+fn return_types_of_objects_match_php() {
+    // Object returns take the declared type's class check: named classes,
+    // interfaces, `self`/`parent`/`static`, unions, references, coercion
+    // and the error messages (the declaring class found only when needed).
+    assert_eq!(
+        run(r#####"<?php
+interface I {} class A implements I { function me(): self { return $this; } function st(): static { return $this; } static function mk(): static { return new static; } }
+class B extends A { function par(): parent { return new A; } function bad(): parent { return new stdClass; } }
+function fa(): A { return new B; } function fi(): I { return new A; } function fu(): A|int { return new B; }
+function fn_(): ?A { return null; } function fo(): object { return new A; } function fx(): A { return new stdClass; }
+function fint(): int { return "42"; } function fstr(): string { return 5; } function fbad(): int { return "x"; }
+function &fr(): A { static $a; $a = new B; return $a; } function fref(): A { $x = new B; $y = &$x; return $y; }
+function fit(): iterable { return [1]; } function fcl(): Closure { return fn() => 1; } function fself_u(): A|B|null { return new B; }
+function fdt(): DateTimeInterface { return new DateTimeImmutable('2020-01-01'); }
+$b = new B;
+foreach (['me','st','par'] as $m) echo get_class($b->$m()), "\n";
+echo get_class(B::mk()), get_class(A::mk()), "\n";
+foreach (['fa','fi','fu','fn_','fo','fint','fstr','fr','fref','fit','fcl','fself_u','fdt'] as $f) { $r = $f(); var_dump(is_object($r) ? get_class($r) : $r); }
+foreach (['fx','fbad'] as $f) { try { $f(); } catch (TypeError $e) { echo $e->getMessage(), "\n"; } }
+try { $b->bad(); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+class C { function s(): static { return new A; } } class D extends C {}
+try { (new D)->s(); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+function gen(): Generator { yield 1; } foreach (gen() as $v) echo $v, "\n";
+$o = new B; for ($i = 0; $i < 3000; $i++) { $o = $o->me(); fa(); fi(); } echo get_class($o), "\n";
+"#####),
+        r#####"B
+B
+A
+BA
+string(1) "B"
+string(1) "A"
+string(1) "B"
+NULL
+string(1) "A"
+int(42)
+string(1) "5"
+string(1) "B"
+string(1) "B"
+array(1) {
+  [0]=>
+  int(1)
+}
+string(7) "Closure"
+string(1) "B"
+string(17) "DateTimeImmutable"
+fx(): Return value must be of type A, stdClass returned
+fbad(): Return value must be of type int, string returned
+B::bad(): Return value must be of type A, stdClass returned
+C::s(): Return value must be of type D, A returned
+1
+B
+"#####
+    );
+    assert_eq!(
+        run(r#####"<?php declare(strict_types=1);
+function fint(): int { return "42"; } function ff(): float { return 1; }
+var_dump(ff()); try { fint(); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+"#####),
+        r#####"float(1)
+fint(): Return value must be of type int, string returned
 "#####
     );
 }
