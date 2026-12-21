@@ -8091,3 +8091,133 @@ array(1) {
 "#####
     );
 }
+
+#[test]
+fn spl_iterators_stepped_through_their_own_handlers_match_php() {
+    // ArrayIterator, the directory iterators, RecursiveIteratorIterator, the
+    // lists and heaps are stepped without a frame (no trace line names them),
+    // the others call their methods.
+    assert_eq!(
+        run(r#####"<?php
+function t($f) { try { var_dump($f()); } catch (Exception $e) { echo $e->getMessage(), "\n", $e->getTraceAsString(), "\n"; } }
+class RU implements RecursiveIterator {
+    private $i = 0;
+    function rewind(): void { $this->i = 0; }
+    function valid(): bool { return $this->i < 3; }
+    function current(): mixed { return $this->i; }
+    function key(): mixed { return $this->i; }
+    function next(): void { if (++$this->i == 2) throw new Exception("rnext"); }
+    function hasChildren(): bool { return false; }
+    function getChildren(): ?RecursiveIterator { return null; }
+}
+t(fn() => iterator_to_array(new RecursiveIteratorIterator(new RU)));
+class H extends SplMinHeap { function compare($a, $b): int { if ($a == 7 || $b == 7) throw new Exception("cmp"); return parent::compare($a, $b); } }
+$h = new H; $h->insert(1); $h->insert(3); $h->insert(2);
+t(function () use ($h) { $h->insert(7); return 0; });
+$h2 = new SplMinHeap; foreach ([5, 1, 3] as $x) $h2->insert($x);
+t(fn() => iterator_to_array(new IteratorIterator($h2), false));
+$q = new SplQueue; $q->push(1); $q->push(2);
+t(fn() => iterator_to_array(new LimitIterator($q, 1, 1), false));
+t(fn() => iterator_to_array(new CachingIterator(new ArrayIterator(['a' => 1, 'b' => 2]))));
+t(fn() => iterator_to_array(new RecursiveIteratorIterator(new RecursiveArrayIterator([1, [2, [3]], 4]), RecursiveIteratorIterator::SELF_FIRST), false));
+t(fn() => iterator_to_array(new IteratorIterator(new RecursiveTreeIterator(new RecursiveArrayIterator(['a' => ['b' => 1], 'c' => 2])))));
+class R extends RecursiveArrayIterator { function getChildren(): ?RecursiveArrayIterator { throw new Exception("kids"); } }
+t(fn() => iterator_to_array(new RecursiveIteratorIterator(new R([1, [2]]))));
+class MyAI extends ArrayIterator { function next(): void { echo "next\n"; parent::next(); } }
+t(fn() => iterator_to_array(new LimitIterator(new MyAI([1, 2, 3]), 0, 2)));
+$d = sys_get_temp_dir() . '/spl_frameless_' . getmypid();
+mkdir("$d/sub/deep", 0777, true);
+foreach (['a.json', 'b.txt', 'sub/c.json', 'sub/deep/d.JSON', 'sub/deep/e.php'] as $f) file_put_contents("$d/$f", 'x');
+$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($d, FilesystemIterator::SKIP_DOTS));
+$m = iterator_to_array(new RegexIterator($it, '/^.+\.json$/i', RecursiveRegexIterator::GET_MATCH));
+ksort($m);
+foreach ($m as $k => $v) echo substr($k, strlen($d)), ' ', substr($v[0], strlen($d)), "\n";
+$n = 0; foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($d)) as $k => $f) $n++;
+echo $n, "\n";
+foreach (['sub/deep/d.JSON', 'sub/deep/e.php', 'sub/c.json', 'a.json', 'b.txt'] as $f) unlink("$d/$f");
+rmdir("$d/sub/deep"); rmdir("$d/sub"); rmdir($d);
+"#####),
+        r#####"rnext
+#0 [internal function]: RU->next()
+#1 Standard input code(13): iterator_to_array(Object(RecursiveIteratorIterator))
+#2 Standard input code(2): {closure:Standard input code:13}()
+#3 Standard input code(13): t(Object(Closure))
+#4 {main}
+cmp
+#0 [internal function]: H->compare(3, 7)
+#1 Standard input code(16): SplHeap->insert(7)
+#2 Standard input code(2): {closure:Standard input code:16}()
+#3 Standard input code(16): t(Object(Closure))
+#4 {main}
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(3)
+  [2]=>
+  int(5)
+}
+array(1) {
+  [0]=>
+  int(2)
+}
+array(2) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+}
+array(6) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(2) {
+    [0]=>
+    int(2)
+    [1]=>
+    array(1) {
+      [0]=>
+      int(3)
+    }
+  }
+  [2]=>
+  int(2)
+  [3]=>
+  array(1) {
+    [0]=>
+    int(3)
+  }
+  [4]=>
+  int(3)
+  [5]=>
+  int(4)
+}
+array(3) {
+  ["a"]=>
+  string(7) "|-Array"
+  ["b"]=>
+  string(5) "| \-1"
+  ["c"]=>
+  string(3) "\-2"
+}
+kids
+#0 [internal function]: R->getChildren()
+#1 Standard input code(25): iterator_to_array(Object(RecursiveIteratorIterator))
+#2 Standard input code(2): {closure:Standard input code:25}()
+#3 Standard input code(25): t(Object(Closure))
+#4 {main}
+next
+next
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+/a.json /a.json
+/sub/c.json /sub/c.json
+/sub/deep/d.JSON /sub/deep/d.JSON
+11
+"#####
+    );
+}
