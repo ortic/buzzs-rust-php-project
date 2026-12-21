@@ -647,7 +647,11 @@ impl Vm {
     /// ~250 instructions, on each access to a non-public static).
     fn static_decl_class(&self, cls: &Rc<Class>, class: &ZStr) -> Option<Rc<Class>> {
         std::iter::successors(Some(cls), |c| c.parent.as_ref())
-            .find(|c| c.name.as_bytes().eq_ignore_ascii_case(class.as_bytes()))
+            .find(|c| {
+                c.name == *class
+                    || (c.name.len() == class.len()
+                        && c.name.as_bytes().eq_ignore_ascii_case(class.as_bytes()))
+            })
             .cloned()
             .or_else(|| self.find_class(class.as_bytes()))
     }

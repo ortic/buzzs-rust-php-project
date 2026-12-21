@@ -55,7 +55,17 @@ const G_REINIT: u8 = 4;
 /// class names are, without case.
 #[inline]
 fn same_class_name(a: &ZStr, b: &ZStr) -> bool {
-    ZStr::ptr_eq(a, b) || (a.len() == b.len() && a.eq_ignore_ascii_case(b.as_bytes()))
+    // Mostly the very spelling (two copies of the declared name): the
+    // word-wise `zend_string_equals` before the byte-wise case fold.
+    // Names of different classes mostly share a namespace prefix and
+    // differ at the end, so the last byte is compared before the rest.
+    a == b
+        || (a.len() == b.len()
+            && a.as_bytes()
+                .last()
+                .zip(b.as_bytes().last())
+                .is_none_or(|(x, y)| x.eq_ignore_ascii_case(y))
+            && a.eq_ignore_ascii_case(b.as_bytes()))
 }
 impl Vm {
     /// Whether an object is an instance of the (lower-case) class name.
@@ -3255,7 +3265,7 @@ impl Vm {
 /// the declaring class.
 fn prop_proto_in<'c>(cls: &'c Class, pi: &PropInfo) -> Option<&'c Class> {
     let mut c = cls;
-    while !c.name.as_bytes().eq_ignore_ascii_case(pi.class.as_bytes()) {
+    while !same_class_name(&c.name, &pi.class) {
         c = c.parent.as_deref()?;
     }
     while let Some(p) = c.parent.as_deref() {
