@@ -49,6 +49,14 @@ const G_UNSET: u8 = 3;
 /// cloned that was already re-initialized (`IS_PROP_REINITABLE` cleared).
 const G_REINIT: u8 = 4;
 
+/// Whether a property's declaring class name and a class's name are the
+/// same class: one string (both cloned from the declaration, the common
+/// case: a private property read in its own class), else compared as
+/// class names are, without case.
+#[inline]
+fn same_class_name(a: &ZStr, b: &ZStr) -> bool {
+    ZStr::ptr_eq(a, b) || (a.len() == b.len() && a.eq_ignore_ascii_case(b.as_bytes()))
+}
 impl Vm {
     /// Whether an object is an instance of the (lower-case) class name.
     pub(crate) fn instance_of(&self, o: &Obj, lc: &[u8]) -> bool {
@@ -77,7 +85,7 @@ impl Vm {
                     if let Some(pi) = s.prop_map.get(name) {
                         if pi.visibility() == flags::PRIVATE
                             && pi.flags & flags::STATIC == 0
-                            && pi.class.eq_ignore_ascii_case(s.name.as_bytes())
+                            && same_class_name(&pi.class, &s.name)
                             && cls.is_subclass_of(s)
                         {
                             return PropLookupRef::Found(pi);
@@ -95,7 +103,7 @@ impl Vm {
         match pi.visibility() {
             flags::PUBLIC => PropLookupRef::Found(pi),
             flags::PRIVATE => {
-                if scope.is_some_and(|s| pi.class.eq_ignore_ascii_case(s.name.as_bytes())) {
+                if scope.is_some_and(|s| same_class_name(&pi.class, &s.name)) {
                     PropLookupRef::Found(pi)
                 } else {
                     PropLookupRef::Inaccessible(pi)

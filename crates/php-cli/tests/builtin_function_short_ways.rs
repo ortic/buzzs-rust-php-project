@@ -9308,3 +9308,46 @@ done
 "#####
     );
 }
+
+#[test]
+fn private_property_access_across_classes_matches_php() {
+    // Private and protected properties read and written from their own
+    // class, a subclass with a same-named private, an unrelated class,
+    // a class named in another case and rebound closures.
+    assert_eq!(
+        run(r#####"<?php
+class Base { private $p = 'Base:p'; protected $q = 'Base:q'; public $r = 'Base:r';
+  function readBase($o) { return [$o->p ?? 'unset', $o->q, $o->r]; } function setP($o, $v) { $o->p = $v; } }
+class Kid extends Base { private $p = 'Kid:p'; function readKid($o) { return [$o->p ?? 'unset', $o->q]; } }
+class Other { function read($o) { try { return $o->p; } catch (Error $e) { return $e->getMessage(); } } function readQ($o) { try { return $o->q; } catch (Error $e) { return $e->getMessage(); } } }
+class lowercase_name { private $x = 'lx'; function get(LOWERCASE_NAME $o) { return $o->x; } }
+$b = new Base; $k = new Kid;
+for ($i = 0; $i < 2; $i++) {
+  echo implode(',', $b->readBase($b)), ' | ', implode(',', $b->readBase($k)), ' | ', implode(',', $k->readKid($k)), "\n";
+  echo (new Other)->read($b), ' | ', (new Other)->read($k), ' | ', (new Other)->readQ($k), "\n";
+  $b->setP($k, "set$i"); echo implode(',', $b->readBase($k)), ' ', implode(',', $k->readKid($k)), "\n";
+  echo (new lowercase_name)->get(new LOWERCASE_NAME), "\n";
+  var_dump(isset($k->p), isset($k->q), $k->r);
+}
+$f = function () { return $this->p; }; echo Closure::bind($f, $k, Base::class)(), ' ', Closure::bind($f, $k, Kid::class)(), "\n";
+try { echo Closure::bind($f, $k, Other::class)(), "\n"; } catch (Error $e) { echo $e->getMessage(), "\n"; }
+"#####),
+        r#####"Base:p,Base:q,Base:r | Base:p,Base:q,Base:r | Kid:p,Base:q
+Cannot access private property Base::$p | Cannot access private property Kid::$p | Cannot access protected property Kid::$q
+set0,Base:q,Base:r Kid:p,Base:q
+lx
+bool(false)
+bool(false)
+string(6) "Base:r"
+Base:p,Base:q,Base:r | set0,Base:q,Base:r | Kid:p,Base:q
+Cannot access private property Base::$p | Cannot access private property Kid::$p | Cannot access protected property Kid::$q
+set1,Base:q,Base:r Kid:p,Base:q
+lx
+bool(false)
+bool(false)
+string(6) "Base:r"
+set1 Kid:p
+Cannot access private property Kid::$p
+"#####
+    );
+}
