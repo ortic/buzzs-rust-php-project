@@ -10012,7 +10012,10 @@ unsafe fn prop_cache_write(
         if is_dyn_word(slot) {
             return Ok(prop_cache_write_dyn(opline, o, pair, slot, value, used));
         }
-        if accept != u32::MAX && !crate::place::propcache::accepts(accept, &value) {
+        if accept != u32::MAX
+            && !crate::place::propcache::accepts(accept, &value)
+            && !object_fits_prop(&data.class, slot, &value)
+        {
             return Ok(Err(value));
         }
         let Some(cur) = data.slots.slot_for_write(slot) else {
@@ -10035,6 +10038,24 @@ unsafe fn prop_cache_write(
         zval_ptr_dtor(old);
         Ok(Ok(r))
     }
+}
+
+/// Whether `value`, an object, satisfies the type of the declared property
+/// at `slot` of `cls` by one of the class names the type lists (the class,
+/// a parent or an interface; the class the type last took is one address
+/// to compare): what `zend_verify_property_type` finds for it without
+/// coercion. A type naming `self`/`parent` or with an intersection is the
+/// slow path's.
+#[inline(never)]
+fn object_fits_prop(cls: &crate::class::Class, slot: usize, value: &Value) -> bool {
+    if value.ty() != ty::OBJECT {
+        return false;
+    }
+    cls.props
+        .get(slot)
+        .filter(|pi| pi.slot as usize == slot)
+        .and_then(|pi| pi.ty.as_ref())
+        .is_some_and(|t| crate::call::param_accepts(t, value))
 }
 
 /// `ZEND_ASSIGN_OBJ`'s hit on the magic-write cache word: `__set` called

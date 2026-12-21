@@ -125,7 +125,9 @@ pub struct TypeDecl {
     /// where the walk over the class's parents and interfaces by name
     /// cost 110 to 190 instructions each time). Held weakly, which pins
     /// the address compared. Cloned along, ignored by equality.
-    pub alias_ok: std::cell::RefCell<Option<std::rc::Weak<crate::class::Class>>>,
+    /// The two classes learned last, newest first (two: a property or
+    /// parameter taking objects of two classes in turn hits too).
+    pub alias_ok: std::cell::RefCell<[Option<std::rc::Weak<crate::class::Class>>; 2]>,
 }
 
 impl fmt::Debug for TypeDecl {
@@ -157,9 +159,7 @@ impl TypeDecl {
     #[cold]
     #[inline(never)]
     pub(crate) fn learn_alias_class(&self, cls: &std::rc::Rc<crate::class::Class>) {
-        if let Ok(mut slot) = self.alias_ok.try_borrow_mut() {
-            *slot = Some(std::rc::Rc::downgrade(cls));
-        }
+        self.learn_class(cls);
     }
 
     /// Records that objects of `cls` satisfy this type by one of the names
@@ -168,8 +168,9 @@ impl TypeDecl {
     /// caller leaves out a type with `static`, which depends on the call).
     #[inline(never)]
     pub(crate) fn learn_class(&self, cls: &std::rc::Rc<crate::class::Class>) {
-        if let Ok(mut slot) = self.alias_ok.try_borrow_mut() {
-            *slot = Some(std::rc::Rc::downgrade(cls));
+        if let Ok(mut slots) = self.alias_ok.try_borrow_mut() {
+            let [a, b] = &mut *slots;
+            *b = a.replace(std::rc::Rc::downgrade(cls));
         }
     }
 
@@ -177,9 +178,11 @@ impl TypeDecl {
     /// [`TypeDecl::learn_class`] recorded.
     #[inline]
     pub(crate) fn alias_class_is(&self, cls: &std::rc::Rc<crate::class::Class>) -> bool {
-        self.alias_ok.try_borrow().is_ok_and(|slot| {
-            slot.as_ref()
-                .is_some_and(|w| std::ptr::eq(w.as_ptr(), std::rc::Rc::as_ptr(cls)))
+        let p = std::rc::Rc::as_ptr(cls);
+        self.alias_ok.try_borrow().is_ok_and(|slots| {
+            slots
+                .iter()
+                .any(|w| w.as_ref().is_some_and(|w| std::ptr::eq(w.as_ptr(), p)))
         })
     }
 

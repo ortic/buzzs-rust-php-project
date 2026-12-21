@@ -9683,3 +9683,49 @@ TypeError: Cannot access offset of type string on string
 "#####
     );
 }
+
+/// Class-typed parameters, return values and properties (a union, an
+/// alias, an intersection, a DNF type, `self` in a trait used by two
+/// classes) given objects of several classes in turn: each check answers as
+/// php8.5 does whatever class the type took before (the types remember the
+/// classes they last accepted).
+#[test]
+fn class_types_given_objects_of_several_classes_in_turn_match_php() {
+    assert_eq!(
+        run(r#####"<?php
+interface I {} interface J {} class A implements I {} class B extends A implements J {} class C {}
+class_alias('C', 'CA');
+function r(I $x): I { return $x; } function rc(CA $x): CA { return $x; } function ij(I&J $x): I&J { return $x; }
+class P { public I $p; public ?CA $q = null; public (I&J)|C $u; }
+trait T { function me(self $x): self { return $x; } }
+class U1 { use T; } class U2 { use T; }
+$p = new P;
+foreach ([new A, new B, new C, new A, new C, new B] as $o) {
+  foreach (['r', 'rc', 'ij'] as $f) {
+    try { $f($o); echo "$f ok "; } catch (TypeError $e) { echo "$f no "; }
+  }
+  try { $p->p = $o; echo "p ok "; } catch (TypeError $e) { echo "p no "; }
+  try { $p->q = $o; echo "q ok "; } catch (TypeError $e) { echo "q no "; }
+  try { $p->u = $o; echo "u ok\n"; } catch (TypeError $e) { echo "u no\n"; }
+}
+$u1 = new U1; $u2 = new U2;
+foreach ([[$u1, $u1], [$u1, $u2], [$u2, $u2], [$u2, $u1]] as [$a, $b]) {
+  try { $a->me($b); echo "me ok\n"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+}
+function ret(): I { return new C; }
+try { ret(); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+"#####),
+        r#####"r ok rc no ij no p ok q no u no
+r ok rc no ij ok p ok q no u ok
+r no rc ok ij no p no q ok u ok
+r ok rc no ij no p ok q no u no
+r no rc ok ij no p no q ok u ok
+r ok rc no ij ok p ok q no u ok
+me ok
+U1::me(): Argument #1 ($x) must be of type U1, U2 given, called in Standard input code on line 19
+me ok
+U2::me(): Argument #1 ($x) must be of type U2, U1 given, called in Standard input code on line 19
+ret(): Return value must be of type I, C returned
+"#####
+    );
+}

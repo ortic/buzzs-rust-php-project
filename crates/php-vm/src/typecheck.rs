@@ -143,6 +143,11 @@ impl Vm {
                     return Ok(true);
                 }
                 let cls = object::class_of(o);
+                // The class of the last object this type took by a name
+                // (`TypeDecl::learn_class`): one address to compare.
+                if ty.alias_class_is(cls) {
+                    return Ok(true);
+                }
                 if m & mask::ITERABLE != 0 && cls.instance_of_name(b"traversable") {
                     return Ok(true);
                 }
@@ -165,6 +170,14 @@ impl Vm {
                         .iter()
                         .any(|group| group.iter().all(|c| class_matches(cls, c, ctx)))
                 {
+                    // Remembered when the answer cannot depend on the
+                    // check's scope (no `self`/`parent` member).
+                    let named = |c: &ClassRef| matches!(c, ClassRef::Named(_));
+                    if refs.classes.iter().all(named)
+                        && refs.intersections.iter().flatten().all(named)
+                    {
+                        ty.learn_class(cls);
+                    }
                     return Ok(true);
                 }
                 if ty.has_classes() && self.class_alias_matches(cls, refs, ctx) {
