@@ -17,7 +17,7 @@ thread_local! {
     static CLEAN_FUNCTIONS: RefCell<Option<(Weak<crate::opcode::Code>, usize)>> =
         const { RefCell::new(None) };
     /// The same for the class table: what the last full pass left.
-    static CLEAN_CLASSES: RefCell<Option<(Weak<crate::opcode::Code>, usize)>> =
+    static CLEAN_CLASSES: RefCell<Option<(Weak<crate::opcode::Code>, usize, usize)>> =
         const { RefCell::new(None) };
 }
 
@@ -92,9 +92,19 @@ impl Vm {
     /// alias), so an equal length means none was added.
     fn classes_clean(&self) -> bool {
         CLEAN_CLASSES.with(|c| {
-            c.borrow().as_ref().is_some_and(|(vm, len)| {
+            c.borrow().as_ref().is_some_and(|(vm, len, _)| {
                 std::ptr::eq(vm.as_ptr(), Rc::as_ptr(&self.empty_code))
                     && *len == self.classes.len()
+            })
+        })
+    }
+
+    /// The class table's and the declaration order's lengths the last
+    /// full pass of [`Vm::request_reset`] left this VM with.
+    fn clean_class_lens(&self) -> Option<(usize, usize)> {
+        CLEAN_CLASSES.with(|c| {
+            c.borrow().as_ref().and_then(|(vm, len, order)| {
+                std::ptr::eq(vm.as_ptr(), Rc::as_ptr(&self.empty_code)).then_some((*len, *order))
             })
         })
     }
@@ -284,7 +294,8 @@ impl Vm {
         self.executor_active = true;
         self.zend_direct_icall_ex = std::ptr::null_mut();
         crate::zend_execute::clear_method_recs();
-        *self.callable_cache = std::array::from_fn(|_| crate::zend_execute::CallableByName::default());
+        *self.callable_cache =
+            std::array::from_fn(|_| crate::zend_execute::CallableByName::default());
 
         // 1. User functions: their static variables are cleared and they
         // leave the table, internal functions stay; one pass over the
@@ -322,6 +333,7 @@ impl Vm {
         // classes. Kept, it would make the next request's `class foo {}`
         // "Cannot redeclare class stdClass".
         let mut dropped = false;
+        let clean_lens = self.clean_class_lens();
         if !self.classes_clean() {
             let mut internal_alias_dropped = false;
             self.classes.retain(|key, c| {
@@ -342,7 +354,7 @@ impl Vm {
             if internal_alias_dropped {
                 self.internal_class_gen += 1;
             }
-            let stamp = (Rc::downgrade(&self.empty_code), self.classes.len());
+            let stamp = (Rc::downgrade(&self.empty_code), self.classes.len(), 0);
             CLEAN_CLASSES.with(|c| *c.borrow_mut() = Some(stamp));
         }
         // Then the internal classes' static properties go back to their
@@ -354,12 +366,33 @@ impl Vm {
         // The declaration order lists the table's names: with nothing
         // dropped (a request that declared no class) it still does.
         if dropped || self.class_order.len() != self.classes.len() {
-            self.class_order.retain(|name| {
-                self.classes
-                    .get(name)
-                    .is_some_and(|c| c.flags & cflags::INTERNAL != 0)
-            });
+            // A request only appends to the order, so with the table back
+            // at the length the last pass left it (the same startup
+            // classes), the order's first names are theirs, as they were.
+            let n = self.classes.len();
+            let kept_whole = clean_lens == Some((n, n))
+                && self.class_order.len() >= n
+                && n.checked_sub(1).is_none_or(|last| {
+                    self.classes
+                        .get(&self.class_order[last])
+                        .is_some_and(|c| c.flags & cflags::INTERNAL != 0)
+                });
+            if kept_whole {
+                self.class_order.truncate(n);
+            } else {
+                self.class_order.retain(|name| {
+                    self.classes
+                        .get(name)
+                        .is_some_and(|c| c.flags & cflags::INTERNAL != 0)
+                });
+            }
         }
+        let order_len = self.class_order.len();
+        CLEAN_CLASSES.with(|c| {
+            if let Some(stamp) = c.borrow_mut().as_mut() {
+                stamp.2 = order_len;
+            }
+        });
 
         // Clear bound class declarations, units, parsed sources, anonymous counter.
         self.bound_decls.clear();
@@ -682,6 +715,37 @@ echo g(), "\n";
         // A reset with no shutdown before it runs them.
         vm.request_reset();
         assert_eq!(HOOK_RUNS.with(std::cell::Cell::get), 2);
+    }
+
+    /// A VM serving several requests lists the same classes in each, in
+    /// the same order, also after a request aliased an internal class.
+    #[test]
+    fn declared_classes_are_the_same_in_each_request() {
+        let sink = Sink::default();
+        let mut vm = Vm::new(&VmOptions::default(), Box::new(sink.clone()));
+        let script: &[u8] = b"<?php
+            $before = get_declared_classes();
+            class P {} class Q extends P {}
+            if (!class_exists('S', false)) { class_alias('stdClass', 'S'); }
+            $d = get_declared_classes();
+            echo count($before), ' ', count($d) - count($before), ' ',
+                implode(',', array_slice($d, -2)), ' ', md5(implode(',', $before)), \"\n\";";
+        let mut runs = Vec::new();
+        for i in 0..4 {
+            vm.run_script(script, &format!("req{i}.php"));
+            vm.request_reset();
+            runs.push(std::mem::take(&mut *sink.0.borrow_mut()));
+        }
+        // P and Q are hoisted (declared before the script runs); the
+        // alias, by its lower-case name, comes last.
+        let first = String::from_utf8_lossy(&runs[0]).into_owned();
+        assert!(first.contains(" 1 Q,s "), "{first:?}");
+        for r in &runs[1..] {
+            assert_eq!(
+                String::from_utf8_lossy(r),
+                String::from_utf8_lossy(&runs[0])
+            );
+        }
     }
 
     /// Two requests in a row on one VM, each declaring functions, classes

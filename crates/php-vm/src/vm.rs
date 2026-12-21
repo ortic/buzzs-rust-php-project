@@ -4942,13 +4942,13 @@ pub struct Vm {
     /// trampoline): the call of the magic method it became raises none.
     pub(crate) trampoline_deprecation_raised: bool,
     /// Attributes of user constants declared with `const` (by name).
-    pub const_attributes: HashMap<ZStr, Rc<Vec<crate::class::AttributeInfo>>>,
+    pub const_attributes: crate::class::NameMap<Rc<Vec<crate::class::AttributeInfo>>>,
     /// File that defined each user constant (`ReflectionConstant::getFileName`).
     pub const_files: crate::class::NameMap<ZStr>,
     /// `zend_constant.name` of user constants whose name differs from
     /// their `EG(zend_constants)` key (`define()` lowercases the key's
     /// namespace part only; GH-11423).
-    pub const_names: HashMap<ZStr, ZStr>,
+    pub const_names: crate::class::NameMap<ZStr>,
     /// Deprecated native constants: name → " since X, msg" suffix.
     pub deprecated_constants: HashMap<ZStr, Vec<u8>>,
     /// `(entries, sorted hashes)` of the names in `deprecated_constants`

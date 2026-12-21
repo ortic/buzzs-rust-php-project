@@ -24,6 +24,7 @@ use php_vm::compiler::CompiledUnit;
 use php_vm::ext::{Args, Extension, InfoItem, ModuleBuilder, Throw, VmResult};
 use php_vm::include::CompileOutcome;
 use php_vm::Vm;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::os::unix::ffi::OsStrExt;
@@ -1567,15 +1568,15 @@ fn stream_path_kind(path: &[u8]) -> Option<bool> {
 
 /// `accel_make_persistent_key` (`ZendAccelerator.c:1354`): builds the cache
 /// key for `filename` without calling `realpath()`.
-fn accel_make_persistent_key(vm: &mut Vm, filename: &[u8]) -> Option<Vec<u8>> {
+fn accel_make_persistent_key<'f>(vm: &mut Vm, filename: &'f [u8]) -> Option<Cow<'f, [u8]>> {
     if filename.starts_with(b"/") {
-        return Some(filename.to_vec());
+        return Some(Cow::Borrowed(filename));
     }
     if let Some(cacheable) = stream_path_kind(filename) {
-        return cacheable.then(|| filename.to_vec());
+        return cacheable.then_some(Cow::Borrowed(filename));
     }
     if !vm.ini_bool("opcache.use_cwd") {
-        return Some(filename.to_vec());
+        return Some(Cow::Borrowed(filename));
     }
     let cwd = match php_support::vcwd::current_dir() {
         Ok(c) => c.into_os_string().into_encoded_bytes(),
@@ -1616,7 +1617,7 @@ fn accel_make_persistent_key(vm: &mut Vm, filename: &[u8]) -> Option<Vec<u8>> {
             key.extend_from_slice(&pbytes[..len]);
         }
     }
-    Some(key)
+    Some(Cow::Owned(key))
 }
 
 /// Whether `filename` is a synthetic CLI eval/stdin name that C compiles
@@ -1719,7 +1720,7 @@ fn opcache_resolve_hook(vm: &mut Vm, filename: &ZStr) -> Option<ZStr> {
             return Some(ZStr::from(script.path()));
         }
     }
-    ZCG.with(|g| g.borrow_mut().pending_key = Some((filename.clone(), key)));
+    ZCG.with(|g| g.borrow_mut().pending_key = Some((filename.clone(), key.into_owned())));
     None
 }
 
@@ -2905,7 +2906,7 @@ fn opcache_compile_file(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     // Compute relative key if `filename` was relative and `revalidate_path=0`.
     if !dirs.revalidate_path && filename_z.as_bytes() != real_z.as_bytes() {
         if let Some(key) = accel_make_persistent_key(vm, filename_z.as_bytes()) {
-            ZCG.with(|g| g.borrow_mut().pending_key = Some((filename_z.clone(), key)));
+            ZCG.with(|g| g.borrow_mut().pending_key = Some((filename_z.clone(), key.into_owned())));
         }
     }
 
