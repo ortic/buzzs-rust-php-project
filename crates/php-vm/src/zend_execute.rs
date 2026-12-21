@@ -2286,6 +2286,13 @@ unsafe fn zend_fetch_dim_w_handler<const T1: u8, const T2: u8, const RW: bool>(
         (*ex).opline = opline.cast();
         let op1 = ex_var(ex, (*opline).op1);
         let c = if T1 == IS_VAR { var_ptr(op1) } else { op1 };
+        if !RW
+            && T1 == IS_CV
+            && T2 == IS_CV
+            && php_runtime::hint::unexpected((*opline).op1 == (*opline).op2)
+        {
+            own_offset_container(vm, c)?;
+        }
         if T1 == IS_CV && (*c).is_undef() {
             ptr::write(c, Value::Null);
             if RW {
@@ -2831,6 +2838,18 @@ unsafe fn zend_assign_dim_op_handler<const T1: u8, const T2: u8, const T3: u8>(
     unsafe {
         let op1 = ex_var(ex, (*opline).op1);
         let c = if T1 == IS_VAR { var_ptr(op1) } else { op1 };
+        if T1 == IS_CV
+            && T2 == IS_CV
+            && php_runtime::hint::unexpected((*opline).op1 == (*opline).op2)
+        {
+            // `$a[$a] op= v`: an undefined container warned about, then
+            // made an array, before the offset is read.
+            (*ex).opline = opline.cast();
+            if (*c).is_undef() {
+                zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
+            }
+            own_offset_container(vm, c)?;
+        }
         // `zend_binary_assign_op_dim`'s array path: the array separated
         // (`SEPARATE_ARRAY`), the element found for an int key
         // (`zend_fetch_dimension_address_inner_RW`), changed in place when
@@ -3794,6 +3813,12 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
 ) -> Body {
     // SAFETY: the op's operands, its `OP_DATA`'s, and result slot.
     unsafe {
+        if T1 == IS_CV
+            && T2 == IS_CV
+            && php_runtime::hint::unexpected((*opline).op1 == (*opline).op2)
+        {
+            own_offset_container(vm, c)?;
+        }
         let data = opline.add(1);
         // Direct C-style `ZEND_ASSIGN_DIM` fast path: an array (directly or
         // through a reference, or `null`/`undef` autovivifying) with an int,
@@ -3984,8 +4009,16 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
         } else {
             None
         };
-        if undef_data && T2 != IS_UNUSED && pending_value.is_none() {
-            zval_undefined_cv(vm, ex, data, (*data).op1)?;
+        // `ZVAL_UNDEFINED_OP_DATA()`: a handler's exception stays pending
+        // while the assignment goes on with `null` (its own error chained
+        // to it); a scalar container is refused before the value is read.
+        let mut prev = None;
+        if undef_data && T2 != IS_UNUSED && pending_value.is_none() && !scalar_container(c) {
+            match zval_undefined_cv(vm, ex, data, (*data).op1) {
+                Ok(()) => {}
+                Err(Throw::Exception(p)) => prev = Some(p),
+                Err(t) => return Err(t),
+            }
         }
         let slot = c;
         if T1 == IS_CV && (*slot).is_undef() {
@@ -4002,6 +4035,19 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
         } else {
             None
         };
+        if let Some(prev) = prev {
+            drop(deferred);
+            if (*opline).result_type != IS_UNUSED {
+                ptr::write(ex_var(ex, (*opline).result), Value::Null);
+            }
+            return Err(walk_after_throw(
+                vm,
+                slot,
+                &seg,
+                crate::place::WOp::Assign(value),
+                prev,
+            ));
+        }
         let r = if let Some(src) = deferred {
             drop(value);
             vm.descend_slot_deref(slot, std::slice::from_ref(&seg), src)?
@@ -4104,8 +4150,25 @@ unsafe fn assign_dim_append_undef(
                 }
             }
             php_runtime::Kind::Object(_) => {
-                zval_undefined_cv(vm, ex, data, (*data).op1)?;
-                return Ok(None);
+                // The handler's exception pending, `write_dimension` with
+                // `null` still runs.
+                match zval_undefined_cv(vm, ex, data, (*data).op1) {
+                    Ok(()) => return Ok(None),
+                    Err(Throw::Exception(prev)) => {
+                        if (*opline).result_type != IS_UNUSED {
+                            ptr::write(ex_var(ex, (*opline).result), Value::Null);
+                        }
+                        let w = crate::place::WOp::Assign(Value::Null);
+                        return Err(walk_after_throw(
+                            vm,
+                            c,
+                            &crate::place::RSeg::Append,
+                            w,
+                            prev,
+                        ));
+                    }
+                    Err(t) => return Err(t),
+                }
             }
             _ => return Ok(None),
         }
@@ -5046,8 +5109,15 @@ unsafe fn unset_dim_in<const T1: u8, const T2: u8>(
             zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
         }
         let dp = operand::<T2>(ex, opline, (*opline).op2);
+        // `offset = ZVAL_UNDEFINED_OP2()`: the unset goes on with `null`
+        // when the warning's handler threw, the exception pending.
+        let mut prev = None;
         let d = if T2 == IS_CV && (*dp).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+            match zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                Ok(()) => {}
+                Err(Throw::Exception(p)) if !undef => prev = Some(p),
+                Err(t) => return Err(t),
+            }
             Value::Null
         } else {
             (*object_dim::<T2>(dp, &(*slot).deref())).deref()
@@ -5058,10 +5128,88 @@ unsafe fn unset_dim_in<const T1: u8, const T2: u8>(
             return next(opline);
         }
         let seg = crate::place::RSeg::Dim(d);
+        if let Some(prev) = prev {
+            return Err(walk_after_throw(
+                vm,
+                slot,
+                &seg,
+                crate::place::WOp::Unset,
+                prev,
+            ));
+        }
         vm.descend_slot(slot, std::slice::from_ref(&seg), crate::place::WOp::Unset)?;
         // The removed element's destructor runs in this op.
         poll_destructors(vm)?;
         next(opline)
+    }
+}
+
+/// A dimension write or unset going on after the warning of an undefined
+/// operand threw: the exception pending (`EG(exception)`) while it runs,
+/// an error of its own (`zend_bad_array_access`, ...) chained to it. The
+/// exception the op ends with.
+#[cold]
+#[inline(never)]
+unsafe fn walk_after_throw(
+    vm: &mut Vm,
+    slot: *mut Value,
+    seg: &crate::place::RSeg,
+    op: crate::place::WOp,
+    prev: php_runtime::Obj,
+) -> Throw {
+    let saved = vm.eg_exception_pending.replace(prev.clone());
+    // SAFETY: the caller's.
+    let r = unsafe { vm.descend_slot(slot, std::slice::from_ref(seg), op) };
+    vm.eg_exception_pending = saved;
+    match r {
+        Err(Throw::Exception(n)) => {
+            crate::exceptions::chain_previous(&n, &prev);
+            Throw::Exception(n)
+        }
+        Err(t) => t,
+        Ok(_) => Throw::Exception(prev),
+    }
+}
+
+/// `$a[$a]` written: C makes an undefined, `null` or `false` container
+/// (`false` with its deprecation) an array before it reads the offset,
+/// which is then that array.
+#[cold]
+#[inline(never)]
+unsafe fn own_offset_container(vm: &mut Vm, c: *mut Value) -> VmResult<()> {
+    // SAFETY: the caller's live compiled variable.
+    unsafe {
+        let t = zval_deref(c);
+        let was_false = match (*t).kind() {
+            php_runtime::Kind::Undef | php_runtime::Kind::Null => false,
+            php_runtime::Kind::Bool(false) => true,
+            _ => return Ok(()),
+        };
+        let mut a = php_runtime::ZArray::new();
+        a.make_mut();
+        drop(ptr::replace(t, Value::Array(a)));
+        if was_false {
+            vm.raise(
+                crate::errors::level::DEPRECATED,
+                "Automatic conversion of false to array is deprecated",
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// `zend_use_scalar_as_array`'s containers: `true`, a number or a
+/// resource (C refuses them before reading the value to assign).
+unsafe fn scalar_container(c: *mut Value) -> bool {
+    // SAFETY: the caller's live slot.
+    unsafe {
+        matches!(
+            (*c).deref().kind(),
+            php_runtime::Kind::Bool(true)
+                | php_runtime::Kind::Int(_)
+                | php_runtime::Kind::Float(_)
+                | php_runtime::Kind::Resource(_)
+        )
     }
 }
 
