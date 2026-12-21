@@ -356,7 +356,8 @@ echo $f(1), "\n";
     // are `substr()` with an int offset (and a `null` length) -- a quick
     // row (`quick_eval_2`, `quick_eval_3`), answered directly on every
     // call -- while a string offset coerces to the framed call.
-    assert_eq!(output, "12.5BB\n1B\nxxB:false\nB\n");
+    // `$f(1)` finds the same row.
+    assert_eq!(output, "12.5BB\n1B\nxxB:false\n1\n");
 }
 
 #[test]
@@ -737,9 +738,12 @@ int(65)
 int(0)
 chr(): Argument #1 ($codepoint) must be of type int, string given
 ord(): Argument #1 ($character) must be of type string, int given
-f(): Argument #1 ($x) could not be passed by reference
-h(): Argument #2 ($b) could not be passed by reference
-h(): Argument #2 ($b) could not be passed by reference
+
+Notice: Only variables should be passed by reference in co.php on line 9
+
+Notice: Only variables should be passed by reference in co.php on line 10
+
+Notice: Only variables should be passed by reference in co.php on line 11
 
 Notice: Only variables should be assigned by reference in co.php on line 12
 string(1) "A"

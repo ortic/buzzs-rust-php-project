@@ -696,6 +696,35 @@ impl Vm {
         }
     }
 
+    /// [`Vm::failed_assign_op_prop`] of the static property in `cell`
+    /// (`A::$name op= v` threw `err`).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn failed_assign_op_static(
+        &mut self,
+        cell: &Rc<RefCell<Value>>,
+        err: Throw,
+    ) -> Throw {
+        if !matches!(err, Throw::Exception(_)) {
+            return err;
+        }
+        let held = cell.try_borrow().ok().and_then(|v| v.as_php_ref().cloned());
+        if let Some(r) = held {
+            return self.failed_assign_op_ref(&r, err);
+        }
+        let taken = static_info(cell)
+            .filter(|_| !self.uses_strict_types())
+            .and_then(|i| i.prop.ty.as_ref().and_then(|t| failed_op_coercion(t.mask)));
+        if let Some(v) = taken {
+            let old = cell
+                .try_borrow_mut()
+                .ok()
+                .map(|mut c| std::mem::replace(&mut *c, v));
+            drop(old);
+        }
+        err
+    }
+
     /// Performs the writes internal functions made to typed by-reference
     /// arguments (`zend_try_assign_typed_ref`) once the function returned
     /// `result`; the first failing write's `TypeError` replaces a

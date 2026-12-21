@@ -1,0 +1,15 @@
+unexpected NAN value was coerced to array
+array(1) {
+  [0]=>
+  &string(7) "changed"
+}
+unexpected NAN value was coerced to object
+string(7) "changed"
+unexpected NAN value was coerced to array
+unexpected NAN value was coerced to object
+array(2) {
+  [0]=>
+  float(NAN)
+  [1]=>
+  float(NAN)
+}

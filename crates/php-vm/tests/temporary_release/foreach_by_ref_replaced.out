@@ -1,0 +1,113 @@
+ba
+~p0
+bb
+
+Warning: foreach() argument must be of type array|object, null given in t.php on line 5
+after
+NULL
+b0
+b1
+
+Warning: foreach() argument must be of type array|object, null given in t.php on line 6
+after
+NULL
+ba
+~p1
+bb
+
+Warning: foreach() argument must be of type array|object, int given in t.php on line 5
+after
+int(5)
+b0
+b1
+
+Warning: foreach() argument must be of type array|object, int given in t.php on line 6
+after
+int(5)
+ba
+~p2
+bb
+
+Warning: foreach() argument must be of type array|object, string given in t.php on line 5
+after
+string(3) "str"
+b0
+b1
+
+Warning: foreach() argument must be of type array|object, string given in t.php on line 6
+after
+string(3) "str"
+ba
+~p3
+bb
+b0
+b1
+bk
+after
+array(3) {
+  [0]=>
+  int(7)
+  [1]=>
+  int(8)
+  ["k"]=>
+  int(9)
+}
+b0
+b1
+b0
+b1
+bk
+after
+array(3) {
+  [0]=>
+  int(7)
+  [1]=>
+  int(8)
+  ["k"]=>
+  int(9)
+}
+ba
+~p4
+bb
+ba
+bb
+bn
+after
+object(D)#1 (4) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+  ["h":protected]=>
+  int(9)
+  ["n"]=>
+  string(1) "o"
+}
+b0
+b1
+ba
+bb
+bn
+after
+object(D)#1 (4) {
+  ["a"]=>
+  int(1)
+  ["b"]=>
+  int(2)
+  ["h":protected]=>
+  int(9)
+  ["n"]=>
+  string(1) "o"
+}
+0
+x
+0
+x
+0
+x
+0
+x
+0
+x
+0
+~o

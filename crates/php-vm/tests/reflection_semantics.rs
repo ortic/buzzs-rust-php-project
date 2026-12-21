@@ -531,7 +531,7 @@ var_dump(array_map('foo', [1]), array_map(foo(...), 'lit'));
     let output = String::from_utf8(sink.0.borrow().clone()).expect("UTF-8 output");
     assert_eq!(
         output,
-        "array(2) {\n  [\"a\"]=>\n  string(2) \"x!\"\n  [3]=>\n  string(2) \"y!\"\n}\n#0 t.php(5): boom(1)\n#1 {main}\narray_map(): Argument #2 ($array) must be of type array, string given\nint(42)\nint(42)\n"
+        "array(2) {\n  [\"a\"]=>\n  string(2) \"x!\"\n  [3]=>\n  string(2) \"y!\"\n}\n#0 t.php(5): boom(1)\n#1 {main}\narray_map(): Argument #2 ($array) must be of type array, string given\narray(1) {\n  [0]=>\n  string(2) \"1!\"\n}\nint(42)\n"
     );
 }
 

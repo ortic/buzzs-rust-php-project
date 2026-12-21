@@ -996,10 +996,8 @@ unsafe fn zend_jmpz_slow_handler<const T1: u8, const Z: bool>(
         }
         (*ex).opline = opline.cast();
         let truth = (*val).to_bool(vm).map_err(|e| vm.rt_throw(e))?;
-        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-            // `zval_ptr_dtor_nogc`: the temporary is consumed.
-            drop(ptr::replace(val, Value::UNDEF));
-        }
+        // `zval_ptr_dtor_nogc`: the temporary is consumed.
+        free_op_run::<T1>(vm, ex, opline, val)?;
         if truth == Z {
             next(opline)
         } else {
@@ -1077,9 +1075,7 @@ unsafe fn zend_jmpz_ex_slow_handler<const T1: u8, const Z: bool>(
         }
         (*ex).opline = opline.cast();
         let truth = (*val).to_bool(vm).map_err(|e| vm.rt_throw(e))?;
-        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-            drop(ptr::replace(val, Value::UNDEF));
-        }
+        free_op_run::<T1>(vm, ex, opline, val)?;
         ptr::write(result, Value::Bool(truth));
         if truth == Z {
             next(opline)
@@ -1297,7 +1293,7 @@ unsafe fn zend_assign_op_handler<const T1: u8, const T2: u8>(
         }
         // A freed operand's destructor runs in this op (`FREE_OP2`).
         if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
-            poll_destructors(vm)?;
+            poll_destructors_result(vm, ex, opline)?;
         }
         next(opline)
     }
@@ -1403,13 +1399,21 @@ unsafe fn assign_op_apply(
                 return vm.assign_ref_ex(&r, new, Some(frame_strict(ex)));
             }
             r.set(new.clone());
+            if cur.ty() >= ty::ARRAY {
+                drop(cur);
+                poll_destructors(vm)?;
+            }
             return Ok(new);
         }
         let cur = php_runtime::Slot::from_mut(&mut *var_ptr).replace(Value::Null);
         match zend_binary_op(vm, opcode, &cur, b) {
             Ok(new) => {
+                let held = cur.ty() >= ty::ARRAY;
                 drop(cur);
                 php_runtime::Slot::from_mut(&mut *var_ptr).set(new.clone());
+                if held {
+                    poll_destructors(vm)?;
+                }
                 Ok(new)
             }
             Err(e) => {
@@ -1772,6 +1776,9 @@ unsafe fn zend_add_array_unpack_handler<const T1: u8>(
         drop(v);
         free_op::<T1>(p);
         r?;
+        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+            poll_destructors(vm)?;
+        }
         next(opline)
     }
 }
@@ -1873,7 +1880,7 @@ unsafe fn zend_count_handler<const T1: u8>(
                 // `FREE_OP1()`: an element's destructor runs in this op.
                 drop(ptr::replace(op1, Value::UNDEF));
                 (*ex).opline = opline.cast();
-                poll_destructors(vm)?;
+                poll_destructors_result(vm, ex, opline)?;
             }
             return next(opline);
         }
@@ -1901,7 +1908,7 @@ unsafe fn zend_count_handler<const T1: u8>(
         };
         ptr::write(ex_var(ex, (*opline).result), r);
         if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-            poll_destructors(vm)?;
+            poll_destructors_result(vm, ex, opline)?;
         }
         next(opline)
     }
@@ -2098,7 +2105,7 @@ unsafe fn zend_fetch_dim_full_handler<const M: u8>(
             free_op_dyn(t2, dim);
             ptr::write(ex_var(ex, (*opline).result), v);
             if t1 & (IS_TMP_VAR | IS_VAR) != 0 && M != DIM_LIST {
-                poll_destructors(vm)?;
+                poll_destructors_result(vm, ex, opline)?;
             }
             return next(opline);
         }
@@ -2111,7 +2118,7 @@ unsafe fn zend_fetch_dim_full_handler<const M: u8>(
         ptr::write(ex_var(ex, (*opline).result), r?);
         if t1 & (IS_TMP_VAR | IS_VAR) != 0 && M != DIM_LIST {
             // `FREE_OP1()`: a released object's destructor runs here.
-            poll_destructors(vm)?;
+            poll_destructors_result(vm, ex, opline)?;
         }
         next(opline)
     }
@@ -2124,6 +2131,30 @@ unsafe fn free_op<const T: u8>(p: *mut Value) {
         // SAFETY: the caller's: a temporary operand.
         unsafe { drop(ptr::replace(p, Value::UNDEF)) };
     }
+}
+
+/// `FREE_OPn` of an op C lets destructors run in: [`free_op`], then the
+/// destructor of an object whose last handle the temporary held, before
+/// the op's jump or the next op; its throw is the op's.
+#[inline(always)]
+unsafe fn free_op_run<const T: u8>(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    p: *mut Value,
+) -> VmResult<()> {
+    if T & (IS_TMP_VAR | IS_VAR) != 0 {
+        // SAFETY: the caller's: a temporary operand of `opline`.
+        unsafe {
+            let holds = (*p).ty() >= ty::ARRAY;
+            drop(ptr::replace(p, Value::UNDEF));
+            if holds {
+                (*ex).opline = opline.cast();
+                return poll_destructors(vm);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `EX_USES_STRICT_TYPES()` of the innermost user frame from `ex` (an
@@ -2936,7 +2967,7 @@ unsafe fn zend_assign_dim_op_handler<const T1: u8, const T2: u8, const T3: u8>(
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), v);
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         Ok(Flow::Next(opline.add(2)))
     }
 }
@@ -3084,7 +3115,7 @@ unsafe fn zend_assign_obj_op_handler<const T1: u8, const T3: u8, const DYN: bool
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), v);
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         Ok(Flow::Next(opline.add(2)))
     }
 }
@@ -3238,7 +3269,7 @@ unsafe fn zend_assign_obj_ref_handler<const T1: u8, const DYN: bool>(
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), v);
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         Ok(Flow::Next(opline.add(2)))
     }
 }
@@ -3303,7 +3334,7 @@ unsafe fn zend_assign_static_prop_ref_handler(
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), v);
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         Ok(Flow::Next(opline.add(2)))
     }
 }
@@ -3367,6 +3398,12 @@ unsafe fn zend_incdec_obj_handler<const T1: u8, const DYN: bool>(
                         zval_long(cur, n);
                         if (*opline).result_type != IS_UNUSED {
                             zval_long(ex_var(ex, (*opline).result), if post { l } else { n });
+                        }
+                        if T1 == IS_VAR {
+                            // `FREE_OP1_VAR_PTR`.
+                            (*ex).opline = opline.cast();
+                            free_var_ptr(op1);
+                            poll_destructors(vm)?;
                         }
                         return next(opline);
                     }
@@ -3448,7 +3485,7 @@ unsafe fn zend_incdec_obj_handler<const T1: u8, const DYN: bool>(
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), v);
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         next(opline)
     }
 }
@@ -3520,7 +3557,7 @@ unsafe fn zend_incdec_static_prop_handler(
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), if post { old } else { new });
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         next(opline)
     }
 }
@@ -3708,7 +3745,7 @@ unsafe fn object_dim_dyn(t2: u8, dp: *mut Value, container: &Value) -> *mut Valu
     unsafe {
         if t2 == IS_CONST
             && (*dp).extra() == crate::zend_compile::ZEND_EXTRA_VALUE
-            && container.as_object().is_some()
+            && container.deref().as_object().is_some()
         {
             dp.add(1)
         } else {
@@ -3795,7 +3832,9 @@ unsafe fn zend_assign_dim_handler<const T1: u8, const T2: u8, const T3: u8>(
             let slot = ex_var(ex, (*opline).op1);
             let r = zend_assign_dim_to::<T1, T2, T3>(vm, ex, opline, var_ptr(slot));
             free_var_ptr(slot);
-            return r;
+            let r = r?;
+            poll_destructors_result(vm, ex, opline)?;
+            return Ok(r);
         }
         zend_assign_dim_to::<T1, T2, T3>(vm, ex, opline, ex_var(ex, (*opline).op1))
     }
@@ -3897,7 +3936,7 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
                                     if old.is_refcounted() {
                                         (*ex).opline = opline.cast();
                                         zval_ptr_dtor(old);
-                                        poll_destructors(vm)?;
+                                        poll_destructors_result(vm, ex, opline)?;
                                     }
                                 }
                                 return Ok(Flow::Next(opline.add(2)));
@@ -4250,19 +4289,15 @@ unsafe fn zend_fe_reset_r_handler<const T1: u8>(
             let o = o.clone();
             free_op::<T1>(array_ptr);
             let it = vm.object_iter(o.clone(), false)?;
-            let idx = match vm.zend_fe_iters.iter().position(Option::is_none) {
-                Some(i) => {
-                    vm.zend_fe_iters[i] = Some(it);
-                    i
-                }
-                None => {
-                    vm.zend_fe_iters.push(Some(it));
-                    vm.zend_fe_iters.len() - 1
-                }
-            };
-            let mut r = Value::Object(o);
-            r.set_u2(idx as u32);
+            let held = fe_iterated(&it, o);
+            drop(v);
+            let idx = fe_iter_add(vm, it);
+            let mut r = held;
+            r.set_u2(idx);
             ptr::write(result, r);
+            // `FREE_OP1`: an `IteratorAggregate` only its iterator is
+            // left of.
+            poll_destructors(vm)?;
             return next(opline);
         }
         let r = vm.warning(&format!(
@@ -4275,6 +4310,26 @@ unsafe fn zend_fe_reset_r_handler<const T1: u8>(
         ptr::write(result, u);
         r?;
         Ok(Flow::Jump(op_jmp_addr(opline, (*opline).op2)))
+    }
+}
+
+/// What a `foreach` over the object `o` keeps in its temporary: `o` while
+/// its iterator `it` goes over `o` itself, else `null`, `it` alone being
+/// kept: an `IteratorAggregate`, which `it` does not need any more, or an
+/// object in a variable iterated by reference, which `it` sees through the
+/// variable's reference (assigning to the variable releases it).
+fn fe_iterated(it: &crate::vm::ForeachIter, o: php_runtime::Obj) -> Value {
+    use crate::vm::ForeachIter::{Generator, Iterator, Native};
+    let aggregate = match it {
+        Iterator { obj, .. } | Generator { obj, .. } => !php_runtime::Obj::ptr_eq(obj, &o),
+        crate::vm::ForeachIter::Props { subject, .. } => subject.as_php_ref().is_some(),
+        Native(..) => crate::ext::hooks_of(&o).is_none_or(|h| h.get_iterator.is_none()),
+        _ => false,
+    };
+    if aggregate {
+        Value::Null
+    } else {
+        Value::Object(o)
     }
 }
 
@@ -4351,19 +4406,15 @@ unsafe fn zend_fe_reset_rw_handler<const T1: u8>(
             if let (crate::vm::ForeachIter::Props { subject, .. }, Some(r)) = (&mut it, r) {
                 *subject = Value::Reference(r);
             }
-            let idx = match vm.zend_fe_iters.iter().position(Option::is_none) {
-                Some(i) => {
-                    vm.zend_fe_iters[i] = Some(it);
-                    i
-                }
-                None => {
-                    vm.zend_fe_iters.push(Some(it));
-                    vm.zend_fe_iters.len() - 1
-                }
-            };
-            let mut r = Value::Object(o);
-            r.set_u2(idx as u32);
+            let held = fe_iterated(&it, o);
+            drop(v);
+            let idx = fe_iter_add(vm, it);
+            let mut r = held;
+            r.set_u2(idx);
             ptr::write(result, r);
+            // `FREE_OP1`: an `IteratorAggregate` only its iterator is
+            // left of.
+            poll_destructors(vm)?;
             return next(opline);
         }
         let r = vm.warning(&format!(
@@ -4415,6 +4466,7 @@ unsafe fn zend_fe_fetch_rw_handler(
         };
         let want_key = (*opline).result_type != IS_UNUSED;
         let mut not_array = None;
+        let mut object = None;
         let item = {
             let mut b = r.borrow_mut();
             let mut other = false;
@@ -4430,7 +4482,10 @@ unsafe fn zend_fe_fetch_rw_handler(
                         Some((k, t.at_mut(pos)?.make_ref()))
                     })
                 }
-                php_runtime::KindMut::Object(_) => None,
+                php_runtime::KindMut::Object(o) => {
+                    object = Some(o.clone());
+                    None
+                }
                 _ => {
                     other = true;
                     None
@@ -4441,6 +4496,9 @@ unsafe fn zend_fe_fetch_rw_handler(
             }
             item
         };
+        if let Some(o) = object {
+            return fe_rw_to_object(vm, ex, opline, r, o);
+        }
         drop(r);
         if let Some(ty) = not_array {
             (*ex).opline = opline.cast();
@@ -4651,8 +4709,32 @@ unsafe fn fe_fetch_object(
                     .cast(),
             ));
         };
+        if by_ref {
+            if let crate::vm::ForeachIter::Props { subject, .. } = &it {
+                if let Some(r) = subject.as_php_ref() {
+                    if r.get().as_object().is_none() {
+                        let r = r.clone();
+                        drop(it);
+                        return fe_rw_not_object(vm, ex, opline, r);
+                    }
+                }
+            }
+        }
         let want_key = (*opline).result_type != IS_UNUSED;
-        let r = vm.fe_fetch_iter(&mut it, want_key);
+        let mut r = vm.fe_fetch_iter(&mut it, want_key);
+        if by_ref {
+            if let (crate::vm::ForeachIter::Generator { obj, .. }, Ok(Some((v, _)))) = (&it, &mut r)
+            {
+                // `ZVAL_MAKE_REF` of `zend_generator_get_data()`'s value,
+                // in place: the generator's `current()` sees writes.
+                if v.as_php_ref().is_none() {
+                    let rf = php_runtime::PhpRef::new(std::mem::take(v));
+                    *v = Value::Reference(rf);
+                    let root = vm.gen_get_current(obj)?;
+                    crate::generator::set_value(&root, v.clone());
+                }
+            }
+        }
         if let Some(slot) = vm.zend_fe_iters.get_mut(idx) {
             *slot = Some(it);
         }
@@ -4706,6 +4788,106 @@ unsafe fn fe_fetch_object(
     }
 }
 
+/// A `foreach` by reference over the array in `r`, which the loop's body
+/// replaced by the object `o`: its properties go on being iterated from
+/// the first (`zend_hash_iterator_pos` of another table), the op run
+/// again. (An object with an iterator of its own ends the loop.)
+///
+/// # Safety
+/// `opline` is the frame's `ZEND_FE_FETCH_RW`.
+#[cold]
+#[inline(never)]
+unsafe fn fe_rw_to_object(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    r: php_runtime::PhpRef,
+    o: php_runtime::Obj,
+) -> Body {
+    // SAFETY: the caller's.
+    unsafe {
+        (*ex).opline = opline.cast();
+        let mut it = if vm.instance_of(&o, b"traversable") {
+            crate::vm::ForeachIter::Empty
+        } else {
+            vm.object_iter(o, true)?
+        };
+        if let crate::vm::ForeachIter::Props { subject, .. } = &mut it {
+            *subject = Value::Reference(r);
+        }
+        let idx = fe_iter_add(vm, it);
+        let var = ex_var(ex, (*opline).op1);
+        drop(free_loop_var(vm, var));
+        let mut v = Value::Null;
+        v.set_u2(idx);
+        ptr::write(var, v);
+        Ok(Flow::Next(opline))
+    }
+}
+
+/// A `foreach` by reference over the object in `r`, which the loop's body
+/// replaced by something else: an array goes on being iterated from its
+/// internal pointer, the op run again; anything else is warned about and
+/// ends the loop.
+///
+/// # Safety
+/// `opline` is the frame's `ZEND_FE_FETCH_RW`.
+#[cold]
+#[inline(never)]
+unsafe fn fe_rw_not_object(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    r: php_runtime::PhpRef,
+) -> Body {
+    // SAFETY: the caller's.
+    unsafe {
+        let id = {
+            let mut b = r.borrow_mut();
+            let id = match b.kind_mut() {
+                php_runtime::KindMut::Array(mut a) => {
+                    let t = a.make_mut();
+                    let pos = t.internal_pointer();
+                    Some(t.iterator_add(pos).0)
+                }
+                _ => None,
+            };
+            id
+        };
+        if let Some(id) = id {
+            let mut v = Value::Reference(r);
+            v.set_u2(id);
+            ptr::write(ex_var(ex, (*opline).op1), v);
+            return Ok(Flow::Next(opline));
+        }
+        vm.warning(&format!(
+            "foreach() argument must be of type array|object, {} given",
+            r.get().value_name()
+        ))?;
+        Ok(Flow::Jump(
+            opline
+                .cast::<u8>()
+                .offset((*opline).extended_value as i32 as isize)
+                .cast(),
+        ))
+    }
+}
+
+/// The iteration `it` kept in `EG(ht_iterators)`: its index there.
+fn fe_iter_add(vm: &mut Vm, it: crate::vm::ForeachIter) -> u32 {
+    let idx = match vm.zend_fe_iters.iter().position(Option::is_none) {
+        Some(i) => {
+            vm.zend_fe_iters[i] = Some(it);
+            i
+        }
+        None => {
+            vm.zend_fe_iters.push(Some(it));
+            vm.zend_fe_iters.len() - 1
+        }
+    };
+    idx as u32
+}
+
 /// Releases a `foreach` loop's value: an object's iteration state too, but
 /// for the iterator's handle, returned to be released last.
 ///
@@ -4734,7 +4916,7 @@ unsafe fn free_loop_var(vm: &mut Vm, var: *mut Value) -> Option<crate::object::H
             v.drop_nogc();
             return None;
         }
-        let it = if v.as_object().is_some() {
+        let it = if v.as_object().is_some() || v.is_null() {
             vm.zend_fe_iters
                 .get_mut(v.u2() as usize)
                 .and_then(Option::take)
@@ -4890,6 +5072,10 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
             if c_ty <= ty::DOUBLE {
                 free_op_dyn(t2, dp);
                 free_op_dyn(t1, cp);
+                if (t1 | t2) & (IS_TMP_VAR | IS_VAR) != 0 {
+                    (*ex).opline = opline.cast();
+                    poll_destructors(vm)?;
+                }
                 return smart_branch::<SB>(ex, opline, EMPTY);
             }
             if c_ty == ty::ARRAY {
@@ -4931,6 +5117,10 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                         if let Some(r) = r {
                             free_op_dyn(t2, dp);
                             free_op_dyn(t1, cp);
+                            if (t1 | t2) & (IS_TMP_VAR | IS_VAR) != 0 {
+                                (*ex).opline = opline.cast();
+                                poll_destructors(vm)?;
+                            }
                             return smart_branch::<SB>(ex, opline, r);
                         }
                     }
@@ -4956,6 +5146,10 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                 // `FREE_OP2()` then `FREE_OP1()`, C's order (zend_vm_def.h:7693-7694).
                 free_op_dyn(t2, dp);
                 free_op_dyn(t1, cp);
+                if (t1 | t2) & (IS_TMP_VAR | IS_VAR) != 0 {
+                    (*ex).opline = opline.cast();
+                    poll_destructors(vm)?;
+                }
                 return smart_branch::<SB>(ex, opline, r);
             }
         }
@@ -4980,7 +5174,12 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
         };
         free_op_dyn(t1, cp);
         free_op_dyn(t2, dp);
-        smart_branch::<SB>(ex, opline, r?)
+        drop((container, dim));
+        let r = r?;
+        if (t1 | t2) & (IS_TMP_VAR | IS_VAR) != 0 {
+            poll_destructors(vm)?;
+        }
+        smart_branch::<SB>(ex, opline, r)
     }
 }
 
@@ -5022,7 +5221,9 @@ unsafe fn zend_unset_dim_handler<const T1: u8, const T2: u8>(
             let op1 = ex_var(ex, (*opline).op1);
             let r = unset_dim_in::<T1, T2>(vm, ex, opline, var_ptr(op1));
             free_var_ptr(op1);
-            return r;
+            let r = r?;
+            poll_destructors(vm)?;
+            return Ok(r);
         }
         unset_dim_in::<T1, T2>(vm, ex, opline, ex_var(ex, (*opline).op1))
     }
@@ -5155,6 +5356,22 @@ unsafe fn walk_after_throw(
     op: crate::place::WOp,
     prev: php_runtime::Obj,
 ) -> Throw {
+    // `zend_call_function()` calls no method while an exception is pending:
+    // a user `offsetSet()`/`offsetUnset()` does not run.
+    let method: &[u8] = if matches!(op, crate::place::WOp::Unset) {
+        b"offsetunset"
+    } else {
+        b"offsetset"
+    };
+    // SAFETY: the caller's.
+    if let Some(o) = unsafe { (*slot).deref() }.as_object() {
+        let user = crate::object::class_of(o)
+            .find_method(method)
+            .is_some_and(|m| matches!(m.func, crate::func::Func::User(_)));
+        if user {
+            return Throw::Exception(prev);
+        }
+    }
     let saved = vm.eg_exception_pending.replace(prev.clone());
     // SAFETY: the caller's.
     let r = unsafe { vm.descend_slot(slot, std::slice::from_ref(seg), op) };
@@ -5515,7 +5732,7 @@ extern "rust-preserve-none" fn zend_leave_uncaught(
 /// exception the `finally` ran for discarded.
 #[inline(always)]
 unsafe fn zend_discard_exception_handler(
-    _: &mut Vm,
+    vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
 ) -> Body {
@@ -5536,6 +5753,8 @@ unsafe fn zend_discard_exception_handler(
             v.set_u2(num);
             drop(ptr::replace(fast_call, v));
         }
+        (*ex).opline = opline.cast();
+        poll_destructors(vm)?;
         next(opline)
     }
 }
@@ -5940,18 +6159,21 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
         let o = vm.instantiate(&cls)?;
         ptr::write(ex_var(ex, (*opline).result), Value::Object(o.clone()));
         if let Some(f) = cls.hooks.as_ref().and_then(|h| h.get_constructor) {
-            f(vm, &o)?;
+            if let Err(t) = f(vm, &o) {
+                return Err(new_failed(ex, opline, o, t));
+            }
         }
         let argc = (*opline).extended_value;
-        let call = match vm.constructor_call(&cls, &o)? {
-            None => {
+        let call = match vm.constructor_call(&cls, &o) {
+            Err(t) => return Err(new_failed(ex, opline, o, t)),
+            Ok(None) => {
                 if argc == 0 && (*opline.add(1)).opcode == op::DO_FCALL {
                     return Ok(Flow::Next(opline.add(2)));
                 }
                 // `zend_pass_function`: the arguments evaluated, then freed.
                 None
             }
-            Some(c) => {
+            Ok(Some(c)) => {
                 // A user constructor on C's ops: its block pushed
                 // (`ZEND_CALL_RELEASE_THIS | ZEND_CALL_HAS_THIS`, the new
                 // object's handle held by the call).
@@ -5998,6 +6220,25 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
         (*ex).call = frame;
         next(opline)
     }
+}
+
+/// `ZEND_NEW` of the object `o` whose constructor cannot be called (`t`):
+/// the op's result, the object's last handle, freed (`HANDLE_EXCEPTION`).
+///
+/// # Safety
+/// `opline` is the frame's `ZEND_NEW`, its result written.
+#[cold]
+#[inline(never)]
+unsafe fn new_failed(
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    o: php_runtime::Obj,
+    t: Throw,
+) -> Throw {
+    drop(o);
+    // SAFETY: the caller's.
+    unsafe { drop(ptr::replace(ex_var(ex, (*opline).result), Value::UNDEF)) };
+    t
 }
 
 /// The class spec of `zend_fetch_class`'s fetch type (`ZEND_FETCH_CLASS_SELF`,
@@ -6637,7 +6878,7 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
                     if old.is_refcounted() {
                         (*ex).opline = opline.cast();
                         zval_ptr_dtor(old);
-                        poll_destructors(vm)?;
+                        poll_destructors_result(vm, ex, opline)?;
                     }
                     return Ok(Flow::Next(opline.add(2)));
                 }
@@ -6709,7 +6950,7 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), v);
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         Ok(Flow::Next(opline.add(2)))
     }
 }
@@ -9180,7 +9421,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
                     if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
                         free_op::<T1>(cp);
                         // `FREE_OP1()`: a released object's destructor runs here.
-                        poll_destructors(vm)?;
+                        poll_destructors_result(vm, ex, opline)?;
                     }
                     return next(opline);
                 }
@@ -9242,7 +9483,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
         ptr::write(ex_var(ex, (*opline).result), r?);
         if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
             // `FREE_OP1()`: a released object's destructor runs here.
-            poll_destructors(vm)?;
+            poll_destructors_result(vm, ex, opline)?;
         }
         next(opline)
     }
@@ -9367,7 +9608,10 @@ unsafe fn isset_isempty_prop_slow(
             free_op_dyn(t1, cp);
         }
         free_op_dyn(t2, np);
-        r
+        drop(c);
+        let r = r?;
+        poll_destructors(vm)?;
+        Ok(r)
     }
 }
 
@@ -9390,6 +9634,11 @@ unsafe fn zend_assign_obj_handler<const T1: u8, const T2: u8, const T3: u8>(
         if T1 == IS_VAR {
             // `FREE_OP1_VAR_PTR`.
             free_var_ptr(ex_var(ex, (*opline).op1));
+        }
+        if T1 == IS_VAR || T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+            let r = r?;
+            poll_destructors_result(vm, ex, opline)?;
+            return Ok(r);
         }
         r
     }
@@ -9437,7 +9686,7 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
                     if let Some(r) = r {
                         ptr::write(ex_var(ex, (*opline).result), r);
                     }
-                    poll_destructors(vm)?;
+                    poll_destructors_result(vm, ex, opline)?;
                     return Ok(Flow::Next(opline.add(2)));
                 }
                 Err(v) => v,
@@ -9458,7 +9707,7 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
                             if let Some(r) = r {
                                 ptr::write(ex_var(ex, (*opline).result), r);
                             }
-                            poll_destructors(vm)?;
+                            poll_destructors_result(vm, ex, opline)?;
                             return Ok(Flow::Next(opline.add(2)));
                         }
                         Err(v) => v,
@@ -9498,7 +9747,7 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
                 ptr::write(ex_var(ex, (*opline).result), r);
             }
             // The old value's destructor runs in the assignment.
-            poll_destructors(vm)?;
+            poll_destructors_result(vm, ex, opline)?;
             return Ok(Flow::Next(opline.add(2)));
         }
         // A direct write to an object the op holds (`$o->dyn = v`): with
@@ -9516,7 +9765,7 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
                 if let Some(r) = r {
                     ptr::write(ex_var(ex, (*opline).result), r);
                 }
-                poll_destructors(vm)?;
+                poll_destructors_result(vm, ex, opline)?;
                 return Ok(Flow::Next(opline.add(2)));
             }
         }
@@ -9537,7 +9786,7 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), r);
         }
-        poll_destructors(vm)?;
+        poll_destructors_result(vm, ex, opline)?;
         Ok(Flow::Next(opline.add(2)))
     }
 }
@@ -10537,7 +10786,7 @@ unsafe fn zend_instanceof_handler<const T1: u8, const SB: u8>(
             }
         };
         drop(v);
-        free_op::<T1>(p);
+        free_op_run::<T1>(vm, ex, opline, p)?;
         smart_branch::<SB>(ex, opline, result)
     }
 }
@@ -10594,7 +10843,7 @@ unsafe fn zend_instanceof_dyn_handler<const T1: u8, const SB: u8>(
             }
         };
         drop(v);
-        free_op::<T1>(p);
+        free_op_run::<T1>(vm, ex, opline, p)?;
         smart_branch::<SB>(ex, opline, result)
     }
 }
@@ -11419,7 +11668,7 @@ unsafe fn zend_fetch_class_name_handler<const T1: u8>(
             };
             let name = crate::object::class_of(o).name.clone();
             drop(v);
-            free_op::<T1>(p);
+            free_op_run::<T1>(vm, ex, opline, p)?;
             ptr::write(ex_var(ex, (*opline).result), Value::Str(name));
             return next(opline);
         }
@@ -11500,7 +11749,7 @@ unsafe fn zend_get_type_handler<const T1: u8>(
             _ => "unknown type",
         };
         drop(v);
-        free_op::<T1>(p);
+        free_op_run::<T1>(vm, ex, opline, p)?;
         ptr::write(ex_var(ex, (*opline).result), Value::Str(ZStr::from(name)));
         next(opline)
     }
@@ -12168,6 +12417,27 @@ fn poll_destructors(vm: &mut Vm) -> VmResult<()> {
     Ok(())
 }
 
+/// [`poll_destructors`] of an op that has written its result: a destructor
+/// that throws makes it the throwing op, whose result
+/// `ZEND_HANDLE_EXCEPTION` frees.
+///
+/// # Safety
+/// The result slot of `opline`, if it has one, is written.
+#[inline(always)]
+unsafe fn poll_destructors_result(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+) -> VmResult<()> {
+    let r = poll_destructors(vm);
+    if r.is_err() {
+        std::hint::cold_path();
+        // SAFETY: the caller's.
+        unsafe { free_op_dyn((*opline).result_type, ex_var(ex, (*opline).result)) };
+    }
+    r
+}
+
 /// `ZEND_VM_FCALL_INTERRUPT_CHECK` for a delayed `memory_limit` fatal:
 /// raised (`zend_handle_delayed_oom`) once the op that allocated is done.
 #[inline(always)]
@@ -12573,7 +12843,7 @@ unsafe fn zend_add_helper<const T1: u8, const T2: u8>(
         // A freed operand's destructor runs in this op (`FREE_OPn`), its
         // exception the op's (the result then freed by `HANDLE_EXCEPTION`).
         if (T1 | T2) & (IS_TMP_VAR | IS_VAR) != 0 {
-            poll_destructors(vm)?;
+            poll_destructors_result(vm, ex, opline)?;
         }
         next(opline)
     }
@@ -12972,9 +13242,7 @@ unsafe fn zend_bool_slow_handler<const T1: u8, const NOT: bool>(
         } else {
             (*ex).opline = opline.cast();
             let b = (*val).to_bool(vm).map_err(|e| vm.rt_throw(e));
-            if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-                drop(ptr::replace(val, Value::UNDEF));
-            }
+            free_op_run::<T1>(vm, ex, opline, val)?;
             b?
         };
         ptr::write(ex_var(ex, (*opline).result), Value::Bool(truth != NOT));
@@ -13010,14 +13278,49 @@ unsafe fn zend_cast_handler<const T1: u8>(
             _ => CastKind::Object,
         };
         (*ex).opline = opline.cast();
-        let r = vm.cast(kind, raw)?;
+        let is_nan = matches!(raw.kind(), php_runtime::Kind::Float(f) if f.is_nan());
+        let r = if T1 == IS_CV && is_nan && matches!(kind, CastKind::Array | CastKind::Object) {
+            cast_nan_variable(vm, kind, val)?
+        } else {
+            vm.cast(kind, raw)?
+        };
         ptr::write(ex_var(ex, (*opline).result), r);
         if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
             // `FREE_OP1()`: a released object's destructor runs here.
-            poll_destructors(vm)?;
+            poll_destructors_result(vm, ex, opline)?;
         }
         next(opline)
     }
+}
+
+/// `zend_cast_zval_to_array()` / `zend_cast_zval_to_object()` of a variable
+/// that holds NAN: the value wrapped is what the variable holds after the
+/// warning, whose handler may have written to it.
+///
+/// # Safety
+/// `val` is a live compiled variable's slot.
+#[cold]
+#[inline(never)]
+unsafe fn cast_nan_variable(
+    vm: &mut Vm,
+    kind: crate::opcode::CastKind,
+    val: *const Value,
+) -> VmResult<Value> {
+    // SAFETY: the caller's; the slot is the running frame's.
+    let current = || match unsafe { (*val).clone() } {
+        v if v.is_undef() => Value::Null,
+        v => v,
+    };
+    if kind == crate::opcode::CastKind::Array {
+        vm.warning("unexpected NAN value was coerced to array")?;
+        return Ok(Value::Array(php_runtime::ZArray::from_values([current()])));
+    }
+    let o = vm.create_std_object_vm()?;
+    vm.warning("unexpected NAN value was coerced to object")?;
+    if let Some(obj) = o.as_object() {
+        vm.write_dynamic_prop(obj, ZStr::from("scalar"), current());
+    }
+    Ok(o)
 }
 
 /// `ZEND_RETURN`: the result into `EX(return_value)` (released when the
@@ -13476,14 +13779,18 @@ unsafe fn zend_echo_handler<const T1: u8>(
                 vm.echo(s.as_bytes());
             }
         }
-        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-            drop(ptr::replace(z, Value::UNDEF));
-        }
+        free_op_run::<T1>(vm, ex, opline, z)?;
         // `ZEND_VM_NEXT_OPCODE_CHECK_EXCEPTION`: an output handler's throw.
         if vm.pending_throw.is_some() {
             std::hint::cold_path();
             (*ex).opline = opline.cast();
             vm.take_pending_throw()?;
+        }
+        // A write that failed ends the script in this op
+        // (`php_handle_aborted_connection()` bails out of `ub_write`).
+        if crate::interrupt::safe_point_due() {
+            std::hint::cold_path();
+            vm.check_interrupt()?;
         }
         next(opline)
     }
@@ -13949,6 +14256,8 @@ unsafe fn zend_isset_isempty_dim2_full_handler<const EMPTY: bool, const SB: u8>(
             (*object_dim_dyn(t3, dp2, &mid)).deref()
         };
         let r = isset_dim(vm, &mid, &dim2, EMPTY)?;
+        drop((mid, dim2));
+        poll_destructors(vm)?;
         smart_branch_opdata::<SB>(ex, opline, r)
     }
 }
@@ -14149,6 +14458,31 @@ unsafe fn zend_concat_handler<const T1: u8, const T2: u8>(
         if let (php_runtime::Kind::Str(a), php_runtime::Kind::Str(b)) =
             ((*op1).kind(), (*op2).kind())
         {
+            // An empty operand that is no literal: the other one itself.
+            if T1 != IS_CONST && a.is_empty() {
+                let r = if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+                    ptr::replace(op2, Value::UNDEF)
+                } else {
+                    (*op2).clone()
+                };
+                if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+                    drop(ptr::replace(op1, Value::UNDEF));
+                }
+                ptr::write(ex_var(ex, (*opline).result), r);
+                return next(opline);
+            }
+            if T2 != IS_CONST && b.is_empty() {
+                let r = if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+                    ptr::replace(op1, Value::UNDEF)
+                } else {
+                    (*op1).clone()
+                };
+                if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+                    drop(ptr::replace(op2, Value::UNDEF));
+                }
+                ptr::write(ex_var(ex, (*opline).result), r);
+                return next(opline);
+            }
             // A temporary string held nowhere else grows in place
             // (`zend_string_extend` in `ZEND_CONCAT`): only `b` is copied.
             if T1 & (IS_TMP_VAR | IS_VAR) != 0 && a.is_counted() && a.refcount() == 1 {
@@ -14564,9 +14898,7 @@ unsafe fn zend_strlen_handler<const T1: u8>(
         }
         (*ex).opline = opline.cast();
         let r = strlen_slow::<T1>(vm, ex, opline, value);
-        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-            drop(ptr::replace(value, Value::UNDEF));
-        }
+        free_op_run::<T1>(vm, ex, opline, value)?;
         ptr::write(ex_var(ex, (*opline).result), r?);
         next(opline)
     }
@@ -14648,12 +14980,8 @@ unsafe fn zend_type_check_handler<const T1: u8, const SB: u8>(
             (*ex).opline = opline.cast();
             zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
         }
-        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-            drop(ptr::replace(
-                operand::<T1>(ex, opline, (*opline).op1),
-                Value::UNDEF,
-            ));
-        }
+        let slot = operand::<T1>(ex, opline, (*opline).op1);
+        free_op_run::<T1>(vm, ex, opline, slot)?;
         smart_branch::<SB>(ex, opline, result)
     }
 }
@@ -18777,6 +19105,30 @@ pub enum ZendCallerVar {
 }
 
 impl Vm {
+    /// `php_verror()`'s origin while user code on C's ops is active
+    /// (`get_active_function_or_method_name()`): `Class::method()`, `f()`,
+    /// `main()` for a script's or included file's code, `Unknown` for an
+    /// `eval()`'s.
+    #[must_use]
+    pub fn active_user_function_origin(&self) -> Option<String> {
+        let ex = self.current_execute_data;
+        if ex.is_null() {
+            return None;
+        }
+        // SAFETY: the running frame on C's ops.
+        unsafe {
+            if !is_user_code((*ex).func) {
+                return None;
+            }
+            let oa = &*(*ex).func.cast::<OpArray>();
+            if oa.function_name.is_empty() {
+                let eval = oa.filename.as_bytes().ends_with(b" : eval()'d code");
+                return Some(if eval { "Unknown" } else { "main()" }.to_string());
+            }
+            Some(format!("{}()", func_display_of_op_array(self, oa)))
+        }
+    }
+
     /// The innermost user frame on C's ops below the builtin running now,
     /// when its caller is code on C's ops.
     fn zend_caller_user_frame(&self) -> Option<*mut ExecuteData> {
@@ -22785,6 +23137,7 @@ impl<const T1: u8, const T2: u8> OpBody for UnsetObj<T1, T2> {
                 // (A computed name: `zval_try_get_tmp_string`.)
                 let name = prop_name_operand::<T2>(vm, ex, opline)?;
                 vm.unset_property(&o, &name)?;
+                drop(o);
                 poll_destructors(vm)?;
             } else if T2 != IS_CONST {
                 // `GET_OP2_ZVAL_PTR(BP_VAR_R)`, then `FREE_OP2()`.
@@ -22864,7 +23217,7 @@ impl<const T1: u8> OpBody for GetClass<T1> {
                 if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
                     // A temporary's last handle: its destructor runs here.
                     free_op::<T1>(p);
-                    poll_destructors(vm)?;
+                    poll_destructors_result(vm, ex, opline)?;
                 }
                 return next(opline);
             }
@@ -23159,6 +23512,7 @@ unsafe fn array_key_exists_slow(
                 if let Some(r) = fast {
                     free_op_dyn(t2, sp);
                     free_op_dyn(t1, kp);
+                    poll_destructors(vm)?;
                     return Ok(r);
                 }
             }
@@ -23223,7 +23577,9 @@ unsafe fn array_key_exists_slow(
         drop(subject);
         free_op_dyn(t2, sp);
         free_op_dyn(t1, kp);
-        r
+        let r = r?;
+        poll_destructors(vm)?;
+        Ok(r)
     }
 }
 struct FetchClassConstantDyn<const T1: u8>;
@@ -26465,11 +26821,14 @@ unsafe fn flf_strtr_3(
     if !flf_budget_ok(&[unsafe { &*p0 }]) {
         return None;
     }
-    Some(Value::Str(ZStr::from(php_stdstr::transform::strtr(
-        s.as_bytes(),
+    if s.is_empty() {
+        return Some(Value::Str(ZStr::empty()));
+    }
+    Some(Value::Str(crate::direct::strings::strtr_chars(
+        s,
         from.as_bytes(),
         to.as_bytes(),
-    ))))
+    )))
 }
 
 unsafe fn flf_str_replace_3(

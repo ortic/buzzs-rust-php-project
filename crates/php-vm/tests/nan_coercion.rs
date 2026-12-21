@@ -202,8 +202,10 @@ $v = NAN; $alias =& $v; $o = (object) $v; var_dump($o->scalar);
         concat!(
             "unexpected NAN value was coerced to array\nfloat(NAN)\n",
             "unexpected NAN value was coerced to object\nfloat(NAN)\n",
-            "unexpected NAN value was coerced to array\nstring(7) \"changed\"\n",
-            "unexpected NAN value was coerced to object\nstring(7) \"changed\"\n",
+            // A call's result is a TMP in master, never a reference (8.5
+            // casts the reference and sees "changed").
+            "unexpected NAN value was coerced to array\nfloat(NAN)\n",
+            "unexpected NAN value was coerced to object\nfloat(NAN)\n",
             "unexpected NAN value was coerced to array\nfloat(NAN)\n",
             "unexpected NAN value was coerced to object\nfloat(NAN)\n",
         )

@@ -861,13 +861,18 @@ impl Vm {
         Ok(())
     }
 
+    /// Whether a builtin running now was called by a script's code.
+    pub(crate) fn script_is_running(&self) -> bool {
+        self.executor_active && (self.frames.len() >= 2 || !self.current_execute_data.is_null())
+    }
+
     /// Raises the `memory_limit` violation a builtin's reservation
     /// (`php_memlimit::try_reserve`) just recorded, as the VM raises one it
     /// polls (`zend_handle_delayed_oom` at the call's interrupt check): the
     /// trace stops after the innermost frame, the builtin's. Always an
     /// error; a plain fatal error with `message` if nothing was pending.
     pub fn raise_memory_limit(&mut self, message: &str) -> Throw {
-        if !self.executor_active || self.frames.len() < 2 || !php_memlimit::is_pending() {
+        if !self.script_is_running() || !php_memlimit::is_pending() {
             // Outside a script (no frame below the native's): reported
             // here, not again.
             let _ = php_memlimit::take();

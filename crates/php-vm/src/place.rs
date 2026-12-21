@@ -2299,7 +2299,14 @@ impl Vm {
             // `zend_binary_assign_op_typed_prop` / `zend_binary_op`: the
             // current value with the operand, then assigned.
             let cur = cell.borrow().deref();
-            let nv = self.assign_op_value(*op, &cur, rhs)?;
+            let nv = match self.assign_op_value(*op, &cur, rhs) {
+                Ok(nv) => nv,
+                Err(t) if concats_in_place(*op, &cur) => return Err(t),
+                Err(t) => {
+                    drop(cur);
+                    return Err(self.failed_assign_op_static(cell, t));
+                }
+            };
             drop(cur);
             return self.write_place_inner(base, &[], WOp::Assign(nv), false);
         }

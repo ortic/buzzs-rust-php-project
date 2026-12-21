@@ -1358,7 +1358,8 @@ impl Vm {
                     != call_info::CODE;
             if in_function {
                 let t = crate::zend_execute::function_symbol_table(ex);
-                crate::zend_execute::detach_symbol_table(&mut *t, ex);
+                // (Not detached first: the code's own variables take their
+                // entries over in place, so the table keeps its order.)
                 let r = crate::zend_execute::run_code_in_table(self, &oa, t);
                 crate::zend_execute::attach_symbol_table(&mut *t, ex);
                 r
@@ -3513,7 +3514,8 @@ impl Vm {
             let this = crate::zend_execute::frame_this(ex).cloned();
             let scope = crate::zend_execute::frame_scope(self, ex);
             let called = crate::zend_execute::frame_called(self, ex);
-            crate::zend_execute::detach_symbol_table(&mut *t, ex);
+            // (The function's variables stay attached: the file's own take
+            // their entries over in place, so the table keeps its order.)
             self.zend_include_ctx = Some(crate::zend_execute::ZendIncludeCtx {
                 this,
                 scope,

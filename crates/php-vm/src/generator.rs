@@ -250,7 +250,9 @@ pub(crate) fn close_on_release(g: &Obj) -> bool {
         return false;
     };
     // The state is being worked on (a release from inside the generator).
-    if d.extra().is_some_and(|e| e.internal.try_borrow_mut().is_err()) {
+    if d.extra()
+        .is_some_and(|e| e.internal.try_borrow_mut().is_err())
+    {
         return false;
     }
     let simple = with(g, |d| {
@@ -325,6 +327,12 @@ pub(crate) fn strip_graceful_previous(e: &Obj) {
             _ => return,
         }
     }
+}
+
+/// Replaces the current value of `g` (`generator->value`).
+pub(crate) fn set_value(g: &Obj, value: Value) {
+    let old = with(g, |d| d.value.replace(value));
+    drop(old);
 }
 
 impl Vm {

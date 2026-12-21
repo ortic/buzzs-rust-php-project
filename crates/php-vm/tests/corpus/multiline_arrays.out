@@ -1,0 +1,13 @@
+Undefined variable $u2 @7
+Undefined variable $u1 @7
+Undefined variable $u3 @9
+Undefined variable $u5 @14
+Undefined variable $u6 @18
+Using null as an array offset is deprecated, use an empty string instead @18
+Undefined variable $u7 @20
+Undefined variable $u8 @23
+Undefined variable $u9 @28
+Undefined variable $u10 @29
+Undefined variable $u11 @33
+a,Undefined variable $u12 @34
+Undefined variable $u13 @36

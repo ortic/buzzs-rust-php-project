@@ -1,0 +1,80 @@
+Undefined variable $u1 @7
+Undefined variable $u2 @10
+Undefined variable $u3 @12
+Undefined variable $u4 @15
+Undefined variable $u6 @18
+Undefined variable $u8 @21
+foreach() argument must be of type array|object, null given @21
+Undefined variable $u9 @27
+Undefined variable $u10 @27
+aUndefined variable $u11 @31
+Undefined variable $u12 @33
+bUndefined variable $u13 @35
+Undefined variable $u14 @37
+Undefined variable $u15 @39
+Undefined variable $u16 @41
+Undefined variable $u17 @43
+Undefined variable $u19 @45
+Undefined variable $u20 @46
+Undefined variable $u21 @47
+Undefined variable $u22 @49
+Undefined variable $u23 @50
+Undefined variable $u24 @53
+Undefined variable $u25 @53
+Undefined variable $u28 @58
+Using null as an array offset is deprecated, use an empty string instead @58
+Undefined variable $u29 @58
+Undefined variable $u30 @61
+Using null as an array offset is deprecated, use an empty string instead @61
+Undefined variable $u31 @61
+Undefined variable $u32 @64
+Undefined variable $u33 @66
+Undefined variable $u34 @71
+Undefined variable $u35 @73
+Undefined variable $u36 @76
+Undefined variable $u37 @78
+Using null as an array offset is deprecated, use an empty string instead @78
+Undefined property: K::$q @81
+Undefined property: K::$q2 @84
+Undefined array key "nokey" @86
+Undefined variable $u38 @92
+Undefined array key "aa" @93
+Trying to access array offset on null @95
+Undefined variable $u39 @98
+Undefined array key "a" @101
+Undefined array key "b" @102
+Undefined variable $u40 @107
+Undefined variable $u41 @109
+Undefined variable $u42 @113
+Undefined variable $u43 @113
+Undefined variable $u44 @115
+Creation of dynamic property K::$zz is deprecated @117
+Undefined variable $u45 @118
+Creation of dynamic property K::$r is deprecated @121
+Undefined property: K::$r @121
+Creation of dynamic property K::$r2 is deprecated @123
+Undefined property: K::$r2 @123
+Undefined array key "z" @126
+Undefined array key "y" @128
+Undefined variable $u46 @128
+Undefined variable $u47 @130
+strlen(): Passing null to parameter #1 ($string) of type string is deprecated @130
+Undefined variable $u48 @133
+strlen(): Passing null to parameter #1 ($string) of type string is deprecated @133
+Undefined variable $u50 @137
+Undefined variable $u49 @135
+Undefined variable $u51 @140
+Undefined variable $u1 @145
+Undefined variable $u3 @147
+Undefined variable $u2 @147
+Undefined variable $u4 @149
+Undefined variable $u5 @151
+Undefined variable $u1 @159
+159
+Undefined variable $u9 @162
+162
+Undefined variable $u9 @164
+164
+166
+170
+Undefined variable $u10 @173

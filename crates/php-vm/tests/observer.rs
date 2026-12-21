@@ -405,7 +405,7 @@ fn user_opcode_handlers_run_before_each_hooked_opcode() {
     LOG.with(|l| l.borrow_mut().clear());
     let mut vm = Vm::new(&VmOptions::default(), Box::new(std::io::sink()));
     assert!(vm.set_user_opcode_handler("ZEND_ADD", |_, op| log(format!("hook {op}"))));
-    assert!(!vm.set_user_opcode_handler("ZEND_NOP", |_, _| {}));
+    assert!(!vm.set_user_opcode_handler("NO_SUCH_OPCODE", |_, _| {}));
     vm.run_script(
         b"<?php function f($a, $b) { $r = $a + $b; return strlen('x') + $r; } f(1, 2); $c = 1 + 2;",
         "add.php",

@@ -552,6 +552,20 @@ fn htmlentities(vm: &Vm, args: &[&Value]) -> Option<Value> {
     n.is_empty().then(|| str_value(r))
 }
 
+/// `php_strtr_ex()`: the subject itself (`zend_string_copy`) when no byte
+/// changes, else the translated copy.
+pub(crate) fn strtr_chars(s: &ZStr, from: &[u8], to: &[u8]) -> ZStr {
+    let n = from.len().min(to.len());
+    if n == 0 || (n == 1 && !s.as_bytes().contains(&from[0])) {
+        return s.clone();
+    }
+    let r = transform::strtr(s.as_bytes(), from, to);
+    if n > 1 && r == s.as_bytes() {
+        return s.clone();
+    }
+    ZStr::from(r)
+}
+
 /// `strtr($string, $from, $to)` and `strtr($string, $replace_pairs)`
 /// (ref: `ext/standard/string.c`).
 fn strtr(_vm: &Vm, args: &[&Value]) -> Option<Value> {
@@ -560,17 +574,7 @@ fn strtr(_vm: &Vm, args: &[&Value]) -> Option<Value> {
             if s.is_empty() {
                 return Some(Value::Str(ZStr::empty()));
             }
-            let fb = from.as_bytes();
-            let tb = to.as_bytes();
-            let n = fb.len().min(tb.len());
-            if n == 0 || (n == 1 && !s.as_bytes().contains(&fb[0])) {
-                return Some(Value::Str(s.clone()));
-            }
-            let r = transform::strtr(s.as_bytes(), fb, tb);
-            if n > 1 && r == s.as_bytes() {
-                return Some(Value::Str(s.clone()));
-            }
-            Some(Value::Str(ZStr::from(r)))
+            Some(Value::Str(strtr_chars(s, from.as_bytes(), to.as_bytes())))
         }
         [Kind::Str(s), Kind::Array(pairs)] => {
             if s.is_empty() {
@@ -612,8 +616,8 @@ fn strtr(_vm: &Vm, args: &[&Value]) -> Option<Value> {
                 if !fits(zstr_size(grown)) {
                     return None;
                 }
-                let out_cap = grown
-                    .saturating_sub(count.saturating_mul(key.len().saturating_sub(val.len())));
+                let out_cap =
+                    grown.saturating_sub(count.saturating_mul(key.len().saturating_sub(val.len())));
                 let mut out = Vec::with_capacity(out_cap);
                 let mut p = 0;
                 while let Some(r) = search::memnstr(&hay[p..], key) {
@@ -989,7 +993,11 @@ pub(crate) fn explode(_vm: &Vm, args: &[&Value]) -> Option<Value> {
         let mut splits = 0usize;
         // Conservative upper bound: at most `hay.len() + 1` empty elements.
         let max_pieces = hay.len() + 1;
-        if fits(max_pieces.saturating_mul(ELEM_EMPTY).saturating_add(hay.len())) {
+        if fits(
+            max_pieces
+                .saturating_mul(ELEM_EMPTY)
+                .saturating_add(hay.len()),
+        ) {
             let mut out = php_runtime::HashTable::with_capacity_packed(8);
             let mut all_leaf = true;
             if sb.len() == 1 {

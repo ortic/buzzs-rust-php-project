@@ -176,6 +176,9 @@ fn read_source(s: &mut Stream) -> Option<Vec<u8>> {
 /// opline off `ZEND_INCLUDE_OR_EVAL`, so the active function names it
 /// (`main` at the top level of a script, include or eval).
 fn active_function_origin(vm: &Vm) -> String {
+    if let Some(origin) = vm.active_user_function_origin() {
+        return origin;
+    }
     let name = match vm.frames.last() {
         Some(f) if f.kind() == php_vm::vm::FrameKind::Function => {
             let n = f

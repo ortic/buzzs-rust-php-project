@@ -724,6 +724,7 @@ mod php_vm_tests {
     mod tape_long_tail;
     mod tape_read_paths;
     mod tape_value_rows;
+    mod temporary_release;
     mod tentative_return_named_interfaces;
     mod typed_calls;
     mod typed_prop_failed_assign_op;

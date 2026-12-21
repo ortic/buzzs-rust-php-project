@@ -117,7 +117,7 @@ fn only_call_shapes_without_an_error_path_skip_the_frame() {
     // arguments always push the frame.
     assert_eq!(
         output(vm, &sink, status),
-        "11F1FB\naaaaB\nFFFFB\n1FF1F11B\nxbxxbbxxF\nFFF\n2FFB\naB1\nAB65B\n1F\nB\nB\n"
+        "11F1FB\naaaaFB\n///FB\n1FF111B\nxbxxbbxxF\nbbcFF\n2FF3\naB1\nAF65F\n1F\nF\nF\n"
     );
 }
 

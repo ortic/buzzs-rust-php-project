@@ -428,7 +428,22 @@ impl Vm {
                 *started = true;
                 native.0.fetch(self, advance, want_key)
             }
-            ForeachIter::ArrayRef { .. } | ForeachIter::Empty => Ok(None),
+            ForeachIter::ArrayRef { r, id } => {
+                // (The table's entries are references already:
+                // `Vm::frozen_props_foreach`.)
+                let mut held = r.borrow_mut();
+                let KindMut::Array(mut arr) = held.kind_mut() else {
+                    return Ok(None);
+                };
+                let Some(p) = arr.make_mut().iterator_fetch(*id) else {
+                    return Ok(None);
+                };
+                Ok(arr.fe_fetch(p).map(|(p, v)| {
+                    let k = if want_key { arr.key_value_at(p) } else { None };
+                    (v.clone(), k)
+                }))
+            }
+            ForeachIter::Empty => Ok(None),
         }
     }
 

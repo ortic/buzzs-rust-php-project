@@ -1,0 +1,62 @@
+Unsupported operand types: int * array
+int(0)
+Unsupported operand types: float * array
+float(0)
+Unsupported operand types: int * array
+int(-1)
+Unsupported operand types: array * array
+array(1) {
+  [0]=>
+  int(1)
+}
+Unsupported operand types: string * array
+int(0)
+Unsupported operand types: int - array
+int(0)
+NULL
+NULL
+NULL
+NULL
+int(2)
+int(3)
+int(1)
+NULL
+array(1) {
+  ["b"]=>
+  int(2)
+}
+NULL
+int(3)
+r(): Argument #1 ($x) could not be passed by reference
+r(): Argument #1 ($x) could not be passed by reference
+r(): Argument #1 ($x) could not be passed by reference
+r(): Argument #1 ($x) could not be passed by reference
+r(): Argument #1 ($x) could not be passed by reference
+r(): Argument #1 ($x) could not be passed by reference
+r(): Argument #1 ($x) could not be passed by reference
+r(): Argument #1 ($x) could not be passed by reference
+int(1)
+array(1) {
+  ["a"]=>
+  array(1) {
+    ["b"]=>
+    int(2)
+  }
+}
+int(3)
+int(7)
+
+Notice: Only variable references should be yielded by reference in t.php on line 13
+int(7)
+x=7
+bool(false)
+bool(false)
+NULL
+NULL
+NULL
+NULL
+NULL
+NULL
+NULL
+NULL
+NULL

@@ -3270,7 +3270,7 @@ impl Vm {
         // Outside a script (request start-up parses the input through
         // natives, with no frame below theirs), the violation stays
         // pending for the VM to raise where the request fails.
-        if !self.executor_active || self.frames.len() < 2 {
+        if !self.script_is_running() {
             return r;
         }
         // A builtin that ended in a fatal error (or `exit`) bailed out in

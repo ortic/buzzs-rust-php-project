@@ -1,0 +1,31 @@
+Undefined variable $u1 @9
+Undefined variable $u2 @13
+Undefined array key 3 @15
+Undefined array key 3 @17
+Using null as an array offset is deprecated, use an empty string instead @20
+Undefined array key "" @20
+Undefined array key 5 @22
+Undefined array key 3 @24
+Undefined variable $u5 @27
+Undefined array key 1 @27
+Undefined array key 3 @30
+Undefined array key 3 @32
+Undefined variable $u3 @35
+Undefined variable $u9 @40
+3Undefined variable $u6 @46
+x
+547
+549
+550
+551
+553
+555
+558
+Undefined array key 3 @60
+Undefined array key "x" @60
+Undefined variable $u7 @63
+Undefined variable $u7 @65
+Undefined variable $u10 @66
+Undefined variable $u4 @68
+73
+76
