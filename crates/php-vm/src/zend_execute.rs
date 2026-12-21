@@ -19272,6 +19272,13 @@ unsafe fn verify_recv_arg_type(
         if may_be_mask(ty) >> (*param).ty() & 1 != 0 {
             return Ok(());
         }
+        // An object of a class the type names (the class, a parent or an
+        // interface; the classes it took last one address each).
+        if (*param).ty() == php_runtime::value::ty::OBJECT
+            && crate::call::param_accepts(ty, &*param)
+        {
+            return Ok(());
+        }
         // The declaring class: for `self`/`parent` in the type, else only
         // for the message of a failed check (a lookup by name, ~100
         // instructions, on every call passing a class-typed argument).
