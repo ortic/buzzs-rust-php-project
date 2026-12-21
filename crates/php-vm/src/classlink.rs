@@ -2465,9 +2465,20 @@ fn inherited_proto_scope(parent: Option<&Rc<Class>>, lc: &ZStr, own: &Weak<Class
 }
 
 fn is_valid_class_name(n: &[u8]) -> bool {
-    !n.is_empty()
-        && n.iter()
-            .all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'\\' || c >= 0x80)
+    /// The bytes a class name may hold: ASCII letters and digits, `_`,
+    /// `\` and every byte from 0x80.
+    static VALID: [bool; 256] = {
+        let mut t = [false; 256];
+        let mut i = 0;
+        while i < 256 {
+            #[allow(clippy::cast_possible_truncation)]
+            let c = i as u8;
+            t[i] = c.is_ascii_alphanumeric() || c == b'_' || c == b'\\' || c >= 0x80;
+            i += 1;
+        }
+        t
+    };
+    !n.is_empty() && n.iter().all(|&c| VALID[usize::from(c)])
 }
 
 /// `inherit_property_hook`: a redeclared property keeps the parent's hooks

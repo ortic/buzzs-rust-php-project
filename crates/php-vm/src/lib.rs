@@ -311,7 +311,7 @@ impl Vm {
             included_set: HashSet::default(),
             script_cache: HashMap::default(),
             autoloaders: Vec::new(),
-            autoloading: HashSet::new(),
+            autoloading: HashSet::default(),
             autoload_depths: Vec::new(),
             attribute_call_sites: Vec::new(),
             exit_status: 0,

@@ -462,7 +462,24 @@ impl Net {
             } else {
                 self.opts.net_read_buffer_size
             };
-            let want = chunk.max(buf.len() - done);
+            if buf.len() - done >= chunk {
+                // A read of a chunk or more could not leave anything ahead
+                // in the buffer: it goes straight to its destination.
+                match s.read(&mut buf[done..]) {
+                    Ok(0) => {
+                        ok = false;
+                        break;
+                    }
+                    Ok(n) => done += n,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => {
+                        ok = false;
+                        break;
+                    }
+                }
+                continue;
+            }
+            let want = chunk;
             if self.prefetch.len() < want {
                 self.prefetch.resize(want, 0);
             }

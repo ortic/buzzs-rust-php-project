@@ -81,7 +81,8 @@ thread_local! {
     static PRELOADED: RefCell<Option<Preloaded>> = const { RefCell::new(None) };
     /// While `install_persistent_declarations` runs: the image's classes
     /// not declared yet, by lowercase name.
-    static INSTALLING: RefCell<HashMap<ZStr, Rc<ClassDecl>>> = RefCell::new(HashMap::new());
+    static INSTALLING: RefCell<HashMap<ZStr, Rc<ClassDecl>, rustc_hash::FxBuildHasher>> =
+        RefCell::new(HashMap::default());
 }
 
 /// The name of a class as `%s` prints it: an anonymous class's name ends

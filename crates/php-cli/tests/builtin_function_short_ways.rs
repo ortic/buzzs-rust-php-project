@@ -9351,3 +9351,135 @@ Cannot access private property Kid::$p
 "#####
     );
 }
+
+/// `$GLOBALS` is a copy of the symbol table: lone references unwrapped,
+/// unset variables left out, numeric names as integer keys, and writes to
+/// the copy reaching only what references share (php8.5's output; with no
+/// numeric name the copy takes the bucket-copying way).
+#[test]
+fn globals_array_copies_match_php() {
+    for (src, want) in [
+        (
+            r#####"<?php
+$a = 1; $b = [1, 2]; $c = "x"; $r = 5; $rr = &$r;
+${"12"} = "numeric"; $d = null; unset($c);
+$o = new stdClass; $o->p = 1;
+function f() {
+    $g = $GLOBALS;
+    $g['a'] = 99; $g['new'] = 1;
+    var_dump($GLOBALS['a'], isset($GLOBALS['new']), isset($g['c']), array_key_exists('d', $g));
+    $g['o']->p = 2;
+    $g['rr'] = 7;
+    var_dump($GLOBALS['r']);
+    $keys = array_keys($g);
+    var_dump(array_slice($keys, array_search('a', $keys, true)));
+    var_dump($g['12'] ?? 'none', $g[12] ?? 'none');
+}
+f();
+var_dump($o->p);
+unset($rr);
+function h() { $x = $GLOBALS; var_dump($x['r']); $x['r'] = 1; var_dump($GLOBALS['r']); }
+h();
+function k() { $n = 0; foreach ($GLOBALS as $k => $v) { if ($k === 'b') { var_dump($v); } $n++; } return $n > 5; }
+var_dump(k());
+"#####,
+            r#####"int(1)
+bool(false)
+bool(false)
+bool(true)
+int(7)
+array(8) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(1) "b"
+  [2]=>
+  string(1) "r"
+  [3]=>
+  string(2) "rr"
+  [4]=>
+  int(12)
+  [5]=>
+  string(1) "d"
+  [6]=>
+  string(1) "o"
+  [7]=>
+  string(3) "new"
+}
+string(7) "numeric"
+string(7) "numeric"
+int(2)
+int(7)
+int(7)
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+bool(true)
+"#####,
+        ),
+        (
+            r#####"<?php
+$a = 1; $b = [1, 2]; $c = "x"; $r = 5; $rr = &$r;
+$d = null; unset($c);
+$o = new stdClass; $o->p = 1;
+function f() {
+    $g = $GLOBALS;
+    $g['a'] = 99; $g['new'] = 1;
+    var_dump($GLOBALS['a'], isset($GLOBALS['new']), isset($g['c']), array_key_exists('d', $g));
+    $g['o']->p = 2;
+    $g['rr'] = 7;
+    var_dump($GLOBALS['r']);
+    $keys = array_keys($g);
+    var_dump(array_slice($keys, array_search('a', $keys, true)));
+    var_dump($g['12'] ?? 'none', $g[12] ?? 'none');
+}
+f();
+var_dump($o->p);
+unset($rr);
+function h() { $x = $GLOBALS; var_dump($x['r']); $x['r'] = 1; var_dump($GLOBALS['r']); }
+h();
+function k() { $n = 0; foreach ($GLOBALS as $k => $v) { if ($k === 'b') { var_dump($v); } $n++; } return $n > 5; }
+var_dump(k());
+"#####,
+            r#####"int(1)
+bool(false)
+bool(false)
+bool(true)
+int(7)
+array(7) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(1) "b"
+  [2]=>
+  string(1) "r"
+  [3]=>
+  string(2) "rr"
+  [4]=>
+  string(1) "d"
+  [5]=>
+  string(1) "o"
+  [6]=>
+  string(3) "new"
+}
+string(4) "none"
+string(4) "none"
+int(2)
+int(7)
+int(7)
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+bool(true)
+"#####,
+        ),
+    ] {
+        assert_eq!(run(src), want);
+    }
+}
