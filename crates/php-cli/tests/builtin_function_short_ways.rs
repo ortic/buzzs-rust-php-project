@@ -8905,3 +8905,30 @@ Z
 "#####
     );
 }
+
+#[test]
+fn early_binding_with_class_typed_overrides_matches_php() {
+    // A child class overriding methods whose signatures name classes
+    // (same names, other case, its own name, `static`, a union with
+    // itself) is bound early, as in C.
+    assert_eq!(
+        run(r#####"<?php
+var_dump(class_exists('B1', false), class_exists('B3', false), class_exists('B4', false), class_exists('B5', false), class_exists('B7', false));
+class A { public function f(X $x): Y { return new Y; } public function g(int $i): ?A { return null; } public function h(Iface $i) {} public function k(): A|B7 { return $this; } }
+class B1 extends A { public function f(X $x): Y { return new Y; } }
+class B3 extends A { public function g(int $i): ?B3 { return null; } }
+class B4 extends A { public function h(IFACE $i) {} }
+class B5 extends A { public function g(int $i): ?static { return null; } }
+class B7 extends A { public function k(): B7 { return $this; } }
+class X {} class Y {} interface Iface {} class Q {}
+var_dump(get_class((new B7)->k()));
+"#####),
+        r#####"bool(true)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+string(2) "B7"
+"#####
+    );
+}

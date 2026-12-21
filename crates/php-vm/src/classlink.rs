@@ -941,6 +941,20 @@ impl Vm {
                 }
             }
         }
+        // (The signatures compared in place: no name is copied.)
+        fn sig_iter<'a>(
+            params: &'a [crate::opcode::ParamInfo],
+            ret: Option<&'a crate::types::TypeDecl>,
+        ) -> impl Iterator<Item = &'a ZStr> + Clone {
+            params
+                .iter()
+                .filter_map(|p| p.ty.as_ref())
+                .chain(ret)
+                .flat_map(|t| t.classes.iter().chain(t.intersections.iter().flatten()))
+        }
+        fn names_ci<'a>(mut names: impl Iterator<Item = &'a ZStr>, n: &ZStr) -> bool {
+            names.any(|o| o.as_bytes().eq_ignore_ascii_case(n.as_bytes()))
+        }
         let own = decl.name.as_bytes().to_ascii_lowercase();
         if self.has_unresolved_constant_variance(decl, &own) {
             return true;
@@ -996,8 +1010,13 @@ impl Vm {
                 return true;
             }
         }
+        let special = |n: &[u8]| {
+            [&b"self"[..], b"parent", b"static"]
+                .iter()
+                .any(|k| n.eq_ignore_ascii_case(k))
+        };
         decl.methods.iter().any(|md| {
-            let Some(pm) = parent.find_method(&md.name.as_bytes().to_ascii_lowercase()) else {
+            let Some(pm) = parent.find_method(md.name.as_bytes()) else {
                 return false;
             };
             if pm.visibility() == flags::PRIVATE {
@@ -1007,23 +1026,22 @@ impl Vm {
             if md.name.eq_ignore_ascii_case(b"__construct") && !pm.is_abstract() {
                 return false;
             }
-            let (mut a, mut b) = (Vec::new(), Vec::new());
-            names(&md.func, &mut a);
+            let a = sig_iter(&md.func.params, md.func.return_type.as_ref());
             // An internal parent's arginfo types count too (GH-13680:
             // `DateTime::createFromFormat()` overridden with an undeclared
             // return class).
-            match &pm.func {
-                Func::User(pf) => names(pf, &mut b),
-                Func::Builtin(pb) => sig_names(&pb.params, pb.return_type.as_ref(), &mut b),
-            }
-            a.iter()
-                .filter(|n| !b.contains(n))
-                .chain(b.iter().filter(|n| !a.contains(n)))
-                .any(|n| {
-                    !matches!(n.as_slice(), b"self" | b"parent" | b"static")
-                        && *n != own.as_slice()
-                        && self.find_class(n).is_none()
-                })
+            let b = match &pm.func {
+                Func::User(pf) => sig_iter(&pf.params, pf.return_type.as_ref()),
+                Func::Builtin(pb) => sig_iter(&pb.params, pb.return_type.as_ref()),
+            };
+            let missing = |n: &ZStr, other: bool| {
+                !other
+                    && !special(n.as_bytes())
+                    && !n.as_bytes().eq_ignore_ascii_case(&own)
+                    && self.find_class(n.as_bytes()).is_none()
+            };
+            a.clone().any(|n| missing(n, names_ci(b.clone(), n)))
+                || b.clone().any(|n| missing(n, names_ci(a.clone(), n)))
         })
     }
 
