@@ -17650,10 +17650,16 @@ unsafe fn zend_do_icall_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *cons
 }
 
 /// Whether anything is due after a builtin call ([`poll_oom`]'s and the
-/// pending destructors' tests, without the release flag's reset).
+/// pending destructors' tests, without the release flag's reset). A
+/// pending `memory_limit` violation is seen through the safe-point flag:
+/// `php-memlimit`'s pending hook (`interrupt::memory_limit_pending`,
+/// installed on every allocator of the pool) raises it when the
+/// violation is recorded, and `resync_safe_point` keeps it up while the
+/// violation is pending; two thread-local bytes instead of the
+/// allocator's state behind its thread pointer.
 #[inline(always)]
 fn icall_attention() -> bool {
-    crate::interrupt::attention() || php_memlimit::is_pending()
+    crate::interrupt::attention() || crate::interrupt::safe_point_due()
 }
 
 /// After a builtin call that left something to do: the pending
@@ -26254,7 +26260,7 @@ unsafe fn flf_quick<const N: u8>(
                 p2.cast::<u8>().add(8).cast::<u32>().write(0);
             }
         }
-        if php_runtime::hint::unexpected(crate::interrupt::safe_point_due() || icall_attention()) {
+        if php_runtime::hint::unexpected(icall_attention()) {
             if let Err(e) = flf_after_slow(vm) {
                 return Some(Err(e));
             }
