@@ -8823,3 +8823,85 @@ int(2)
 "#####
     );
 }
+
+#[test]
+fn defined_answers_cached_per_site_match_php() {
+    // `defined('X')` (ZEND_DEFINED) cached in the op's slot with the
+    // constant table's size: a define, a `const` and the session's `SID`
+    // (defined, then removed) all change the answer.
+    assert_eq!(
+        run(r#####"<?php
+ini_set("session.use_cookies", 0); ini_set("session.use_only_cookies", 0); ini_set("session.use_trans_sid", 1); ini_set("session.save_path", sys_get_temp_dir());
+function s() { return defined('SID'); }
+$r = [s()]; @session_start(); $r[] = s(); $r[] = SID !== ''; session_write_close(); $r[] = s(); @session_start(); $r[] = s(); session_destroy(); $r[] = s();
+var_dump($r);
+function d($i) { return [defined('X'), defined('PHP_VERSION'), defined('Y'), defined('true'), defined('E_STRICT')]; }
+var_dump(d(0)); define('X', 1); var_dump(d(1)); const Y = 2; var_dump(d(2));
+for ($i = 0; $i < 3; $i++) { if (defined('Z')) echo "Z\n"; else { echo "no Z\n"; define('Z', $i); } }
+"#####),
+        r#####"
+Deprecated: ini_set(): Disabling session.use_only_cookies INI setting is deprecated in Standard input code on line 2
+
+Warning: ini_set(): Session ini settings cannot be changed after headers have already been sent (sent from Standard input code on line 2) in Standard input code on line 2
+
+Warning: ini_set(): Session ini settings cannot be changed after headers have already been sent (sent from Standard input code on line 2) in Standard input code on line 2
+
+Deprecated: Constant SID is deprecated since 8.4, as GET/POST sessions were deprecated in Standard input code on line 4
+
+Warning: session_destroy(): Trying to destroy uninitialized session in Standard input code on line 4
+array(6) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(true)
+  [5]=>
+  bool(true)
+}
+array(5) {
+  [0]=>
+  bool(false)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(true)
+}
+array(5) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(false)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(true)
+}
+array(5) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(true)
+  [2]=>
+  bool(true)
+  [3]=>
+  bool(true)
+  [4]=>
+  bool(true)
+}
+no Z
+Z
+Z
+"#####
+    );
+}

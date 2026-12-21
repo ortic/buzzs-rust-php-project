@@ -22314,6 +22314,7 @@ impl<const T1: u8, const T2: u8> OpBody for UnsetObj<T1, T2> {
 struct Defined<const SB: u8>;
 impl<const SB: u8> OpBody for Defined<SB> {
     #[inline(always)]
+    #[allow(clippy::cast_ptr_alignment)] // run-time cache slots are 8-byte words
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the op's literal.
         unsafe {
@@ -22321,9 +22322,26 @@ impl<const SB: u8> OpBody for Defined<SB> {
             // (`zend_quick_check_constant`). The literal is read in
             // place: the lookup takes it by reference, so no copy of the
             // name is made per call.
+            //
+            // The answer is cached in the op's slot with the size of the
+            // constant table it was found at (C caches the constant, or
+            // the table's size for a missing one: `ENCODE_SPECIAL_CACHE_NUM`):
+            // the size changes with every constant defined or removed
+            // (kept plus one, so a cached word is never 0).
+            let cache = (*ex)
+                .run_time_cache
+                .cast::<u8>()
+                .add((*opline).extended_value as usize)
+                .cast::<usize>();
+            let size = vm.constants.len() + 1;
+            let c = *cache;
+            if c != 0 && c >> 1 == size {
+                return smart_branch::<SB>(ex, opline, c & 1 != 0);
+            }
             let found = (*rt_constant(opline, (*opline).op1))
                 .as_str()
                 .is_some_and(|name| vm.find_global_constant(name.as_bytes()).is_some());
+            *cache = (size << 1) | usize::from(found);
             smart_branch::<SB>(ex, opline, found)
         }
     }
