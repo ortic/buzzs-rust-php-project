@@ -736,7 +736,14 @@ impl Parser<'_> {
                         let e = self.parse_expr()?;
                         self.expect_close_brace()?;
                         let span = self.span_from(start);
-                        Ok(Expr::new(ExprKind::Var(VarName::Expr(Box::new(e))), span))
+                        // `${'name'}` is `ZEND_AST_VAR` over the literal, as
+                        // `$name` is: the same variable everywhere
+                        // (`zend_try_compile_cv` makes it a compiled one).
+                        let name = match e.kind {
+                            ExprKind::String(s) => VarName::Name(Ident::new(s, e.span)),
+                            _ => VarName::Expr(Box::new(e)),
+                        };
+                        Ok(Expr::new(ExprKind::Var(name), span))
                     }
                     T::Variable | T::Dollar => {
                         let inner = self.parse_simple_variable()?;

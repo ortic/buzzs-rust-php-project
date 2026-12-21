@@ -9483,3 +9483,56 @@ bool(true)
         assert_eq!(run(src), want);
     }
 }
+
+/// `${'name'}` with a literal name is the variable `$name` (C's parser
+/// builds the same `ZEND_AST_VAR` over the literal; `zend_try_compile_cv`
+/// makes it a compiled variable): it takes its place in the frame's
+/// variable order, and `${"this"} = 1` is the compile error `$this = 1` is
+/// (php8.5's output).
+#[test]
+fn braced_literal_variable_names_are_plain_variables() {
+    assert_eq!(
+        run(r#####"<?php
+function f() { ${"x y"} = 1; $q = 2; ${''} = 3; ${'z'} = 4; ${"q"}++; var_dump(get_defined_vars()); }
+f();
+$a = 1; ${"zz"} = 2; $b = 3; ${'12'} = 4;
+var_dump(array_slice(array_keys(get_defined_vars()), -4));
+class A { function m() { return ${"this"} instanceof A; } } var_dump((new A)->m());
+$g = function () { $k = ${"k"} ?? 'unset'; return $k; }; var_dump($g());
+"#####),
+        r#####"array(4) {
+  ["x y"]=>
+  int(1)
+  ["q"]=>
+  int(3)
+  [""]=>
+  int(3)
+  ["z"]=>
+  int(4)
+}
+array(4) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  string(2) "zz"
+  [2]=>
+  string(1) "b"
+  [3]=>
+  string(2) "12"
+}
+bool(true)
+string(5) "unset"
+"#####
+    );
+    assert_eq!(
+        run(r#####"<?php
+echo "never\n";
+function g() { ${"this"} = 1; }
+"#####),
+        r#####"
+Fatal error: Cannot re-assign $this in Standard input code on line 3
+Stack trace:
+#0 {main}
+"#####
+    );
+}
