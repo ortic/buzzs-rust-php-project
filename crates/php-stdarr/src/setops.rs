@@ -877,7 +877,79 @@ pub fn array_diff_plain(args: &[&Value]) -> Option<ZArray> {
             _ => {}
         }
     }
+    if first.len() <= other_total {
+        return diff_small_first(first, others);
+    }
     None
+}
+
+/// The string form of an integer or string member (`zval_get_tmp_string`
+/// of the two kinds whose conversion cannot raise); `None` for others.
+fn plain_zstr(v: &Value) -> Option<php_runtime::ZStr> {
+    match v.kind() {
+        Kind::Str(s) => Some(s.clone()),
+        Kind::Int(i) => Some(php_runtime::convert::long_to_zstr(*i)),
+        _ => None,
+    }
+}
+
+/// [`array_diff_plain`] when the first array is the shorter side, every
+/// member of every array an integer or a string: the first array's strings
+/// are hashed and the others scanned against them (C hashes all the other
+/// arrays' members into an exclude map, then looks the first array's up:
+/// the same answer, since only integers and strings, which convert
+/// silently, are involved).
+fn diff_small_first(first: &ZArray, others: &[&Value]) -> Option<ZArray> {
+    // String -> index of its flag in `excluded`.
+    let mut index = HashTable::with_capacity_mixed(first.len());
+    let mut excluded: Vec<bool> = Vec::with_capacity(first.len());
+    // Each member's flag, in order.
+    let mut flag_of: Vec<usize> = Vec::with_capacity(first.len());
+    for v in first.values() {
+        let s = plain_zstr(v)?;
+        let at = match index.get_str(&s).map(Value::kind) {
+            Some(Kind::Int(i)) => usize::try_from(*i).ok()?,
+            Some(_) => return None,
+            None => {
+                let at = excluded.len();
+                index.add_new_str(s, Value::Int(i64::try_from(at).ok()?));
+                excluded.push(false);
+                at
+            }
+        };
+        flag_of.push(at);
+    }
+    let mut left = excluded.len();
+    for o in others {
+        let Kind::Array(a) = o.kind() else {
+            return None;
+        };
+        for v in a.values() {
+            if left == 0 {
+                // Everything is excluded already: the rest only has to be
+                // of the two kinds (their conversion is silent).
+                if !matches!(v.kind(), Kind::Str(_) | Kind::Int(_)) {
+                    return None;
+                }
+                continue;
+            }
+            let s = plain_zstr(v)?;
+            if let Some(Kind::Int(i)) = index.get_str(&s).map(Value::kind) {
+                let flag = excluded.get_mut(usize::try_from(*i).ok()?)?;
+                if !*flag {
+                    *flag = true;
+                    left -= 1;
+                }
+            }
+        }
+    }
+    let mut out = HashTable::with_capacity(first.len());
+    for ((k, v), at) in first.iter().zip(flag_of) {
+        if !*excluded.get(at)? {
+            add_new(&mut out, k, v.clone());
+        }
+    }
+    Some(ZArray::from_table(out))
 }
 
 /// `array_intersect()` of all-integer or all-string arrays without cloning

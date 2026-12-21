@@ -8028,3 +8028,66 @@ int(63)
 "#####
     );
 }
+
+#[test]
+fn array_diff_of_a_short_array_against_long_ones_matches_php() {
+    assert_eq!(
+        run(r#####"<?php
+$big = []; for ($i = 0; $i < 300; $i++) $big[] = $i % 3 ? "s$i" : $i;
+var_dump(array_diff(['s1', 'x', 'k' => 3, 4, '6', 's1', 'x', 1.5 => 's298'], $big));
+var_dump(array_diff([1, '01', 'a', 2], $big, ['a']), array_diff(['s1'], $big), array_diff(['z', 'y'], $big, [true]));
+var_dump(array_diff(['a', 'b'], array_fill(0, 40, 'a')), array_diff(['a', [1]], $big));
+var_dump(array_diff([5 => 'q', 'r'], [1, 2, 3, 'r', 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]));
+var_dump(array_diff(['s3', 's4'], array_merge($big, [new class { function __toString() { echo "toString\n"; return 's4'; } }])));
+"#####),
+        r#####"
+Deprecated: Implicit conversion from float 1.5 to int loses precision in Standard input code on line 3
+array(2) {
+  [2]=>
+  int(4)
+  [5]=>
+  string(1) "x"
+}
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  string(2) "01"
+  [3]=>
+  int(2)
+}
+array(0) {
+}
+array(2) {
+  [0]=>
+  string(1) "z"
+  [1]=>
+  string(1) "y"
+}
+
+Warning: Array to string conversion in Standard input code on line 5
+array(1) {
+  [1]=>
+  string(1) "b"
+}
+array(2) {
+  [0]=>
+  string(1) "a"
+  [1]=>
+  array(1) {
+    [0]=>
+    int(1)
+  }
+}
+array(1) {
+  [5]=>
+  string(1) "q"
+}
+toString
+array(1) {
+  [0]=>
+  string(2) "s3"
+}
+"#####
+    );
+}
