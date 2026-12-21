@@ -6692,6 +6692,38 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
                 return init_method_frame(vm, ex, opline, o, oa, argc);
             }
         }
+        // A site miss (a call site seeing several classes) that the shared
+        // cache answers with a plain method: its frame pushed directly, as
+        // below, without building the pending call. The cache is keyed by
+        // the calling scope, so visibility was settled when it was filled;
+        // a class with a `get_method` hook and `__invoke` (a closure's) go
+        // the full way.
+        if literal {
+            let cls = crate::object::class_of(&o);
+            if cls.hooks.as_ref().is_none_or(|h| h.get_method.is_none())
+                && !name.eq_ignore_ascii_case(b"__invoke")
+            {
+                let scope = vm.scope_ptr();
+                let hit = vm
+                    .call_bufs
+                    .methods
+                    .get_ref(cls, scope, name)
+                    .and_then(|m| {
+                        let crate::func::Func::User(u) = &m.func else {
+                            return None;
+                        };
+                        if m.is_static() || u.flags & crate::func::flags::STATIC != 0 {
+                            return None;
+                        }
+                        u.zend_op_array().map(std::ptr::from_ref::<OpArray>)
+                    });
+                if let Some(oa) = hit {
+                    *cache = ce;
+                    *cache.add(1) = oa as usize;
+                    return init_method_frame(vm, ex, opline, o, oa, argc);
+                }
+            }
+        }
         let pending = vm.method_call(&o, name)?;
         if literal {
             cache_builtin_method(&o, name, &pending, cache, ce);
@@ -11520,6 +11552,32 @@ unsafe fn zend_fetch_class_constant_dyn_handler<const T1: u8>(
     }
 }
 
+/// The caller's `$this` as a frame's `This` word, for a method that is not
+/// static called through a class (`parent::f()`, `A::f()`): its object
+/// when it is an instance of the class at `cls`, else `None`
+/// (`zend_std_get_static_method`'s caller then reports the call).
+///
+/// # Safety
+/// `ex` is a live frame; `cls` the address of a live class.
+#[inline(always)]
+unsafe fn static_call_this(ex: *mut ExecuteData, cls: usize) -> Option<u64> {
+    // SAFETY: the caller's.
+    unsafe {
+        if (*ex).this.type_info & 0xff != u32::from(ty::OBJECT) {
+            return None;
+        }
+        let o = &*ptr::addr_of!((*ex).this.word).cast::<php_runtime::Obj>();
+        let mut c = Some(&**crate::object::class_of(o));
+        while let Some(k) = c {
+            if std::ptr::from_ref(k) as usize == cls {
+                return Some((*ex).this.word);
+            }
+            c = k.parent.as_deref();
+        }
+        None
+    }
+}
+
 /// `ZEND_INIT_STATIC_METHOD_CALL` of a named class and method: the class
 /// looked up (autoloaded), the method resolved (`zend_std_get_static_method`:
 /// visibility, `__callStatic`, the errors), the call begun: a method on
@@ -11544,7 +11602,7 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
             .cast::<u8>()
             .add((*opline).result as usize)
             .cast::<usize>();
-        if T1 == IS_CONST && by_name && *cache != 0 {
+        if T1 == IS_CONST && by_name && *cache != 0 && *cache.add(1) & 1 == 0 {
             let oa = &*(*cache.add(1) as *const OpArray);
             let used =
                 CALL_FRAME_SLOT + (argc + oa.t + oa.last_var - oa.num_args.min(argc)) as usize;
@@ -11606,7 +11664,7 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
             // `CACHED_PTR(opline->result.num) == ce`: the static method found
             // for this class before; the called scope forwarded
             // (`self::`/`parent::`: the caller's) or the class (`static::`).
-            if by_name && *cache == std::rc::Rc::as_ptr(&cls) as usize {
+            if by_name && *cache == std::rc::Rc::as_ptr(&cls) as usize && *cache.add(1) & 1 == 0 {
                 let oa = &*(*cache.add(1) as *const OpArray);
                 let called = if (*opline).op1 & 0x0f == ZEND_FETCH_CLASS_STATIC_RT {
                     called_scope_word(&cls)
@@ -11678,6 +11736,20 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
                 // `$this` (`ZEND_CALL_HAS_THIS`, not held: the caller's
                 // frame holds it).
                 if let (Some(this), None) = (&pending.this, &pending.extra) {
+                    // Remembered for the site with bit 0 set (`CACHE_POLYMORPHIC_PTR`
+                    // of a method that is not static): the next call checks
+                    // the caller's `$this` against the class.
+                    if by_name
+                        && (T1 == IS_CONST || T1 == IS_UNUSED)
+                        && !cls.is_trait()
+                        && pending.magic_name().is_none()
+                        && pending.closure.is_none()
+                        && u.flags & crate::func::flags::STATIC == 0
+                        && frame_this(ex).is_some_and(|t| php_runtime::Obj::ptr_eq(t, this))
+                    {
+                        *cache = std::rc::Rc::as_ptr(&cls) as usize;
+                        *cache.add(1) = std::ptr::from_ref::<OpArray>(oa) as usize | 1;
+                    }
                     let used = CALL_FRAME_SLOT
                         + (argc + oa.t + oa.last_var - oa.num_args.min(argc)) as usize;
                     let frame = (*vm.vm_stack).push_call_frame(
@@ -23049,19 +23121,32 @@ impl<const T1: u8> OpBody for InitStaticMethodCall<T1> {
                 let cached_ce = *cache;
                 if cached_ce != 0 {
                     if T1 == IS_CONST {
-                        let oa = &*(*cache.add(1) as *const OpArray);
+                        let w1 = *cache.add(1);
+                        let oa = &*((w1 & !1) as *const OpArray);
+                        // Bit 0: a method that is not static, called with
+                        // the caller's `$this` when it is an instance of
+                        // the class (else the full handler: its error).
+                        let word = if w1 & 1 == 0 {
+                            Some(cached_ce as u64)
+                        } else {
+                            static_call_this(ex, cached_ce)
+                        };
                         let argc = (*opline).extended_value;
                         let used = (CALL_FRAME_SLOT
                             + (argc + oa.t + oa.last_var - oa.num_args.min(argc)) as usize)
                             * size_of::<Value>();
-                        if (*vm.vm_stack).has_room(used) {
+                        if let Some(word) = word.filter(|_| (*vm.vm_stack).has_room(used)) {
                             let frame = (*vm.vm_stack).push_call_frame_in_room(
                                 used,
                                 call_info::NESTED,
                                 std::ptr::from_ref::<OpArray>(oa).cast(),
                                 argc,
-                                cached_ce as u64,
+                                word,
                             );
+                            if w1 & 1 != 0 {
+                                (*frame).this.type_info =
+                                    ((*frame).this.type_info & 0xffff_0000) | u32::from(ty::OBJECT);
+                            }
                             (*frame).prev_execute_data = (*ex).call;
                             (*ex).call = frame;
                             return next(opline);
@@ -23094,8 +23179,20 @@ impl<const T1: u8> OpBody for InitStaticMethodCall<T1> {
                             0
                         };
                         if ce == cached_ce {
-                            let oa = &*(*cache.add(1) as *const OpArray);
-                            let called = if spec == ZEND_FETCH_CLASS_STATIC_RT {
+                            let w1 = *cache.add(1);
+                            let oa = &*((w1 & !1) as *const OpArray);
+                            // Bit 0: not static, called with `$this` (see
+                            // the `IS_CONST` case).
+                            let called = if w1 & 1 != 0 {
+                                match static_call_this(ex, ce) {
+                                    Some(t) => t,
+                                    None => {
+                                        return Ok(Flow::Tail(
+                                            tc_cold::<InitStaticMethodCallFull<T1>> as Handler,
+                                        ));
+                                    }
+                                }
+                            } else if spec == ZEND_FETCH_CLASS_STATIC_RT {
                                 ce as u64
                             } else if (*ex).this.type_info & 0xff == u32::from(ty::OBJECT) {
                                 let o = &*ptr::addr_of!((*ex).this.word).cast::<php_runtime::Obj>();
@@ -23117,6 +23214,11 @@ impl<const T1: u8> OpBody for InitStaticMethodCall<T1> {
                                     argc,
                                     called,
                                 );
+                                if w1 & 1 != 0 {
+                                    (*frame).this.type_info = ((*frame).this.type_info
+                                        & 0xffff_0000)
+                                        | u32::from(ty::OBJECT);
+                                }
                                 (*frame).prev_execute_data = (*ex).call;
                                 (*ex).call = frame;
                                 return next(opline);

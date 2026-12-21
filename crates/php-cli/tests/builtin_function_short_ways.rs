@@ -9173,3 +9173,138 @@ ok
 "#####
     );
 }
+
+#[test]
+fn polymorphic_method_call_sites_match_php() {
+    // Call sites that see several classes: overridden, private (shadowed in
+    // subclasses), protected, trait, static-via-object, deprecated,
+    // `__call` and closure calls, resolved again on every class change.
+    assert_eq!(
+        run(r#####"<?php
+trait T { function t() { return 'T:' . static::class; } }
+class A { use T; private function p() { return 'A::p'; } protected function q() { return 'A::q'; } function m() { return 'A::m'; }
+  static function s() { return 'A::s ' . static::class; } #[\Deprecated] function d() { return 'A::d'; }
+  function callP(A $o) { return $o->p(); } function callQ(A $o) { return $o->q(); } }
+class B extends A { private function p() { return 'B::p'; } protected function q() { return 'B::q'; } function m() { return 'B::m'; } }
+class C extends B { function m() { return 'C::m'; } function __call($n, $a) { return "C::__call($n)"; } }
+class D { function __call($n, $a) { return "D::__call($n)"; } function m() { return 'D::m'; } }
+function run($objs) {
+  $out = [];
+  foreach ($objs as $o) { $out[] = $o->m(); $out[] = $o->t(); if ($o instanceof A) { $out[] = $o->s(); $out[] = $o->callP($o); $out[] = $o->callQ($o); } else { $out[] = $o->zz(); } }
+  return implode(',', $out);
+}
+$objs = [new A, new B, new C, new D, new A, new C, new B, new D];
+for ($i = 0; $i < 3; $i++) echo run($objs), "\n";
+foreach ($objs as $o) { try { echo $o->p(), "\n"; } catch (Error $e) { echo $e->getMessage(), "\n"; } }
+foreach ([new A, new B, new A] as $o) { echo @$o->d(), "\n"; }
+set_error_handler(function ($n, $s) { echo "E: $s\n"; return true; }); foreach ([new A, new B] as $o) echo $o->d(), "\n";
+$f = fn() => 'closure'; $g = new class { function m() { return 'anon'; } };
+foreach ([$f, $g, $f] as $o) { echo $o instanceof Closure ? $o->__invoke() : $o->m(), "\n"; }
+for ($i = 0; $i < 2000; $i++) { $o = $objs[$i % 8]; $o->m(); }
+echo "done\n";
+"#####),
+        r#####"A::m,T:A,A::s A,A::p,A::q,B::m,T:B,A::s B,A::p,B::q,C::m,T:C,A::s C,A::p,B::q,D::m,D::__call(t),D::__call(zz),A::m,T:A,A::s A,A::p,A::q,C::m,T:C,A::s C,A::p,B::q,B::m,T:B,A::s B,A::p,B::q,D::m,D::__call(t),D::__call(zz)
+A::m,T:A,A::s A,A::p,A::q,B::m,T:B,A::s B,A::p,B::q,C::m,T:C,A::s C,A::p,B::q,D::m,D::__call(t),D::__call(zz),A::m,T:A,A::s A,A::p,A::q,C::m,T:C,A::s C,A::p,B::q,B::m,T:B,A::s B,A::p,B::q,D::m,D::__call(t),D::__call(zz)
+A::m,T:A,A::s A,A::p,A::q,B::m,T:B,A::s B,A::p,B::q,C::m,T:C,A::s C,A::p,B::q,D::m,D::__call(t),D::__call(zz),A::m,T:A,A::s A,A::p,A::q,C::m,T:C,A::s C,A::p,B::q,B::m,T:B,A::s B,A::p,B::q,D::m,D::__call(t),D::__call(zz)
+Call to private method A::p() from global scope
+Call to private method B::p() from global scope
+C::__call(p)
+D::__call(p)
+Call to private method A::p() from global scope
+C::__call(p)
+Call to private method B::p() from global scope
+D::__call(p)
+A::d
+A::d
+A::d
+E: Method A::d() is deprecated
+A::d
+E: Method A::d() is deprecated
+A::d
+closure
+anon
+closure
+done
+"#####
+    );
+}
+
+#[test]
+fn class_calls_of_instance_methods_match_php() {
+    // `parent::`/`self::`/`static::`/`A::` calls of methods that are not
+    // static, from subclasses' objects, an unrelated class, static context
+    // and rebound closures: the site's remembered method is used only with
+    // a `$this` that is an instance of the class.
+    assert_eq!(
+        run(r#####"<?php
+class A { public $n = 'A'; function __construct() { $this->n .= '+A'; } function who() { return 'A::who ' . static::class . ' ' . get_class($this); }
+  protected function prot() { return 'A::prot ' . static::class; } private function priv() { return 'A::priv'; }
+  function viaSelf() { return self::who() . '|' . self::prot() . '|' . self::priv(); } function viaStatic() { return static::who(); }
+  static function st() { return 'A::st ' . static::class; } function callA() { return A::who(); } }
+class B extends A { function __construct() { parent::__construct(); $this->n .= '+B'; } function who() { return 'B::who>' . parent::who(); } function viaParentProt() { return parent::prot(); } }
+class C extends B { function who() { return 'C::who>' . parent::who(); } }
+class X { function tryA() { try { return A::who(); } catch (Error $e) { return get_class($e) . ': ' . $e->getMessage(); } } }
+function run() {
+  $r = [];
+  foreach ([new A, new B, new C, new B, new A, new C] as $o) { $r[] = $o->n; $r[] = $o->who(); $r[] = $o->viaSelf(); $r[] = $o->viaStatic(); $r[] = $o->callA(); $r[] = $o->st(); if ($o instanceof B) $r[] = $o->viaParentProt(); }
+  return implode("\n", $r);
+}
+echo run(), "\n", run() === run() ? "stable\n" : "unstable\n";
+echo (new X)->tryA(), "\n", (new X)->tryA(), "\n";
+try { A::who(); } catch (Error $e) { echo get_class($e), ': ', $e->getMessage(), "\n"; }
+$f = function () { return A::who(); }; $g = Closure::bind($f, new C, C::class); echo $g(), "\n";
+$h = Closure::bind($f, new X, X::class); try { echo $h(), "\n"; } catch (Error $e) { echo $e->getMessage(), "\n"; }
+echo $g(), "\n";
+for ($i = 0; $i < 3000; $i++) { (new C)->who(); } echo "done\n";
+"#####),
+        r#####"A+A
+A::who A A
+A::who A A|A::prot A|A::priv
+A::who A A
+A::who A A
+A::st A
+A+A+B
+B::who>A::who B B
+A::who B B|A::prot B|A::priv
+B::who>A::who B B
+A::who B B
+A::st B
+A::prot B
+A+A+B
+C::who>B::who>A::who C C
+A::who C C|A::prot C|A::priv
+C::who>B::who>A::who C C
+A::who C C
+A::st C
+A::prot C
+A+A+B
+B::who>A::who B B
+A::who B B|A::prot B|A::priv
+B::who>A::who B B
+A::who B B
+A::st B
+A::prot B
+A+A
+A::who A A
+A::who A A|A::prot A|A::priv
+A::who A A
+A::who A A
+A::st A
+A+A+B
+C::who>B::who>A::who C C
+A::who C C|A::prot C|A::priv
+C::who>B::who>A::who C C
+A::who C C
+A::st C
+A::prot C
+stable
+Error: Non-static method A::who() cannot be called statically
+Error: Non-static method A::who() cannot be called statically
+Error: Non-static method A::who() cannot be called statically
+A::who C C
+Non-static method A::who() cannot be called statically
+A::who C C
+done
+"#####
+    );
+}

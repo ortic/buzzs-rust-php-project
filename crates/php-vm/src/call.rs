@@ -4937,10 +4937,22 @@ impl MethodCache {
         scope: Option<&Rc<Class>>,
         name: &ZStr,
     ) -> Option<Rc<Method>> {
+        self.get_ref(cls, scope.map(Rc::as_ptr), name).cloned()
+    }
+
+    /// [`MethodCache::get`] with the calling scope by address, borrowing
+    /// the method (no count taken).
+    #[inline]
+    pub(crate) fn get_ref(
+        &self,
+        cls: &Rc<Class>,
+        scope: Option<*const Class>,
+        name: &ZStr,
+    ) -> Option<&Rc<Method>> {
         let e = self.entries.get(Self::slot(cls, name))?.as_ref()?;
         let same_scope = match (scope, &e.scope) {
             (None, None) => true,
-            (Some(s), Some(w)) => std::ptr::eq(Rc::as_ptr(s), w.as_ptr()),
+            (Some(s), Some(w)) => std::ptr::eq(s, w.as_ptr()),
             _ => false,
         };
         let hit = std::ptr::eq(Rc::as_ptr(cls), e.class.as_ptr())
@@ -4948,7 +4960,7 @@ impl MethodCache {
             && e.name
                 .get(..usize::from(e.name_len))
                 .is_some_and(|n| n.eq_ignore_ascii_case(name.as_bytes()));
-        hit.then(|| e.method.clone())
+        hit.then_some(&e.method)
     }
 
     /// Remembers that `name` on an object of class `cls` called from
