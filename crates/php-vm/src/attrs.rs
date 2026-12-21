@@ -206,7 +206,7 @@ impl Vm {
     /// its hash among those of the two tables' names (a sorted index, made
     /// again when the tables change size), so a constant that is neither
     /// takes no lookup in either table.
-    fn const_filter_hit(&self, name: &ZStr) -> bool {
+    pub(crate) fn const_filter_hit(&self, name: &ZStr) -> bool {
         let total = self.deprecated_constants.len() + self.const_attributes.len();
         if total == 0 {
             return false;
