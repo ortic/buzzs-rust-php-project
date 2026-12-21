@@ -9135,3 +9135,41 @@ fint(): Return value must be of type int, string returned
 "#####
     );
 }
+
+#[test]
+fn typed_property_writes_of_objects_match_php() {
+    // Writes to class-typed properties: named classes, interfaces, `self`,
+    // `parent`, nullable and union types, coercion, references and statics,
+    // with their error messages.
+    assert_eq!(
+        run(r#####"<?php
+interface I {} class A implements I { public ?self $me = null; public A $a; public I|int $u = 0; public ?A $n = null; public int $i = 0; public float $f = 0.0; public string $s = ''; }
+class B extends A { public parent $p; public ?B $b = null; }
+$b = new B; $b->me = $b; $b->a = new B; $b->u = new A; $b->u = 5; $b->n = null; $b->p = new A; $b->b = $b;
+$b->i = "12"; $b->f = 3; $b->s = 4.5; var_dump($b->i, $b->f, $b->s, get_class($b->me), get_class($b->p));
+foreach ([['me', new stdClass], ['a', new stdClass], ['u', 'x'], ['p', 1], ['b', new A], ['i', 'zz']] as [$k, $v]) {
+  try { $b->$k = $v; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+}
+$r = &$b->i; try { $r = "nope"; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+class S { public static ?S $inst = null; public static int $c = 0; } S::$inst = new S; S::$c = "7"; var_dump(S::$c);
+try { S::$inst = new A; } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+for ($k = 0; $k < 2000; $k++) { $b->a = new A; $b->me = $b; } echo "ok\n";
+"#####),
+        r#####"int(12)
+float(3)
+string(3) "4.5"
+string(1) "B"
+string(1) "A"
+Cannot assign stdClass to property A::$me of type ?A
+Cannot assign stdClass to property A::$a of type A
+Cannot assign string to property A::$u of type I|int
+Cannot assign int to property B::$p of type A
+Cannot assign A to property B::$b of type ?B
+Cannot assign string to property A::$i of type int
+Cannot assign string to reference held by property A::$i of type int
+int(7)
+Cannot assign A to property S::$inst of type ?S
+ok
+"#####
+    );
+}

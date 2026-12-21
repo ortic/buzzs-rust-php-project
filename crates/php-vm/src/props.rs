@@ -275,7 +275,9 @@ impl Vm {
                                     e.lazy.borrow().as_ref().is_some_and(|i| {
                                         i.proxy
                                             && i.initialized
-                                            && i.instance.as_ref().is_some_and(|x| Obj::ptr_eq(x, o))
+                                            && i.instance
+                                                .as_ref()
+                                                .is_some_and(|x| Obj::ptr_eq(x, o))
                                     })
                                 })
                         })
@@ -528,7 +530,8 @@ impl Vm {
         let scope_ref = scope_ptr.map(|p| unsafe { &*p });
         let found = if cls.prop_map.is_empty()
             && (cls.flags & cflags::HAS_ANCESTOR_PRIVATE == 0
-                || scope_ref.is_none_or(|s| std::ptr::eq(s, Rc::as_ptr(cls)) || s.prop_map.is_empty()))
+                || scope_ref
+                    .is_none_or(|s| std::ptr::eq(s, Rc::as_ptr(cls)) || s.prop_map.is_empty()))
         {
             PropLookup::NotFound
         } else {
@@ -1062,8 +1065,23 @@ impl Vm {
         let Some(ty) = &pi.ty else {
             return Ok(v);
         };
-        let decl = self.class_by_name(&pi.class);
-        let called = o.map(|o| object::class_of(o).clone());
+        // The declaring class only for `self`/`parent`/`static` in the type
+        // (a lookup by name, ~280 instructions, on every typed write of an
+        // object; the error message names `pi.class` itself).
+        let refs = ty.class_refs();
+        let (decl, called) = if refs
+            .classes
+            .iter()
+            .chain(refs.intersections.iter().flatten())
+            .any(|c| !matches!(c, crate::types::ClassRef::Named(_)))
+        {
+            (
+                self.class_by_name(&pi.class),
+                o.map(|o| object::class_of(o).clone()),
+            )
+        } else {
+            (None, None)
+        };
         let ctx = TypeCtx {
             scope: decl.as_ref(),
             called: called.as_ref(),
@@ -1371,7 +1389,8 @@ impl Vm {
         let scope_ref = scope_ptr.map(|p| unsafe { &*p });
         let found = if cls.prop_map.is_empty()
             && (cls.flags & cflags::HAS_ANCESTOR_PRIVATE == 0
-                || scope_ref.is_none_or(|s| std::ptr::eq(s, Rc::as_ptr(cls)) || s.prop_map.is_empty()))
+                || scope_ref
+                    .is_none_or(|s| std::ptr::eq(s, Rc::as_ptr(cls)) || s.prop_map.is_empty()))
         {
             PropLookup::NotFound
         } else {
@@ -2411,7 +2430,10 @@ impl Vm {
         // is not public or a class with an ancestor's private one
         // (`lookup_prop_ref`): a dynamic or public property skips the walk.
         let needs_scope = cls.flags & cflags::HAS_ANCESTOR_PRIVATE != 0
-            || cls.prop_map.get(name).is_some_and(|pi| pi.visibility() != flags::PUBLIC);
+            || cls
+                .prop_map
+                .get(name)
+                .is_some_and(|pi| pi.visibility() != flags::PUBLIC);
         let scope = if needs_scope { self.scope() } else { None };
         let direct: Option<Option<Value>> = match self.lookup_prop(&cls, name, scope.as_ref()) {
             PropLookup::Found(pi) => {
