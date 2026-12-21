@@ -118,19 +118,24 @@ impl Vm {
 
     fn autoload(&mut self, name: &ZStr, lc: &ZStr) -> VmResult<()> {
         if self.autoloaders.is_empty() || self.autoloading.contains(lc) {
+            // (`EG(in_autoload)`: a class is not autoloaded again while
+            // its own autoload runs.)
             return Ok(());
         }
         if !is_valid_class_name(name.as_bytes()) {
             return Ok(());
         }
-        self.autoloading.insert(lc.clone());
+        self.autoloading.push(lc.clone());
         self.autoload_depths.push(self.frames.len());
         // `zend_lookup_class_ex`: no override while the loaders run.
         let previous = self.zend_filename_override.take();
         let r = self.run_class_loaders(name, lc);
         self.zend_filename_override = previous;
         self.autoload_depths.pop();
-        self.autoloading.remove(lc);
+        // Nested autoloads end innermost first.
+        if let Some(i) = self.autoloading.iter().rposition(|n| n == lc) {
+            self.autoloading.remove(i);
+        }
         r
     }
 
