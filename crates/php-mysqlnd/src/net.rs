@@ -26,6 +26,8 @@ use crate::stats::{inc_conn, Stat, Stats};
 
 /// Size of the packet header.
 pub const HEADER_SIZE: usize = 4;
+/// `MYSQLND_MIN_COMPRESS_LENGTH`: shorter packets are not worth deflating.
+const MIN_COMPRESS_LENGTH: usize = 100;
 /// Size of the extra compressed-protocol header.
 pub const COMPRESSED_HEADER_SIZE: usize = 3;
 
@@ -635,7 +637,7 @@ impl Net {
     }
 
     /// `write_compressed_packet`: wraps an already framed packet into a
-    /// compressed envelope. The payload is deflated when that fits in its
+    /// compressed envelope. A long enough payload is deflated when that fits in its
     /// own size (`mysqlnd_pfc::encode` into a `to_be_sent`-byte buffer);
     /// otherwise it goes verbatim with an uncompressed length of 0.
     fn write_compressed(&mut self, frame: &[u8]) -> bool {
@@ -648,11 +650,12 @@ impl Net {
             chunks.push(frame);
         }
         for c in chunks {
-            let z = inflate::compress(c);
-            let (payload, unc_len) = if z.len() <= c.len() {
-                (z.as_slice(), c.len())
-            } else {
-                (c, 0)
+            let z = (c.len() >= MIN_COMPRESS_LENGTH)
+                .then(|| inflate::compress(c))
+                .filter(|z| z.len() <= c.len());
+            let (payload, unc_len) = match &z {
+                Some(z) => (z.as_slice(), c.len()),
+                None => (c, 0),
             };
             #[allow(clippy::cast_possible_truncation)]
             let len = (payload.len() as u32).to_le_bytes();

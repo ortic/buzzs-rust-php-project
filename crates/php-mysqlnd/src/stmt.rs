@@ -655,7 +655,8 @@ impl Statement {
         conn.data().upsert.set_affected_rows_to_error();
         s.error_info.reset();
         conn.data().error_info.reset();
-        if s.state > StmtState::Initted {
+        // (An ID without the state: an earlier prepare failed half way.)
+        if s.state > StmtState::Initted || s.stmt_id != 0 {
             // destroy the previous statement and start afresh
             s.dtor(true);
             *s = StmtData {

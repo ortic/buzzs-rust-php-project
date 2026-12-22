@@ -966,7 +966,7 @@ impl ConnData {
         let key = match resp {
             Some(b) if b.len() >= 2 => Some(b[1..].to_vec()),
             Some(_) => {
-                diag::warn("Premature end of data (mysqlnd_wireprotocol.c:2120)");
+                diag::warn("Premature end of data (mysqlnd_wireprotocol.c:2123)");
                 diag::warn("SHA256_PK_REQUEST_RESPONSE packet shorter than expected");
                 None
             }
