@@ -827,7 +827,7 @@ impl Vm {
     /// the location is remembered.
     #[cold]
     #[inline(never)]
-    fn poll_pending_oom(&mut self, defers: bool) -> VmResult<()> {
+    pub(crate) fn poll_pending_oom(&mut self, defers: bool) -> VmResult<()> {
         if defers {
             if OOM_SITE.with(|s| s.borrow().is_none()) {
                 let site = self.current_location();
@@ -856,6 +856,7 @@ impl Vm {
             let r = self.error_at(crate::errors::level::ERROR, &over.to_string(), &file, line);
             self.reporting_oom = false;
             self.trampoline_entry = None;
+            self.oom_unwinds = r.is_err() && self.is_executing();
             r?;
         }
         Ok(())

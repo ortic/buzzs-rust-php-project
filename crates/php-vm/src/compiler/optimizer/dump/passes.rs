@@ -909,6 +909,7 @@ pub(crate) fn dfa(lines: &mut [ZLine], types: &Types, shape: &FuncShape) {
                 if !matches!(l.res, Z::Unused) =>
             {
                 arith_identity(&mut lines[i], types, i);
+                order_typed_add(&mut lines[i], types, i);
             }
             "ASSIGN" if matches!(l.res, Z::Unused) => {
                 let Z::Cv(c) = l.op1 else { continue };
@@ -1014,7 +1015,11 @@ fn arith_identity(l: &mut ZLine, types: &Types, i: usize) {
     };
     let zero = match lit.kind() {
         Kind::Int(&0) => exact == ty::LONG,
-        Kind::Float(f) => *f == 0.0 && exact == ty::DOUBLE,
+        // (`-0.0 + 0.0` and `-0.0 - -0.0` are `0.0`: only `x + -0.0` and
+        // `x - 0.0` are `x`.)
+        Kind::Float(f) => {
+            *f == 0.0 && f.is_sign_negative() == (l.op == "ADD") && exact == ty::DOUBLE
+        }
         _ => false,
     };
     let add_like = l.op == "ADD" || (l.op == "SUB" && !lit_first);
@@ -1033,6 +1038,30 @@ fn arith_identity(l: &mut ZLine, types: &Types, i: usize) {
         l.op = "ADD";
         l.op1 = x.clone();
         l.op2 = x;
+    }
+}
+
+/// `zend_vm_set_opcode_handler_ex` of an `ADD` of two longs or two
+/// doubles: a commutative specialisation, its operands put in the order
+/// `CV`, `TMP`, `CONST`.
+fn order_typed_add(l: &mut ZLine, types: &Types, i: usize) {
+    if l.op != "ADD" {
+        return;
+    }
+    let of = |z: &Z| match z {
+        Z::Const(v) => match v.kind() {
+            Kind::Int(_) => (0, ty::LONG),
+            Kind::Float(_) => (0, ty::DOUBLE),
+            _ => (0, 0),
+        },
+        Z::Tmp(_) => (1, z_type(z, &types.cv_in[i], &types.tmp)),
+        Z::Cv(_) => (2, z_type(z, &types.cv_in[i], &types.tmp)),
+        _ => (0, 0),
+    };
+    let ((k1, t1), (k2, t2)) = (of(&l.op1), of(&l.op2));
+    let (t1, t2) = (t1 & (ty::ANY | ty::UNDEF), t2 & (ty::ANY | ty::UNDEF));
+    if k1 < k2 && t1 == t2 && (t1 == ty::LONG || t1 == ty::DOUBLE) {
+        std::mem::swap(&mut l.op1, &mut l.op2);
     }
 }
 

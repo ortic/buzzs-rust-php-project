@@ -76,6 +76,7 @@ mod php_cli_tests {
     mod ops_after_throw;
     mod partial_application;
     mod pfa_const_args_opt;
+    mod php_src_december;
     mod preload_declared_classes;
     mod prop_refs;
     mod release;

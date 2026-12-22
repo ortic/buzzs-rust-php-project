@@ -267,7 +267,7 @@ fn parse_command_line(argv: &[Vec<u8>]) -> CommandLine {
 /// An allocation crossed the hard ceiling above `memory_limit`: PHP's
 /// message on stderr, then exit 137 without unwinding (as the `php` binary).
 fn hard_limit(e: php_memlimit::HardLimitExceeded) -> ! {
-    let _ = std::io::stderr().write_all(format!("{e} in Unknown on line 0\n").as_bytes());
+    php_vm::write_hard_limit_error(&e);
     // SAFETY: `_exit` terminates the process immediately; nothing here
     // relies on destructors or atexit handlers (PHP does the same).
     unsafe { libc::_exit(137) }

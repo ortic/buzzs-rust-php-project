@@ -173,7 +173,7 @@ fn version_banner() -> String {
 }
 
 fn hard_limit(e: php_memlimit::HardLimitExceeded) -> ! {
-    let _ = std::io::stderr().write_all(format!("{e} in Unknown on line 0\n").as_bytes());
+    php_vm::write_hard_limit_error(&e);
     // SAFETY: `_exit` ends the process at once; nothing relies on
     // destructors or atexit handlers (PHP does the same).
     unsafe { libc::_exit(137) }

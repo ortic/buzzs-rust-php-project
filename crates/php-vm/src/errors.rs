@@ -90,6 +90,46 @@ fn is_fatal(l: i64) -> bool {
     matches!(l, 1 | 4 | 16 | 64 | 256 | 4096)
 }
 
+thread_local! {
+    /// Where the allocation running now would be reported to exceed the
+    /// hard memory limit ([`at_hard_limit_site`]).
+    static HARD_LIMIT_SITE: std::cell::RefCell<Option<(ZStr, u32)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f`, a large allocation made at `site`: the hard memory limit's
+/// message (`zend_mm_hard_limit_error`), written from within the allocator,
+/// names it.
+pub(crate) fn at_hard_limit_site<T>(site: (ZStr, u32), f: impl FnOnce() -> T) -> T {
+    HARD_LIMIT_SITE.with(|s| *s.borrow_mut() = Some(site));
+    let r = f();
+    HARD_LIMIT_SITE.with(|s| *s.borrow_mut() = None);
+    r
+}
+
+/// The file and line for the hard memory limit's message: those of
+/// [`at_hard_limit_site`], else "Unknown" and 0.
+#[must_use]
+fn hard_limit_location() -> (Vec<u8>, u32) {
+    HARD_LIMIT_SITE.with(|s| {
+        s.try_borrow().ok().and_then(|s| s.clone()).map_or_else(
+            || (b"Unknown".to_vec(), 0),
+            |(f, l)| (f.as_bytes().to_vec(), l),
+        )
+    })
+}
+
+/// `zend_mm_hard_limit_error`: `message` with [`hard_limit_location`] on
+/// standard error.
+pub fn write_hard_limit_error(message: &dyn std::fmt::Display) {
+    use std::io::Write;
+    let (file, line) = hard_limit_location();
+    let mut m = format!("{message} in ").into_bytes();
+    m.extend_from_slice(&file);
+    m.extend_from_slice(format!(" on line {line}\n").as_bytes());
+    let _ = std::io::stderr().write_all(&m);
+}
+
 impl Vm {
     /// The file and line of the currently executing user code ("Unknown"
     /// on line 0 when none is: `php_error_cb`'s).
@@ -643,9 +683,16 @@ impl Vm {
             if self.error_reporting & level != 0
                 || level & (level::CORE_ERROR | level::CORE_WARNING) != 0
             {
+                let before = self.pending_throw.is_some();
                 self.error_msg_html_ready = html_ready;
                 self.display_error(level, msg, file, line);
                 self.error_msg_html_ready = false;
+                // An output callback the message went to failed: a fatal
+                // error left it (`zend_bailout()`), an exception is
+                // pending for the op that raised this error.
+                if !before && !is_fatal(level) {
+                    self.take_pending_throw()?;
+                }
             }
         }
         if is_fatal(level) {

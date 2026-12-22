@@ -823,6 +823,7 @@ impl OutputHost for Vm {
         // Kept in a local and stored last: the user exception handler run
         // below may start and flush buffers of its own, re-entering this.
         let mut threw = false;
+        self.oom_unwinds = false;
         // Named native handlers (`php_output_handler_alias`).
         let alias = match callback.kind() {
             Kind::Str(n) => self.output_handler_aliases.get(n).copied(),
@@ -878,8 +879,11 @@ impl OutputHost for Vm {
         // Return values can release captured objects while OG(running) is set.
         self.release_output_destructors();
         // Native callbacks may only record an OOM until they return.
+        // The call then has no value, as one that threw.
         if let Err(t) = self.raise_pending_oom() {
             self.pending_throw = Some(t);
+            self.output_handler_threw = true;
+            return None;
         }
         self.output_handler_threw = threw;
         output
@@ -925,7 +929,7 @@ impl OutputHost for Vm {
         // fails and the stack unwinds normally. Only a frameless exit (at
         // shutdown) bails out like a fatal.
         match self.pending_throw {
-            Some(Throw::Fatal) => true,
+            Some(Throw::Fatal) => !self.oom_unwinds,
             Some(Throw::Exit) => self.frames.is_empty(),
             _ => false,
         }

@@ -83,6 +83,7 @@ pub mod zend_opcode;
 pub mod zend_opt;
 
 pub use auto_globals::{AutoGlobalCallback, AUTO_GLOBAL_NAMES};
+pub use errors::write_hard_limit_error;
 pub use exec::{oom_pending, set_thread_stack_hint, try_reserve_memory};
 pub use persistence::{
     publish_shared_preload, set_shared_preload, PersistentDeclarations, PreloadInfo, SharedPreload,
@@ -327,6 +328,7 @@ impl Vm {
             end_usage: 0,
             request_ending: false,
             pending_throw: None,
+            oom_unwinds: false,
             server_input_filter_keys: None,
             output_handler_threw: false,
             script_path: ZStr::empty(),

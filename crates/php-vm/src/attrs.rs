@@ -81,7 +81,11 @@ impl Vm {
                 let Some(p) = m.func.params().iter().position(|p| p.name == k) else {
                     return Err(self.make_throw(
                         "Error",
-                        &format!("Unknown named parameter ${}", k.to_string_lossy()),
+                        &crate::call::unknown_named_message(
+                            &k,
+                            m.func.params().iter().map(|p| &p.name),
+                            |i| call.args.get(i).is_some_and(Value::is_def),
+                        ),
                     ));
                 };
                 if call.args.len() <= p {

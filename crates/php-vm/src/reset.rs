@@ -478,6 +478,7 @@ impl Vm {
         self.exit_status = 0;
         self.shutdown_functions.clear();
         self.pending_throw = None;
+        self.oom_unwinds = false;
         self.script_path = ZStr::empty();
         self.argv.clear();
         self.depth = 0;

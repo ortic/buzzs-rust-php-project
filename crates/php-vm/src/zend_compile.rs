@@ -1528,25 +1528,24 @@ impl ZendCompile {
             n => n,
         };
         let arg = self.znode_expr(operand, left.span);
-        let call = match pipe_partial_apply(right, &arg) {
-            Some(call) => call,
-            None => {
-                let callable = self.compile_expr(right)?;
-                let callee = self.znode_expr(callable, right.span);
-                Expr::new(
-                    ExprKind::Call {
-                        callee: Box::new(Callee::Expr(callee)),
-                        args: Box::new(ArgList {
-                            args: vec![Arg {
-                                kind: ArgKind::Positional(arg),
-                                span: left.span,
-                            }],
-                            span,
-                        }),
-                    },
-                    span,
-                )
-            }
+        let call = if let Some(call) = pipe_partial_apply(&self.ns, right, &arg) {
+            call
+        } else {
+            let callable = self.compile_expr(right)?;
+            let callee = self.znode_expr(callable, right.span);
+            Expr::new(
+                ExprKind::Call {
+                    callee: Box::new(Callee::Expr(callee)),
+                    args: Box::new(ArgList {
+                        args: vec![Arg {
+                            kind: ArgKind::Positional(arg),
+                            span: left.span,
+                        }],
+                        span,
+                    }),
+                },
+                span,
+            )
         };
         self.func_arg = fa;
         self.send_arg = send;
@@ -1621,7 +1620,9 @@ impl ZendCompile {
                 self.compile_assign_to(target, AssignSrc::Expr(value), e.span.line)
             }
             ExprKind::AssignRef { target, value } => {
-                self.compile_assign_ref(target, RefSrc::Expr(value), e.span.line)
+                let r = self.compile_assign_ref(target, RefSrc::Expr(value), e.span.line)?;
+                // Its value read (`BP_VAR_R`): dereferenced.
+                Ok(self.emit_op(op::QM_ASSIGN, r, Znode::Unused, true).1)
             }
             ExprKind::Binary {
                 op: bop @ (BinaryOp::BoolAnd | BinaryOp::BoolOr),
@@ -2563,6 +2564,18 @@ impl ZendCompile {
                         match &v.kind {
                             ExprKind::Var(VarName::Name(n)) if is_simple_cv(&n.name) => {
                                 Znode::Cv(self.lookup_cv(&n.name))
+                            }
+                            ExprKind::Var(VarName::Name(n)) if &*n.name == b"this" => {
+                                let (at, _) = self.emit_op(
+                                    op::FETCH_THIS,
+                                    Znode::Unused,
+                                    Znode::Unused,
+                                    false,
+                                );
+                                let r = self.get_temporary_variable();
+                                (self.ops[at].result_type, self.ops[at].result) =
+                                    (crate::zend_op::IS_VAR, r);
+                                Znode::Var(r)
                             }
                             // (A nullsafe chain is a compile error: the old
                             // compiler's.)
@@ -4180,7 +4193,9 @@ impl ZendCompile {
             }
             // `zend_compile_assign_ref` for a type that is not `BP_VAR_R`:
             // the `VAR` its op left.
-            ExprKind::AssignRef { .. } if mode != FETCH_FUNC_ARG => self.compile_expr(e),
+            ExprKind::AssignRef { target, value } if mode != FETCH_FUNC_ARG => {
+                self.compile_assign_ref(target, RefSrc::Expr(value), e.span.line)
+            }
             // `zend_compile_var_inner`'s default: an expression that is no
             // variable (a class constant's element passed to an unknown
             // callee) compiled as one for `BP_VAR_FUNC_ARG`. (For writing it
@@ -7085,7 +7100,13 @@ impl ZendCompile {
         // `ZEND_INIT_DYNAMIC_CALL` at run time here, as an array callee
         // is.)
         if let Znode::Const(v) = &node {
-            if let Some(s) = v.as_str().filter(|s| !names_static_method(s.as_bytes())) {
+            // (`name_is_expr`: a function that forbids dynamic calls is
+            // called as one by a constant expression, `(A::EXTRACT)($x)`,
+            // but not by a literal.)
+            if let Some(s) = v.as_str().filter(|s| {
+                !names_static_method(s.as_bytes())
+                    && (!forbids_dynamic_calls(s.as_bytes()) || callee.literal_string().is_some())
+            }) {
                 let lc = ZStr::from(s.as_bytes().to_ascii_lowercase());
                 let name = s.as_bytes().to_vec();
                 return self.compile_call_by_name(&name, lc, None, args);
@@ -7901,6 +7922,15 @@ impl ZendCompile {
                 self.compile_list_assign_expr(items, *syntax, value, true)
                     .map(drop)
             }
+            StmtKind::Expr(Expr {
+                kind: ExprKind::AssignRef { target, value },
+                span,
+            }) => {
+                // `zend_compile_assign_ref` with no result: nothing to
+                // dereference.
+                let n = self.compile_assign_ref(target, RefSrc::Expr(value), span.line)?;
+                self.do_free(&n)
+            }
             StmtKind::Expr(e) => {
                 let n = self.compile_expr(e)?;
                 self.do_free(&n)
@@ -8434,9 +8464,25 @@ impl ZendCompile {
                                     e.span.line,
                                 ));
                             }
-                            match self.compile_send_ref_var(e)? {
-                                Some(v) => (v, 0),
-                                None => return Err(unsup()),
+                            // `$this` (`zend_compile_simple_var`): the
+                            // object fetched into a `VAR`.
+                            if matches!(&e.kind, ExprKind::Var(VarName::Name(n)) if &*n.name == b"this")
+                            {
+                                let (at, _) = self.emit_op(
+                                    op::FETCH_THIS,
+                                    Znode::Unused,
+                                    Znode::Unused,
+                                    false,
+                                );
+                                let r = self.get_temporary_variable();
+                                (self.ops[at].result_type, self.ops[at].result) =
+                                    (crate::zend_op::IS_VAR, r);
+                                (Znode::Var(r), 0)
+                            } else {
+                                match self.compile_send_ref_var(e)? {
+                                    Some(v) => (v, 0),
+                                    None => return Err(unsup()),
+                                }
                             }
                         }
                         _ if is_call(e) => {
@@ -11433,11 +11479,11 @@ impl ZendCompile {
                 return None;
             }
         }
-        // (A literal that is no array: `goto fail`, the ordinary call.)
-        if matches!(
-            array.kind,
-            ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::String(_)
-        ) {
+        // (An array known now to be none: the ordinary call.)
+        if self
+            .eval_const_expr(array)
+            .is_some_and(|v| v.ty() != php_runtime::ty::ARRAY)
+        {
             return None;
         }
         let line = self.line;
@@ -11445,7 +11491,7 @@ impl ZendCompile {
         // `zend_partial_apply` declines it (`assert()`, more than one
         // placeholder, a variadic placeholder after named arguments): the
         // ordinary call.
-        pipe_partial_apply(callback, &Expr::new(ExprKind::Int(0), span))?;
+        pipe_partial_apply(&self.ns, callback, &Expr::new(ExprKind::Int(0), span))?;
         let ops_before = self.ops.len();
         let t_before = self.t;
         let r = (|| -> R<Option<Znode>> {
@@ -11484,7 +11530,7 @@ impl ZendCompile {
             };
             let value = self.get_temporary_variable();
             let value_expr = self.znode_expr(Znode::Tmp(value), span);
-            let Some(call) = pipe_partial_apply(callback, &value_expr) else {
+            let Some(call) = pipe_partial_apply(&self.ns, callback, &value_expr) else {
                 return Err(unsup());
             };
             let arr = self.compile_expr(array)?;
@@ -11496,7 +11542,7 @@ impl ZendCompile {
                         self.t = t_before;
                         return Ok(None);
                     }
-                    return Err(unsup());
+                    // Else the `ZEND_TYPE_ASSERT` below throws.
                 }
             }
             // `ZEND_TYPE_ASSERT`: argument 2 of `array_map()` an array.
@@ -13314,6 +13360,22 @@ fn names_static_method(s: &[u8]) -> bool {
         .is_some_and(|i| i > 0 && s[i - 1] == b':')
 }
 
+/// `zend_func_forbids_dynamic_calls`: the internal functions whose stubs
+/// have `@forbid-dynamic-calls`.
+fn forbids_dynamic_calls(name: &[u8]) -> bool {
+    let name = name.strip_prefix(b"\\").unwrap_or(name);
+    [
+        &b"compact"[..],
+        b"extract",
+        b"func_get_arg",
+        b"func_get_args",
+        b"func_num_args",
+        b"get_defined_vars",
+    ]
+    .iter()
+    .any(|f| name.eq_ignore_ascii_case(f))
+}
+
 /// `zend_partial_apply` with the call it gives: `callable` is a call of a
 /// function, a static or an instance method written as a first-class
 /// callable or a partial application with exactly one placeholder (`f(...)`,
@@ -13321,7 +13383,7 @@ fn names_static_method(s: &[u8]) -> bool {
 /// placeholder's place. `None` for anything else: more than one
 /// placeholder, a variadic placeholder after a named argument, and a call
 /// of `assert` by name (whose compile adds a message operand).
-fn pipe_partial_apply(callable: &Expr, pipe_arg: &Expr) -> Option<Expr> {
+fn pipe_partial_apply(ns: &NsCtx, callable: &Expr, pipe_arg: &Expr) -> Option<Expr> {
     use php_parser::ast::{Arg, ArgKind, ArgList, Callee};
     let args = match &callable.kind {
         ExprKind::Call { args, .. } | ExprKind::StaticCall { args, .. } => args,
@@ -13337,13 +13399,21 @@ fn pipe_partial_apply(callable: &Expr, pipe_arg: &Expr) -> Option<Expr> {
     }
     // `zend_is_pipe_optimizable_callable_name`.
     if let ExprKind::Call { callee, .. } = &callable.kind {
-        let named_assert = match &**callee {
-            Callee::Name(n) => n.name.eq_ignore_ascii_case(b"assert"),
-            Callee::Expr(x) => {
-                matches!(&x.kind, ExprKind::String(s) if s.eq_ignore_ascii_case(b"assert"))
+        // (`assert()` adds a message operand; a function that forbids
+        // dynamic calls must not become a direct one.)
+        let optimizable =
+            |n: &[u8]| !n.eq_ignore_ascii_case(b"assert") && !forbids_dynamic_calls(n);
+        let ok = match &**callee {
+            Callee::Name(n) => {
+                let (resolved, fully_qualified) = ns.resolve_function_name(n);
+                optimizable(&resolved)
+                    && (fully_qualified || ns.current.is_none() || optimizable(&n.name))
             }
+            Callee::Expr(x) => x
+                .literal_string()
+                .is_none_or(|s| optimizable(s.strip_prefix(b"\\").unwrap_or(&s))),
         };
-        if named_assert {
+        if !ok {
             return None;
         }
     }

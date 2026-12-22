@@ -788,7 +788,11 @@ pub(crate) fn bind_args(
                 if !call.func.is_variadic() {
                     return Err(vm.make_throw(
                         "Error",
-                        &format!("Unknown named parameter ${}", k.to_string_lossy()),
+                        &crate::call::unknown_named_message(
+                            &k,
+                            call.func.params().iter().map(|p| &p.name),
+                            |i| call.args.get(i).is_some_and(Value::is_def),
+                        ),
                     ));
                 }
                 call.named_mut().push((k, v));

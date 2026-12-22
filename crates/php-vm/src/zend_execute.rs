@@ -4198,7 +4198,15 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
             crate::place::RSeg::Dim(d)
         };
         drop(held);
-        let pending_value = if undef_data && pending_dim.is_some() {
+        // (Also the value of an array's write, and of one made of a
+        // `null` or `false` container: the offset is looked up, with its
+        // warnings, before the value is read.)
+        let of_array = T2 != IS_UNUSED
+            && matches!(
+                (*zval_deref(c)).ty(),
+                ty::ARRAY | ty::UNDEF | ty::NULL | ty::FALSE
+            );
+        let pending_value = if undef_data && (pending_dim.is_some() || of_array) {
             Some(cv_name(ex, (*data).op1))
         } else {
             None
@@ -4207,7 +4215,23 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
         // while the assignment goes on with `null` (its own error chained
         // to it); a scalar container is refused before the value is read.
         let mut prev = None;
-        if undef_data && T2 != IS_UNUSED && pending_value.is_none() && !scalar_container(c) {
+        // (So is a string offset that is none.)
+        let refused = || {
+            scalar_container(c)
+                || (*zval_deref(c)).ty() == ty::STRING
+                    && match &seg {
+                        crate::place::RSeg::Dim(d) => match d.kind() {
+                            php_runtime::Kind::Array(_) | php_runtime::Kind::Object(_) => true,
+                            php_runtime::Kind::Str(s) => !matches!(
+                                php_runtime::numeric::is_numeric_string(s.as_bytes(), true),
+                                Some(php_runtime::numeric::Number::Int(_))
+                            ),
+                            _ => false,
+                        },
+                        _ => false,
+                    }
+        };
+        if undef_data && T2 != IS_UNUSED && pending_value.is_none() && !refused() {
             match zval_undefined_cv(vm, ex, data, (*data).op1) {
                 Ok(()) => {}
                 Err(Throw::Exception(p)) => prev = Some(p),
@@ -4245,7 +4269,7 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
         let r = if let Some(src) = deferred {
             drop(value);
             vm.descend_slot_deref(slot, std::slice::from_ref(&seg), src)?
-        } else if pending_dim.is_some() {
+        } else if pending_dim.is_some() || pending_value.is_some() {
             vm.zend_walk_slot(
                 slot,
                 vec![seg],
@@ -14934,6 +14958,9 @@ unsafe fn zend_concat_handler<const T1: u8, const T2: u8>(
                 ptr::write(ex_var(ex, (*opline).result), r);
                 return next(opline);
             }
+            if php_runtime::hint::unexpected(a.len() + b.len() > BIG_CONCAT) {
+                return concat_big::<T1, T2>(vm, ex, opline, op1, op2);
+            }
             // A temporary string held nowhere else grows in place
             // (`zend_string_extend` in `ZEND_CONCAT`): only `b` is copied.
             if T1 & (IS_TMP_VAR | IS_VAR) != 0 && a.is_counted() && a.refcount() == 1 {
@@ -14959,6 +14986,61 @@ unsafe fn zend_concat_handler<const T1: u8, const T2: u8>(
             return next(opline);
         }
         concat_slow::<T1, T2>(vm, ex, opline, op1, op2)
+    }
+}
+
+/// The length of a concatenation's result from which its allocation is
+/// taken for one that may exceed `memory_limit`.
+const BIG_CONCAT: usize = 1 << 20;
+
+/// `ZEND_CONCAT` of two strings into a long one: a memory limit it
+/// exceeds is reported with this op's line, also when a later poll
+/// raises it. (C names the last op it saved, which may be the
+/// function's first.)
+#[cold]
+#[inline(never)]
+unsafe fn concat_big<const T1: u8, const T2: u8>(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    op1: *mut Value,
+    op2: *mut Value,
+) -> Body {
+    // SAFETY: the op's operands, two strings, and result slot.
+    unsafe {
+        (*ex).opline = opline.cast();
+        let own = T1 & (IS_TMP_VAR | IS_VAR) != 0
+            && (*op1)
+                .as_str()
+                .is_some_and(|a| a.is_counted() && a.refcount() == 1);
+        let a = if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+            ptr::replace(op1, Value::UNDEF)
+        } else {
+            (*op1).clone()
+        };
+        let b = if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+            ptr::replace(op2, Value::UNDEF)
+        } else {
+            (*op2).clone()
+        };
+        let (php_runtime::Owned::Str(a), php_runtime::Owned::Str(b)) =
+            (a.into_owned(), b.into_owned())
+        else {
+            unreachable!("two strings")
+        };
+        let r = crate::errors::at_hard_limit_site(vm.current_location(), || {
+            if own {
+                a.concat_owned_str(&b)
+            } else {
+                ZStr::concat_str(&a, &b)
+            }
+        });
+        ptr::write(ex_var(ex, (*opline).result), Value::Str(r));
+        if php_memlimit::is_pending() {
+            // Raised at the next interrupt check, with this line.
+            vm.poll_pending_oom(true)?;
+        }
+        next(opline)
     }
 }
 
@@ -30510,20 +30592,28 @@ unsafe fn zend_handle_named_arg_at(
     // SAFETY: the caller's.
     unsafe {
         let Some(offset) = zend_get_arg_offset_by_name(*call_ptr, name) else {
-            return Err(unknown_named_parameter(vm, name));
+            return Err(unknown_named_parameter(vm, *call_ptr, name));
         };
         named_arg_slot(vm, call_ptr, name, offset, false)
     }
 }
 
-/// `Unknown named parameter $name`.
+/// `zend_unknown_named_arg` of the pending call `call`.
+///
+/// # Safety
+/// `call` is a pending call frame.
 #[cold]
 #[inline(never)]
-fn unknown_named_parameter(vm: &mut Vm, name: &ZStr) -> Throw {
-    vm.throw_error(
-        "Error",
-        &format!("Unknown named parameter ${}", name.to_string_lossy()),
-    )
+unsafe fn unknown_named_parameter(vm: &mut Vm, call: *mut ExecuteData, name: &ZStr) -> Throw {
+    // SAFETY: the caller's; the arguments passed so far are in the slots.
+    let msg = unsafe {
+        let (params, _) = call_params(call);
+        let argc = (*call).num_args() as usize;
+        crate::call::unknown_named_message(name, params.iter().map(|p| &p.name), |i| {
+            i < argc && (*ExecuteData::var_num(call, i)).is_def()
+        })
+    };
+    vm.throw_error("Error", &msg)
 }
 
 /// [`zend_handle_named_arg`] of a named send with its two run-time cache
@@ -30564,7 +30654,7 @@ unsafe fn zend_handle_named_arg_cached(
                     }
                     named_arg_slot(vm, &mut call, name, offset, false)
                 }
-                None => Err(unknown_named_parameter(vm, name)),
+                None => Err(unknown_named_parameter(vm, call, name)),
             }
         };
         (*ex).call = call;

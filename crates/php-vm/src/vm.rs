@@ -4670,6 +4670,10 @@ pub struct Vm {
     pub request_ending: bool,
     /// Exceptions/bailouts raised inside runtime callbacks.
     pub pending_throw: Option<Throw>,
+    /// The last memory-limit fatal was raised while code was executing:
+    /// it unwinds the stack like `exit` (`zend_throw_unwind_exit()` in
+    /// `zend_handle_delayed_oom`), where another fatal error bails out.
+    pub(crate) oom_unwinds: bool,
     /// The `$_SERVER` keys the SAPI registers through
     /// `sapi_module.input_filter` (what `filter.default` filters): `None`
     /// when it passes every variable it registers through the filter,

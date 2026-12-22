@@ -4569,7 +4569,11 @@ impl Vm {
                     std::hint::cold_path();
                     return Err(self.make_throw(
                         "Error",
-                        &format!("Unknown named parameter ${}", k.to_string_lossy()),
+                        &unknown_named_message(
+                            &k,
+                            call.func.params().iter().map(|p| &p.name),
+                            |i| call.args.get(i).is_some_and(Value::is_def),
+                        ),
                     ));
                 }
                 call.named_mut().push((k, v));
@@ -5363,6 +5367,36 @@ fn builtin_param_type_name(ty: &crate::types::TypeDecl) -> String {
         return if ty.allows_null() { "?array" } else { "array" }.to_owned();
     }
     ty.to_php_string()
+}
+
+/// `zend_unknown_named_arg`: the message for a named argument no parameter
+/// has, with the one parameter whose name differs only in case, when there
+/// is one and `passed` says it is not passed yet. `params` are those of a
+/// function that is not variadic.
+pub(crate) fn unknown_named_message<'a>(
+    name: &ZStr,
+    params: impl Iterator<Item = &'a ZStr>,
+    passed: impl Fn(usize) -> bool,
+) -> String {
+    let mut suggestion = None;
+    for (i, p) in params.enumerate() {
+        if !p.eq_ignore_ascii_case(name.as_bytes()) {
+            continue;
+        }
+        if suggestion.is_some() || passed(i) {
+            suggestion = None;
+            break;
+        }
+        suggestion = Some(p);
+    }
+    let unknown = format!("Unknown named parameter ${}", name.to_string_lossy());
+    match suggestion {
+        Some(p) => format!(
+            "{unknown}, the parameter ${} differs only in case",
+            p.to_string_lossy()
+        ),
+        None => unknown,
+    }
 }
 
 #[cfg(test)]
