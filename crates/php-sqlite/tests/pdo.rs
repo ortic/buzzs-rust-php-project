@@ -131,7 +131,7 @@ impl Core {
         input: Option<Vec<(Result<i64, &str>, Value)>>,
     ) -> Result<(), CoreError> {
         if self.executed {
-            self.stmt.cursor_closer();
+            self.stmt.cursor_closer(&mut Cx::new(h)).unwrap();
         }
         self.incomplete = true;
         let mut cx = Cx::new(h);
@@ -167,7 +167,7 @@ impl Core {
         if let Some(x) = cx.take_exception() {
             return Err(CoreError::Throw(x));
         }
-        let info = r.map_err(CoreError::Sql)?;
+        let info = r.map_err(CoreError::Hook)?;
         self.columns = info.column_count;
         self.executed = true;
         self.incomplete = false;
@@ -184,7 +184,7 @@ impl Core {
         if let Some(x) = cx.take_exception() {
             return Err(CoreError::Throw(x));
         }
-        if !r.map_err(CoreError::Sql)? {
+        if !r.map_err(CoreError::Hook)? {
             return Ok(None);
         }
         let row = (0..self.columns)

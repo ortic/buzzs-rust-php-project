@@ -441,7 +441,7 @@ impl Iconv {
                 out_charset = cs;
             }
         }
-        let line_len = prefs.line_length.unwrap_or(76);
+        let line_len = prefs.line_length.unwrap_or(76).max(0);
         let lfchars = prefs.line_break_chars.as_deref().unwrap_or(b"\r\n");
         #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
         let max_line_len = line_len as u64 as usize;

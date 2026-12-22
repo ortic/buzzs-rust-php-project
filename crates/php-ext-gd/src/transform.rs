@@ -617,6 +617,9 @@ fn ttftext(vm: &mut Vm, a: &Args, draw: bool) -> VmResult<Value> {
     if !size.is_finite() {
         return Err(a.value_error(vm, base + 1, "must be finite"));
     }
+    if !angle.is_finite() {
+        return Err(a.value_error(vm, base + 2, "must be finite"));
+    }
     let angle = angle * (std::f64::consts::PI / 180.0);
     let mut linespacing = None;
     if let Some(Owned::Array(ext)) = a.get(ext_idx).map(Value::into_owned) {

@@ -240,7 +240,10 @@ impl StmtDriver for SqliteStmt {
         executed: bool,
         _active_query: Option<&ZStr>,
     ) -> Result<ExecuteInfo, DriverError> {
-        let info = self.stmt.execute(cx, executed).map_err(state)?;
+        let info = self
+            .stmt
+            .execute(cx, executed)
+            .map_err(|e| hook_error(&e))?;
         Ok(ExecuteInfo {
             column_count: info.column_count,
             row_count: info.row_count,
@@ -248,7 +251,7 @@ impl StmtDriver for SqliteStmt {
     }
 
     fn fetch(&self, cx: &mut DriverCx<'_>, _ori: i64, _offset: i64) -> Result<bool, DriverError> {
-        self.stmt.fetch(cx).map_err(state)
+        self.stmt.fetch(cx).map_err(|e| hook_error(&e))
     }
 
     fn describe(&self, _cx: &mut DriverCx<'_>, colno: i64) -> Result<ColumnData, DriverError> {
@@ -327,8 +330,7 @@ impl StmtDriver for SqliteStmt {
         )
     }
 
-    fn cursor_closer(&self, _cx: &mut DriverCx<'_>) -> Option<Result<(), DriverError>> {
-        self.stmt.cursor_closer();
-        Some(Ok(()))
+    fn cursor_closer(&self, cx: &mut DriverCx<'_>) -> Option<Result<(), DriverError>> {
+        Some(self.stmt.cursor_closer(cx).map_err(|e| hook_error(&e)))
     }
 }

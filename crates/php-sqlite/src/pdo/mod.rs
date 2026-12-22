@@ -436,12 +436,18 @@ impl Handle {
     /// SQLSTATE.
     fn error(&self) -> SqlState {
         let code = self.conn.errcode();
-        let mut einfo = self.einfo.borrow_mut();
-        einfo.errcode = code;
         if code == SQLITE_OK {
+            self.einfo.borrow_mut().errcode = code;
             return SqlState::NONE;
         }
-        einfo.errmsg = Some(self.conn.errmsg());
+        self.record(code, self.conn.errmsg())
+    }
+
+    /// `_pdo_sqlite_error_code()` for an error.
+    fn record(&self, code: i32, message: Vec<u8>) -> SqlState {
+        let mut einfo = self.einfo.borrow_mut();
+        einfo.errcode = code;
+        einfo.errmsg = Some(message);
         sqlstate_for(code)
     }
 
@@ -911,7 +917,8 @@ pub struct PdoSqliteStmt {
 
 impl PdoSqliteStmt {
     /// `pdo_sqlite_stmt_execute()`. `executed` is `stmt->executed`.
-    pub fn execute(&self, cx: &mut Cx<'_>, executed: bool) -> Result<ExecuteInfo, SqlState> {
+    pub fn execute(&self, cx: &mut Cx<'_>, executed: bool) -> Result<ExecuteInfo, HookError> {
+        self.refuse_while_stepping(cx, "Cannot execute a PDOStatement while it is executing")?;
         if executed && !self.done.get() {
             self.stmt.reset();
         }
@@ -936,16 +943,49 @@ impl PdoSqliteStmt {
             }
             _ => {
                 stmt.reset();
-                Err(self.h.error())
+                Err(HookError::Driver(self.h.error()))
             }
         }
     }
 
+    /// The error of a callback of the running statement that uses the
+    /// statement again (`S->stepping`).
+    fn refuse_while_stepping(&self, cx: &mut Cx<'_>, message: &str) -> Result<(), HookError> {
+        if self.stmt.is_stepping() {
+            cx.throw(PhpError::new(ExceptionClass::Error, message, 0));
+            return Err(HookError::Silent);
+        }
+        Ok(())
+    }
+
+    /// `pdo_sqlite_bind_string()`: a value `SQLite` finds too long is bound
+    /// as `NULL` and reported.
+    fn bind_string(&self, idx: i64, value: &[u8], blob: bool) -> Result<(), HookError> {
+        let rc = if i32::try_from(value.len()).is_err() {
+            SQLITE_TOOBIG
+        } else if blob {
+            self.stmt.bind_blob(idx, value)
+        } else {
+            self.stmt.bind_text(idx, value)
+        };
+        if rc == SQLITE_OK {
+            return Ok(());
+        }
+        Err(HookError::Driver(
+            if rc == SQLITE_TOOBIG && self.stmt.bind_null(idx) == SQLITE_OK {
+                self.h.record(SQLITE_TOOBIG, ffi::errstr(SQLITE_TOOBIG))
+            } else {
+                self.h.error()
+            },
+        ))
+    }
+
     /// `pdo_sqlite_stmt_fetch()`: `Ok(false)` when there are no more rows.
-    pub fn fetch(&self, cx: &mut Cx<'_>) -> Result<bool, SqlState> {
+    pub fn fetch(&self, cx: &mut Cx<'_>) -> Result<bool, HookError> {
         if self.stmt.is_null() {
             return Ok(false);
         }
+        self.refuse_while_stepping(cx, "Cannot fetch from a PDOStatement while it is executing")?;
         if self.pre_fetched.get() {
             self.pre_fetched.set(false);
             return Ok(true);
@@ -965,7 +1005,7 @@ impl PdoSqliteStmt {
                 if rc == SQLITE_ERROR {
                     stmt.reset();
                 }
-                Err(self.h.error())
+                Err(HookError::Driver(self.h.error()))
             }
         }
     }
@@ -1018,6 +1058,7 @@ impl PdoSqliteStmt {
         if event != ParamEvent::ExecPre {
             return Ok(());
         }
+        self.refuse_while_stepping(cx, "Cannot execute a PDOStatement while it is executing")?;
         if executed && !self.done.get() {
             self.stmt.reset();
             self.done.set(true);
@@ -1082,29 +1123,23 @@ impl PdoSqliteStmt {
                         s.into_bytes()
                     }
                 };
-                if self.stmt.bind_blob(idx, &bytes) == SQLITE_OK {
-                    Ok(())
-                } else {
-                    Err(HookError::Silent)
-                }
+                self.bind_string(idx, &bytes, true)
             }
             _ => {
                 let v = param.parameter.deref();
-                let rc = if v.is_null() {
-                    self.stmt.bind_null(idx)
-                } else {
-                    let r = v.to_zstr(cx.host());
-                    let Some(s) = cx.check(r) else {
-                        return Err(HookError::Silent);
+                if v.is_null() {
+                    return if self.stmt.bind_null(idx) == SQLITE_OK {
+                        Ok(())
+                    } else {
+                        driver_err(self)
                     };
-                    set_slot(&mut param.parameter, Value::Str(s.clone()));
-                    self.stmt.bind_text(idx, s.as_bytes())
-                };
-                if rc == SQLITE_OK {
-                    Ok(())
-                } else {
-                    driver_err(self)
                 }
+                let r = v.to_zstr(cx.host());
+                let Some(s) = cx.check(r) else {
+                    return Err(HookError::Silent);
+                };
+                set_slot(&mut param.parameter, Value::Str(s.clone()));
+                self.bind_string(idx, s.as_bytes(), false)
             }
         }
     }
@@ -1154,8 +1189,13 @@ impl PdoSqliteStmt {
     }
 
     /// `pdo_sqlite_stmt_cursor_closer()`.
-    pub fn cursor_closer(&self) {
+    pub fn cursor_closer(&self, cx: &mut Cx<'_>) -> Result<(), HookError> {
+        self.refuse_while_stepping(
+            cx,
+            "Cannot close the cursor of a PDOStatement while it is executing",
+        )?;
         self.stmt.reset();
+        Ok(())
     }
 
     /// `pdo_sqlite_stmt_get_attribute()`: `None` when unsupported.

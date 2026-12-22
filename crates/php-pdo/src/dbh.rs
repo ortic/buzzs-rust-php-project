@@ -149,8 +149,10 @@ impl Dbh {
     /// `dbh_free()`: closes the connection unless other users of a
     /// persistent connection remain.
     fn free(&self, cx: &mut Ctx<'_>, free_persistent: bool) {
-        let q = self.query_stmt.borrow_mut().take();
-        drop(q);
+        if !self.is_persistent.get() || self.refcount.get() <= 2 {
+            let q = self.query_stmt.borrow_mut().take();
+            drop(q);
+        }
         if self.is_persistent.get() && !free_persistent {
             let n = self.refcount.get().saturating_sub(1);
             self.refcount.set(n);

@@ -796,6 +796,12 @@ impl RawStatement {
         self.raw().is_null()
     }
 
+    /// Whether `sqlite3_step()` is running (a callback of the statement
+    /// calls).
+    pub fn is_stepping(&self) -> bool {
+        self.stepping.get() > 0
+    }
+
     /// `sqlite3_step()`.
     pub fn step(&self) -> i32 {
         let s = self.raw();

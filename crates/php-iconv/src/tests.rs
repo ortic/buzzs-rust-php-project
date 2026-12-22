@@ -270,16 +270,14 @@ fn mime_encode_cases() {
             "Detected an illegal character in input string".into()
         ))
     );
-    // Negative line length: safe_emalloc overflow.
+    // mime_encode_line_length_invalid.phpt: negative counts as 0.
     let prefs = MimeEncodePrefs {
         line_length: Some(-1),
         ..MimeEncodePrefs::default()
     };
     assert_eq!(
         i.mime_encode(b"Subject", b"x", &prefs).diagnostic,
-        Some(Diagnostic::Fatal(
-            "Possible integer overflow in memory allocation (1 * 18446744073709551615 + 5)".into()
-        ))
+        Some(Diagnostic::Warning("Buffer length exceeded".into()))
     );
     // oom_iconv_mime_encode_line_length.phpt
     let prefs = MimeEncodePrefs {

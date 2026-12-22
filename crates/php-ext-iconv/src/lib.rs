@@ -247,6 +247,11 @@ fn iconv_mime_decode_headers(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     })
 }
 
+/// The deprecation message of `iconv_set_encoding()` and
+/// `iconv_get_encoding()`.
+const INI_INSTEAD: &str =
+    "use internal_encoding, input_encoding, and output_encoding INI settings instead";
+
 fn iconv_set_encoding(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let (kind, charset) = (a.str(0), a.str(1));
     let mut st = ini::state(vm, 0);
@@ -483,10 +488,12 @@ impl Extension for IconvExt {
             "iconv_set_encoding(string $type, string $encoding): bool",
             iconv_set_encoding,
         )
+        .deprecated("8.7", INI_INSTEAD)
         .function_static(
             "iconv_get_encoding(string $type = \"all\"): array|string|false",
             iconv_get_encoding,
         )
+        .deprecated("8.7", INI_INSTEAD)
         .function_static(
             "ob_iconv_handler(string $contents, int $status): string|false",
             ob_iconv_handler,

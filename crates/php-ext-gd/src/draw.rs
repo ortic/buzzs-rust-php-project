@@ -152,7 +152,11 @@ fn imagesavealpha(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 
 fn imagelayereffect(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let im = image_arg(vm, a, 0)?;
-    im.alpha_blending(ci(a.int(1)));
+    let effect = a.int(1);
+    if !(0..=4).contains(&effect) {
+        return Err(a.value_error(vm, 2, "must be one of the IMG_EFFECT_* constants"));
+    }
+    im.alpha_blending(ci(effect));
     done(vm)
 }
 

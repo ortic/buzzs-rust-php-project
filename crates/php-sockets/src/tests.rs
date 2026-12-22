@@ -187,7 +187,7 @@ fn closed_socket_errors() {
 #[test]
 fn tcp_loopback_roundtrip() {
     let mut st = Sockets::new();
-    let (l, port) = listener(&mut st);
+    let (mut l, port) = listener(&mut st);
     let mut c = st.create(AF_INET, STREAM, 0).unwrap();
     assert_eq!(
         st.connect(&mut c, b"127.0.0.1", None).unwrap_err(),
