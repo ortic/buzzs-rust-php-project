@@ -271,10 +271,23 @@ struct Entry {
     key: *const u8,
     key_len: usize,
     next: u32,
-    /// The script (a direct entry), or the 1-based index of the entry this
-    /// key stands for (an indirect one).
+    /// The script (a direct entry), or the tagged 1-based index of the
+    /// entry this key stands for (an indirect one, [`indirect_data`]): one
+    /// word, so that a reader sees kind and data of the same moment.
     data: AtomicUsize,
-    indirect: bool,
+}
+
+/// The [`Entry::data`] of an indirect entry (`ZEND_ACCEL_HASH_INDIRECT`):
+/// the index of the entry it stands for with the low bit set, which a
+/// script record's address, 8-aligned, never has.
+fn indirect_data(target: u32) -> usize {
+    (target as usize) << 1 | 1
+}
+
+/// The entry an indirect entry's `data` names, `None` for a direct one's.
+#[allow(clippy::cast_possible_truncation)] // `indirect_data` of a `u32`
+fn indirect_target(data: usize) -> Option<u32> {
+    (data & 1 == 1).then_some((data >> 1) as u32)
 }
 
 /// Header placed directly before each uncounted `ZStr` block inside the
@@ -1110,23 +1123,32 @@ impl Shm {
 
     /// The script entry `idx` stands for (an indirect entry's target's).
     fn script_of(&self, idx: u32) -> &SharedScript {
-        let e = self.entry(idx);
-        let script = if e.indirect {
-            let target = e.data.load(Ordering::Acquire) as u32;
-            self.entry(target).data.load(Ordering::Acquire)
-        } else {
-            e.data.load(Ordering::Acquire)
-        };
+        let target = self.entry(self.direct_entry(idx));
         // SAFETY: a direct entry's data is a script record in the segment,
-        // published before the entry was linked.
-        unsafe { &*(script as *const SharedScript) }
+        // published before the entry was linked. (Read again: the entry may
+        // have become indirect meanwhile.)
+        let mut data = target.data.load(Ordering::Acquire);
+        while let Some(i) = indirect_target(data) {
+            data = self.entry(i).data.load(Ordering::Acquire);
+        }
+        // SAFETY: as above.
+        unsafe { &*(data as *const SharedScript) }
+    }
+
+    /// The direct entry at the end of entry `idx`'s chain of indirect ones.
+    fn direct_entry(&self, mut idx: u32) -> u32 {
+        while let Some(i) = indirect_target(self.entry(idx).data.load(Ordering::Acquire)) {
+            idx = i;
+        }
+        idx
     }
 
     /// Whether `key` is an extra key standing for another one's script.
     #[must_use]
     pub fn is_indirect(&self, key: &[u8], root_hash: u64) -> bool {
-        self.find_entry(key, root_hash)
-            .is_some_and(|idx| self.entry(idx).indirect)
+        self.find_entry(key, root_hash).is_some_and(|idx| {
+            indirect_target(self.entry(idx).data.load(Ordering::Acquire)).is_some()
+        })
     }
 
     /// The table's hash of `key` with `root_hash` mixed in: the hash a
@@ -1184,7 +1206,7 @@ impl Shm {
             let mut idx = head.load(Ordering::Acquire);
             while idx != 0 {
                 let e = self.entry(idx);
-                if !e.indirect {
+                if indirect_target(e.data.load(Ordering::Acquire)).is_none() {
                     // SAFETY: an entry's key was copied into the segment
                     // before the entry was linked.
                     let key = unsafe { std::slice::from_raw_parts(e.key, e.key_len) };
@@ -1339,7 +1361,6 @@ impl Shm {
         key: &[u8],
         root_hash: u64,
         data: usize,
-        indirect: bool,
     ) -> Option<u32> {
         let g = self.g();
         let n = g.num_entries.load(Ordering::Relaxed);
@@ -1358,11 +1379,10 @@ impl Shm {
                 key_len: key.len(),
                 next: bucket.load(Ordering::Relaxed),
                 data: AtomicUsize::new(data),
-                indirect,
             });
         }
         g.num_entries.store(idx, Ordering::Relaxed);
-        if !indirect {
+        if indirect_target(data).is_none() {
             g.num_direct_entries.fetch_add(1, Ordering::Relaxed);
         }
         // Published last: readers follow the head without the lock.
@@ -1399,10 +1419,8 @@ impl Shm {
     ) -> Result<Added<'_>, AddRefused> {
         let lock = self.lock();
         if let Some(idx) = self.find_entry(path, root_hash) {
-            let e = self.entry(idx);
-            if !e.indirect {
-                // SAFETY: direct entry points to a published `SharedScript`.
-                let existing = unsafe { &*(e.data.load(Ordering::Acquire) as *const SharedScript) };
+            {
+                let existing = self.script_of(idx);
                 if !existing.corrupted() {
                     if let Some(key) = key {
                         if !key.starts_with(b"phar://")
@@ -1413,7 +1431,7 @@ impl Shm {
                             self.insert_indirect_locked(
                                 &lock,
                                 key,
-                                idx as usize,
+                                idx,
                                 root_hash,
                                 max_wasted_percentage,
                                 force_restart_timeout,
@@ -1486,24 +1504,37 @@ impl Shm {
         // An entry under the path already exists when the script was
         // discarded: it now stands for the new record.
         let target_idx = if let Some(idx) = self.find_entry(path, root_hash) {
+            // (An alias' target stands for it.)
+            let idx = self.direct_entry(idx);
             self.entry(idx).data.store(rec as usize, Ordering::Release);
             idx
         } else {
-            let Some(idx) = self.hash_insert(&lock, path, root_hash, rec as usize, false) else {
+            let Some(idx) = self.hash_insert(&lock, path, root_hash, rec as usize) else {
                 return Err(AddRefused::HashFull);
             };
             idx
         };
         log(LogEvent::Cached(path));
         if let Some(key) = key {
-            if !key.starts_with(b"phar://")
-                && key != path
-                && self.find_entry(key, root_hash).is_none()
-            {
+            if key.starts_with(b"phar://") || key == path {
+                // (Not a key, or the script's own.)
+            } else if let Some(at) = self.find_entry(key, root_hash) {
+                // `zend_accel_hash_update`: a script cached under the key
+                // before (its path a symlink to this one now) becomes an
+                // alias, unless this script's entry is it.
+                let target = self.direct_entry(target_idx);
+                if target != at {
+                    let old = &self.entry(at).data;
+                    if indirect_target(old.load(Ordering::Acquire)).is_none() {
+                        self.g().num_direct_entries.fetch_sub(1, Ordering::Relaxed);
+                    }
+                    old.store(indirect_data(target), Ordering::Release);
+                }
+            } else {
                 self.insert_indirect_locked(
                     &lock,
                     key,
-                    target_idx as usize,
+                    target_idx,
                     root_hash,
                     max_wasted_percentage,
                     force_restart_timeout,
@@ -1521,7 +1552,7 @@ impl Shm {
         &self,
         lock: &Locked<'_>,
         key: &[u8],
-        target: usize,
+        target: u32,
         root_hash: u64,
         max_wasted_percentage: f64,
         force_restart_timeout: i64,
@@ -1540,7 +1571,12 @@ impl Shm {
                 log,
             );
         } else if self
-            .hash_insert(lock, key, root_hash, target, true)
+            .hash_insert(
+                lock,
+                key,
+                root_hash,
+                indirect_data(self.direct_entry(target)),
+            )
             .is_some()
         {
             log(LogEvent::AddedKey(key));
@@ -1573,7 +1609,7 @@ impl Shm {
         self.insert_indirect_locked(
             &lock,
             key,
-            target as usize,
+            target,
             root_hash,
             max_wasted_percentage,
             force_restart_timeout,
