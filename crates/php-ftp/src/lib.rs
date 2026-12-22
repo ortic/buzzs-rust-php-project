@@ -23,9 +23,7 @@ mod list;
 mod text;
 
 pub use ftp::{Ftp, NbStatus, Sink, SliceSource, Source, TransferType, BUFSIZE, DEFAULT_TIMEOUT};
-pub use list::{
-    ascii_get_chunk, ascii_nb_chunk, parse_mlsd_line, split_listing, MlsdEntry, MlsdError,
-};
+pub use list::{ascii_get_chunk, parse_mlsd_line, split_listing, MlsdEntry, MlsdError};
 
 /// `PHP_FTP_OPT_TIMEOUT_SEC`.
 pub const OPT_TIMEOUT_SEC: i64 = 0;

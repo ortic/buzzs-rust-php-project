@@ -373,6 +373,31 @@ pub enum Disposition {
     Queue { restart: bool },
 }
 
+/// A signal's disposition, to put back later.
+#[derive(Clone, Copy)]
+pub struct Original(libc::sigaction);
+
+impl std::fmt::Debug for Original {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Original").finish_non_exhaustive()
+    }
+}
+
+/// The current disposition of `signo` (`pcntl_save_original_handler()`).
+pub fn current(signo: c_int) -> Option<Original> {
+    // SAFETY: sigaction is plain old data; all-zero is valid.
+    let mut old: libc::sigaction = unsafe { std::mem::zeroed() };
+    // SAFETY: a null new action only reads the old one into `old`.
+    let rc = unsafe { libc::sigaction(signo, std::ptr::null(), &raw mut old) };
+    (rc == 0).then_some(Original(old))
+}
+
+/// Puts a disposition read by [`current`] back.
+pub fn restore(signo: c_int, original: &Original) {
+    // SAFETY: `original` was filled in by sigaction(2).
+    unsafe { libc::sigaction(signo, &raw const original.0, std::ptr::null_mut()) };
+}
+
 /// `sigaction(2)` as `php_signal4()` + `zend_sigaction()` configure it.
 pub fn install(signo: c_int, disposition: Disposition) -> Result<(), i32> {
     // SAFETY: sigaction is plain old data; all-zero is valid.

@@ -882,10 +882,7 @@ fn xml_set_element_handler(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
                 (s, e)
             }
             _ => {
-                let n = if matches!(
-                    a.at(1).into_owned(),
-                    Owned::Undef | Owned::Null | Owned::Str(_)
-                ) {
+                let n = if as_string(&start).is_some() || fcc(&start).is_ok() {
                     3
                 } else {
                     2

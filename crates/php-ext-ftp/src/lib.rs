@@ -791,7 +791,7 @@ fn ftp_nb_continue(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     if let Some(s) = stream {
         set_nb(&h, Some(s));
     }
-    finish_nb(vm, ftp, st, true, pending)
+    finish_nb(vm, ftp, st, false, pending)
 }
 
 fn ftp_fput(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {

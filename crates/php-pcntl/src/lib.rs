@@ -376,6 +376,9 @@ fn handle_numeric(s: &[u8]) -> Option<i64> {
 #[derive(Debug)]
 pub struct Pcntl<C> {
     handlers: BTreeMap<i64, SignalHandler<C>>,
+    /// What the SAPI had installed before this request
+    /// (`original_handlers`).
+    originals: BTreeMap<i64, sys::Original>,
     last_error: i32,
     async_signals: bool,
     processing: bool,
@@ -394,6 +397,7 @@ impl<C> Pcntl<C> {
         signals::set_async(false);
         Self {
             handlers: BTreeMap::new(),
+            originals: BTreeMap::new(),
             last_error: 0,
             async_signals: false,
             processing: false,
@@ -626,7 +630,13 @@ impl<C> Pcntl<C> {
             SignalHandler::Callable(_) => sys::Disposition::Queue { restart },
         };
         #[allow(clippy::cast_possible_truncation)]
-        if let Err(e) = sys::install(signo as libc::c_int, disposition) {
+        let sig = signo as libc::c_int;
+        if !self.originals.contains_key(&signo) {
+            if let Some(o) = sys::current(sig) {
+                self.originals.insert(signo, o);
+            }
+        }
+        if let Err(e) = sys::install(sig, disposition) {
             self.fail(e);
             return Err(PcntlError::Fatal(format!(
                 "Error installing signal handler for {signo}"
@@ -725,15 +735,13 @@ impl<C> Pcntl<C> {
         old
     }
 
-    /// `PHP_RSHUTDOWN_FUNCTION(pcntl)`: resets every signal with a
-    /// registered non-default handler to `SIG_DFL` and forgets the table
-    /// and the queue.
+    /// `PHP_RSHUTDOWN_FUNCTION(pcntl)`: gives every signal the
+    /// request changed the handler it had before (the SAPI's), and forgets
+    /// the table and the queue.
     pub fn request_shutdown(&mut self) {
-        for (&signo, h) in &self.handlers {
-            if !matches!(h, SignalHandler::Default) {
-                #[allow(clippy::cast_possible_truncation)]
-                let _ = sys::install(signo as libc::c_int, sys::Disposition::Default);
-            }
+        for (signo, original) in std::mem::take(&mut self.originals) {
+            #[allow(clippy::cast_possible_truncation)]
+            sys::restore(signo as libc::c_int, &original);
         }
         self.handlers.clear();
         self.deferred.clear();

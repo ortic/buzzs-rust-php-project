@@ -427,7 +427,8 @@ fn is_userinfo_valid(s: &[u8]) -> bool {
         let c = s[i];
         if c.is_ascii_alphanumeric() || c == 0 || VALID.contains(&c) {
             i += 1;
-        } else if c == b'%' && at(s, i + 1).is_ascii_digit() && at(s, i + 2).is_ascii_hexdigit() {
+        } else if c == b'%' && at(s, i + 1).is_ascii_hexdigit() && at(s, i + 2).is_ascii_hexdigit()
+        {
             i += 3;
         } else {
             return false;

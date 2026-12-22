@@ -326,10 +326,10 @@ pub fn utf8_encode(s: &[u8]) -> Vec<u8> {
 /// `XML_ErrorString()` table of the libxml2 compatibility layer.
 const ERROR_STRINGS: [&str; 102] = [
     "No error",
+    "Internal error",
     "No memory",
     "Invalid document start",
     "Empty document",
-    "Not well-formed (invalid token)",
     "Invalid document end",
     "Invalid hexadecimal character reference",
     "Invalid decimal character reference",
@@ -1120,6 +1120,10 @@ impl ExpatSink for Adapter<'_, '_, '_> {
         if p.has_handler(HandlerKind::EndElement) {
             self.handlers.end_element(&p.stripped(&tag_name));
         }
+        // An element opened by an earlier xml_parse() call.
+        if p.level.get() <= 0 {
+            return;
+        }
         if self.values.is_some() && !self.handlers.aborted() {
             if p.last_was_open.get() {
                 if let Some(values) = self.values.as_mut() {
@@ -1291,6 +1295,8 @@ mod tests {
     #[test]
     fn error_strings() {
         assert_eq!(error_string(0), "No error");
+        assert_eq!(error_string(1), "Internal error");
+        assert_eq!(error_string(4), "Empty document");
         assert_eq!(error_string(5), "Invalid document end");
         assert_eq!(error_string(47), "Processing Instruction not finished");
         assert_eq!(error_string(57), "XML declaration not finished");

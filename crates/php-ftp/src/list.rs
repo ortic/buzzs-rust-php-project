@@ -81,7 +81,7 @@ pub fn parse_mlsd_line(line: &[u8]) -> Result<MlsdEntry, MlsdError> {
     Ok(entry)
 }
 
-/// The receive-side ASCII conversion of a blocking `ftp_get`: `"\r\n"`
+/// The receive-side ASCII conversion (`ftp_write_ascii_chunk`): `"\r\n"`
 /// becomes `"\n"`, bare `"\r"` is kept; a `"\r"` ending a chunk is held in
 /// `pending_cr` until the next chunk (or the end of the transfer) decides.
 pub fn ascii_get_chunk(chunk: &[u8], pending_cr: &mut bool, out: &mut Vec<u8>) {
@@ -112,20 +112,6 @@ pub fn ascii_get_chunk(chunk: &[u8], pending_cr: &mut bool, out: &mut Vec<u8>) {
         }
     }
     out.extend_from_slice(rest);
-}
-
-/// The receive-side ASCII conversion of `ftp_nb_continue` (byte by byte
-/// with the last character carried between calls in `lastch`).
-pub fn ascii_nb_chunk(chunk: &[u8], lastch: &mut u8, out: &mut Vec<u8>) {
-    for &c in chunk {
-        if *lastch == b'\r' && c != b'\n' {
-            out.push(b'\r');
-        }
-        if c != b'\r' {
-            out.push(c);
-        }
-        *lastch = c;
-    }
 }
 
 #[cfg(test)]
@@ -177,14 +163,5 @@ mod tests {
         ascii_get_chunk(b"\nd\r", &mut cr, &mut out);
         ascii_get_chunk(b"e", &mut cr, &mut out);
         assert_eq!(out, b"a\nb\rc\nd\re");
-    }
-
-    #[test]
-    fn ascii_nonblocking() {
-        let mut out = Vec::new();
-        let mut last = 0;
-        ascii_nb_chunk(b"a\r\nb\rc\r", &mut last, &mut out);
-        ascii_nb_chunk(b"\nd", &mut last, &mut out);
-        assert_eq!(out, b"a\nb\rc\nd");
     }
 }
