@@ -614,36 +614,46 @@ impl IniRegistry {
         let Some(entry) = self.entries.get(name) else {
             return false;
         };
-        let modifiable = entry.modifiable;
+        let was_modifiable = entry.modifiable;
+        let modifiable = if stage == Stage::Activate && modify_type == Access::SYSTEM {
+            Access::SYSTEM
+        } else {
+            was_modifiable
+        };
+        let allowed = force || modifiable.allows(modify_type);
+        // (The handler looks at the directive and its typed value alone,
+        // which nothing below has changed yet.)
+        let result = allowed.then(|| self.on_modify(entry, Some(new_value), stage, diag));
         self.generation = next_generation();
-        let modified = entry.modified;
-        let mut entry = entry.clone();
-        if stage == Stage::Activate && modify_type == Access::SYSTEM {
-            entry.modifiable = Access::SYSTEM;
-        }
-        if !force && !entry.modifiable.allows(modify_type) {
-            // The modifiable change above is kept, as in C.
-            if let Some(e) = self.entries.get_mut(name) {
-                e.modifiable = entry.modifiable;
-            }
+        // The entry is changed in place: `error_reporting()` around a call
+        // (`@` as a function) is made hundreds of times a request.
+        let Some(entry) = self.entries.get_mut(name) else {
             return false;
-        }
-        if !modified {
+        };
+        // Kept also when the change itself is refused, as in C.
+        entry.modifiable = modifiable;
+        let Some(result) = result else {
+            return false;
+        };
+        if !entry.modified {
             entry.orig_value.clone_from(&entry.value);
-            entry.orig_modifiable = modifiable;
+            entry.orig_modifiable = was_modifiable;
             entry.modified = true;
             self.modified.push(name.to_string());
         }
-        let result = self.on_modify(&entry, Some(new_value), stage, diag);
-        let ok = if let Ok((typed, over)) = result {
-            entry.typed = typed;
-            entry.value = Some(over.unwrap_or_else(|| new_value.to_vec()));
-            true
-        } else {
-            false
+        let Ok((typed, over)) = result else {
+            return false;
         };
-        self.entries.insert(name.to_string(), entry);
-        ok
+        entry.typed = typed;
+        match (over, &mut entry.value) {
+            (Some(v), value) => *value = Some(v),
+            (None, Some(value)) => {
+                value.clear();
+                value.extend_from_slice(new_value);
+            }
+            (None, value) => *value = Some(new_value.to_vec()),
+        }
+        true
     }
 
     /// `ini_set($name, $value)`: returns the old value, or `None` (PHP's
