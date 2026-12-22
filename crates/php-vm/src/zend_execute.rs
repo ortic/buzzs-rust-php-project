@@ -3749,7 +3749,8 @@ unsafe fn zend_fetch_obj_w_handler<const T1: u8, const T2: u8, const RW: bool>(
         // `zend_fetch_property_address`'s fast path: a literal name on
         // the cached class's declared slot, set, the slot's pointer the
         // result (`IS_INDIRECT`); anything else the walk's.
-        if T2 == IS_CONST && !RW && (*opline).extended_value & 1 == 0 {
+        // (`ZEND_FETCH_REF`: that slot made a reference.)
+        if T2 == IS_CONST && !RW && (*opline).extended_value & 3 != 3 {
             let cobj = if T1 == IS_UNUSED {
                 frame_this(ex).cloned()
             } else {
@@ -3764,11 +3765,18 @@ unsafe fn zend_fetch_obj_w_handler<const T1: u8, const T2: u8, const RW: bool>(
             };
             if let Some(o) = cobj {
                 if let Some(v) = prop_fetch_w_hit(vm, ex, opline, &o, &name) {
-                    ptr::write(result, v);
-                    if T1 == IS_VAR {
-                        free_var_ptr_extract(op1, result);
+                    let v = if (*opline).extended_value & 1 == 0 {
+                        Some(v)
+                    } else {
+                        prop_hit_make_ref(vm, ex, opline, &o, &v)
+                    };
+                    if let Some(v) = v {
+                        ptr::write(result, v);
+                        if T1 == IS_VAR {
+                            free_var_ptr_extract(op1, result);
+                        }
+                        return Ok(Flow::Next(opline.add(1)));
                     }
-                    return Ok(Flow::Next(opline.add(1)));
                 }
             }
         }
@@ -10586,6 +10594,33 @@ unsafe fn prop_fetch_w_hit(
             }
         }
         Some(Value::indirect(slot))
+    }
+}
+
+/// `zend_handle_fetch_obj_flags`' `ZEND_FETCH_REF` for the slot
+/// [`prop_fetch_w_hit`] found: the slot made a reference, with the
+/// property's type a source of it. An internal class with handlers of its
+/// own is the slow path's (`None`).
+unsafe fn prop_hit_make_ref(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    o: &php_runtime::Obj,
+    slot: &Value,
+) -> Option<Value> {
+    // SAFETY: the caller's; the slot is touched at once.
+    unsafe {
+        if crate::object::class_of(o).hooks.is_some() {
+            return None;
+        }
+        let r = php_runtime::Slot::from_mut(&mut *slot.as_indirect()?).make_ref();
+        // (The hit filled the pair: the slot, and the accept word that is
+        // `u32::MAX` for a property without a type.)
+        let pair = prop_cache_pair(ex, opline);
+        if *pair.add(2) as u32 != u32::MAX {
+            vm.add_slot_type_source(o, *pair.add(1), &r);
+        }
+        Some(Value::Reference(r))
     }
 }
 
