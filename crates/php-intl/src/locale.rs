@@ -432,7 +432,14 @@ pub enum Subtag<'a> {
 /// `Locale::composeLocale($subtags)`.  `get` looks a key up in the PHP
 /// array; `len` is its element count.  An empty array yields
 /// `Error::code(U_ZERO_ERROR)` (php returns `false` silently).
-pub fn compose<'a>(len: usize, get: &dyn Fn(&str) -> Option<Subtag<'a>>) -> Result<String> {
+///
+/// `keywords` holds the entries with a string key when
+/// `Locale::COMPOSE_ADD_KEYWORDS` is given.
+pub fn compose<'a>(
+    len: usize,
+    get: &dyn Fn(&str) -> Option<Subtag<'a>>,
+    keywords: Option<&[KeywordEntry]>,
+) -> Result<String> {
     if len == 0 {
         return Err(Error::code(UErrorCode::ZERO));
     }
@@ -445,7 +452,15 @@ pub fn compose<'a>(len: usize, get: &dyn Fn(&str) -> Option<Subtag<'a>>) -> Resu
     let mut out = String::new();
     // grandfathered
     match get(tags::GRANDFATHERED) {
-        Some(Subtag::Str(s)) => return Ok(s.to_owned()),
+        Some(Subtag::Str(s)) => {
+            // A grandfathered tag cannot take keywords.
+            if keywords.is_some_and(|l| l.iter().any(|(k, _)| !is_subtag_key(k, false))) {
+                return Err(invalid_keywords(
+                    "parameter array contains keywords for a grandfathered tag",
+                ));
+            }
+            return Ok(s.to_owned());
+        }
         Some(_) => return Err(not_string()),
         None => {}
     }
@@ -512,7 +527,113 @@ pub fn compose<'a>(len: usize, get: &dyn Fn(&str) -> Option<Subtag<'a>>) -> Resu
         }
     }
     multiple(&mut out, tags::VARIANT, 15)?;
-    multiple(&mut out, tags::PRIVATE, 15)?;
+    // The "x" keyword replaces the private keys.
+    if !keywords.is_some_and(|l| l.iter().any(|(k, _)| k.eq_ignore_ascii_case("x"))) {
+        multiple(&mut out, tags::PRIVATE, 15)?;
+    }
+    match keywords {
+        Some(l) => append_keywords(out, l, not_string),
+        None => Ok(out),
+    }
+}
+
+/// A `composeLocale()` entry with a string key; the value is `None` when it
+/// is not a string.
+pub type KeywordEntry = (String, Option<String>);
+
+fn invalid_keywords(message: &'static str) -> Error {
+    Error::global(UErrorCode::ILLEGAL_ARGUMENT_ERROR, message)
+}
+
+/// `is_compose_subtag_key()`: a key `compose()` reads itself.
+fn is_subtag_key(key: &str, ignore_case: bool) -> bool {
+    let same = |a: &str, b: &str| {
+        if ignore_case {
+            a.eq_ignore_ascii_case(b)
+        } else {
+            a == b
+        }
+    };
+    [tags::LANG, tags::SCRIPT, tags::REGION, tags::GRANDFATHERED]
+        .iter()
+        .any(|t| same(key, t))
+        || [tags::VARIANT, tags::EXTLANG, tags::PRIVATE]
+            .iter()
+            .any(|t| {
+                key.split_at_checked(t.len()).is_some_and(|(name, number)| {
+                    same(name, t) && number.bytes().all(|b| b.is_ascii_digit())
+                })
+            })
+}
+
+/// `append_private_use_keyword()`.
+fn append_private_use(out: &mut String, value: &str) -> Result<()> {
+    let valid = value
+        .split(['-', '_'])
+        .all(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric()));
+    if !valid {
+        return Err(invalid_keywords(INVALID_KEYWORD));
+    }
+    out.push_str("_x_");
+    out.push_str(&value.replace('-', "_"));
+    Ok(())
+}
+
+const INVALID_KEYWORD: &str = "parameter array contains an invalid keyword or keyword value";
+const DUPLICATE_KEYWORD: &str = "parameter array contains two keys for the same keyword";
+
+/// `append_keywords()`: adds the entries that are not subtags as keywords.
+fn append_keywords(
+    mut out: String,
+    entries: &[KeywordEntry],
+    not_string: impl Fn() -> Error,
+) -> Result<String> {
+    let mut keywords: Vec<(String, String)> = Vec::new();
+    let mut private_use = None;
+    for (key, value) in entries {
+        if is_subtag_key(key, false) {
+            continue;
+        }
+        if is_subtag_key(key, true) {
+            return Err(invalid_keywords(
+                "parameter array contains a key that differs from a subtag key only in case",
+            ));
+        }
+        let value = value.as_deref().ok_or_else(&not_string)?;
+        if key.contains('\0') || value.contains('\0') {
+            return Err(invalid_keywords(INVALID_KEYWORD));
+        }
+        if key.eq_ignore_ascii_case("x") {
+            if private_use.replace(value).is_some() {
+                return Err(invalid_keywords(DUPLICATE_KEYWORD));
+            }
+            continue;
+        }
+        let (legacy_key, legacy_type) = loc::to_legacy_key(key)
+            .and_then(|k| loc::to_legacy_type(&k, value).map(|t| (k, t)))
+            .ok_or_else(|| invalid_keywords(INVALID_KEYWORD))?;
+        // ICU keeps the case of a legacy value ("EUR"): only take the
+        // converted one when it really differs ("nlams").
+        let legacy_type = if legacy_type.eq_ignore_ascii_case(value) {
+            value.to_owned()
+        } else {
+            legacy_type
+        };
+        if keywords
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case(&legacy_key))
+        {
+            return Err(invalid_keywords(DUPLICATE_KEYWORD));
+        }
+        keywords.push((legacy_key, legacy_type));
+    }
+    if let Some(value) = private_use {
+        append_private_use(&mut out, value)?;
+    }
+    for (key, value) in &keywords {
+        out = loc::set_keyword_value(&out, key, Some(value))
+            .map_err(|_| invalid_keywords(INVALID_KEYWORD))?;
+    }
     Ok(out)
 }
 
@@ -876,7 +997,26 @@ mod tests {
                 _ => None,
             }
         };
-        assert_eq!(compose(3, &get).unwrap(), "en_US_a_b");
+        assert_eq!(compose(3, &get, None).unwrap(), "en_US_a_b");
+        let entry = |k: &str, v: &str| (k.to_owned(), Some(v.to_owned()));
+        let with = |l: &[KeywordEntry]| compose(3, &get, Some(l)).ok();
+        assert_eq!(
+            with(&[
+                entry("language", "en"),
+                entry("tz", "nlams"),
+                entry("currency", "EUR")
+            ]),
+            Some("en_US_a_b@currency=EUR;timezone=Europe/Amsterdam".to_owned())
+        );
+        assert_eq!(
+            with(&[entry("x", "a-b")]),
+            Some("en_US_a_b_x_a_b".to_owned())
+        );
+        assert_eq!(with(&[entry("Region", "US")]), None);
+        assert_eq!(
+            with(&[entry("tz", "nlams"), entry("timezone", "UTC")]),
+            None
+        );
     }
 
     #[test]

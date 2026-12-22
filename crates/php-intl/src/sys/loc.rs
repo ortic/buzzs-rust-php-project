@@ -158,6 +158,47 @@ pub fn keyword_value(locale: &str, keyword: &str) -> Result<String, UErrorCode> 
     Ok(String::from_utf8_lossy(&v).into_owned())
 }
 
+/// `uloc_toLegacyKey()`: `None` for a malformed keyword.
+pub fn to_legacy_key(keyword: &str) -> Option<String> {
+    let k = cstring(keyword);
+    // SAFETY: k is NUL-terminated; the result is static or k itself and is
+    // copied before k is dropped.
+    unsafe { ffi::cstr_to_string(ffi::uloc_toLegacyKey(k.as_ptr())) }
+}
+
+/// `uloc_toLegacyType()`: `None` for a malformed keyword or value.
+pub fn to_legacy_type(keyword: &str, value: &str) -> Option<String> {
+    let k = cstring(keyword);
+    let v = cstring(value);
+    // SAFETY: both are NUL-terminated; the result is static or v itself and
+    // is copied before v is dropped.
+    unsafe { ffi::cstr_to_string(ffi::uloc_toLegacyType(k.as_ptr(), v.as_ptr())) }
+}
+
+/// Drains a null-terminated list of static strings.
+fn code_list(mut p: *const *const c_char) -> Vec<String> {
+    let mut out = Vec::new();
+    // SAFETY: ICU returns a static array that ends with a null pointer.
+    while let Some(code) = unsafe { ffi::cstr_to_string(*p) } {
+        out.push(code);
+        // SAFETY: the entry just read was not the terminator.
+        p = unsafe { p.add(1) };
+    }
+    out
+}
+
+/// `uloc_getISOLanguages()`.
+pub fn iso_languages() -> Vec<String> {
+    // SAFETY: no arguments.
+    code_list(unsafe { ffi::uloc_getISOLanguages() })
+}
+
+/// `uloc_getISOCountries()`.
+pub fn iso_countries() -> Vec<String> {
+    // SAFETY: no arguments.
+    code_list(unsafe { ffi::uloc_getISOCountries() })
+}
+
 /// `uloc_setKeywordValue()` on `locale` (returns the new locale ID).
 pub fn set_keyword_value(
     locale: &str,

@@ -2,6 +2,7 @@
 // Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
 //! `Spoofchecker`.
 
+use php_intl::error::UErrorCode;
 use php_intl::spoofchecker::{self as lib, Check, Report, Spoofchecker};
 use php_runtime::{Obj, Value, ZStr};
 use php_vm::ext::{Args, NativeFn, VmResult};
@@ -126,6 +127,56 @@ fn set_restriction_level(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     Ok(Value::Null)
 }
 
+/// The result of a getter, or an `IntlException` with ICU's error code.
+fn retrieved<T>(
+    vm: &mut Vm,
+    a: &Args,
+    get: impl FnOnce(&Spoofchecker) -> Result<T, UErrorCode>,
+    value: impl FnOnce(T) -> Value,
+    message: &str,
+) -> VmResult<Value> {
+    let o = fetch(vm, a)?;
+    match core::with::<Spoofchecker, _>(&o, |c| get(c)) {
+        Some(Ok(v)) => Ok(value(v)),
+        Some(Err(st)) => {
+            core::with_obj_error(&o, |e| e.code = st);
+            core::with_global(|g| g.code = st);
+            Err(vm.throw("IntlException", message))
+        }
+        None => Ok(Value::Null),
+    }
+}
+
+fn get_allowed_locales(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    retrieved(
+        vm,
+        a,
+        Spoofchecker::allowed_locales,
+        core::s,
+        "Failed to retrieve allowed locales",
+    )
+}
+
+fn get_checks(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    retrieved(
+        vm,
+        a,
+        Spoofchecker::checks,
+        |n| Value::Int(i64::from(n)),
+        "Failed to retrieve enabled checks",
+    )
+}
+
+fn get_allowed_chars(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    retrieved(
+        vm,
+        a,
+        Spoofchecker::allowed_chars,
+        core::s,
+        "Failed to export allowed characters",
+    )
+}
+
 /// `Spoofchecker::getRestrictionLevel()`: `uspoof_getRestrictionLevel()`.
 fn get_restriction_level(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let o = fetch(vm, a)?;
@@ -200,7 +251,10 @@ pub(crate) fn handlers() -> Vec<(&'static str, NativeFn)> {
         ("Spoofchecker::isSuspicious", is_suspicious),
         ("Spoofchecker::areConfusable", are_confusable),
         ("Spoofchecker::setAllowedLocales", set_allowed_locales),
+        ("Spoofchecker::getAllowedLocales", get_allowed_locales),
         ("Spoofchecker::setChecks", set_checks),
+        ("Spoofchecker::getChecks", get_checks),
+        ("Spoofchecker::getAllowedChars", get_allowed_chars),
         ("Spoofchecker::setRestrictionLevel", set_restriction_level),
         ("Spoofchecker::getRestrictionLevel", get_restriction_level),
         ("Spoofchecker::setAllowedChars", set_allowed_chars),

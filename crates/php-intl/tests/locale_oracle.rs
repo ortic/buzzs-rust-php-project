@@ -103,7 +103,7 @@ fn locale_matches_php() {
                             _ => Subtag::Other,
                         })
                 };
-                let got = match locale::compose(entries.len(), &get) {
+                let got = match locale::compose(entries.len(), &get, None) {
                     Ok(s) => format!("s:{s}"),
                     Err(e) => err_name(&e),
                 };

@@ -649,6 +649,123 @@ pub fn str_split(s: &[u8], split_len: i64) -> Result<Vec<Vec<u8>>> {
     Ok(out)
 }
 
+/// `STR_PAD_*`.
+pub mod pad_type {
+    /// `STR_PAD_LEFT`
+    pub const LEFT: i64 = 0;
+    /// `STR_PAD_RIGHT`
+    pub const RIGHT: i64 = 1;
+    /// `STR_PAD_BOTH`
+    pub const BOTH: i64 = 2;
+}
+
+/// The padding of one side: whole copies of the padding string, then its
+/// first `rest` bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Padding {
+    /// Whole copies.
+    pub copies: usize,
+    /// Bytes of the last, partial copy.
+    pub rest: usize,
+}
+
+impl Padding {
+    /// Its size in bytes for a padding string of `len` bytes; `None` when it
+    /// overflows.
+    pub fn size(self, len: usize) -> Option<usize> {
+        self.copies.checked_mul(len)?.checked_add(self.rest)
+    }
+
+    /// Appends it to `out`.
+    pub fn write(self, out: &mut Vec<u8>, pad: &[u8]) {
+        for _ in 0..self.copies {
+            out.extend_from_slice(pad);
+        }
+        out.extend_from_slice(&pad[..self.rest]);
+    }
+}
+
+/// `grapheme_str_pad_measure()`: the number of clusters (counted up to
+/// `limit`), and the bytes the first `prefixes[i]` clusters take (0 when
+/// there are not that many).
+fn pad_measure(s: &[u8], limit: usize, prefixes: [usize; 2]) -> Result<(usize, [usize; 2])> {
+    if let Some(n) = ascii_check(s) {
+        return Ok((n, prefixes.map(|p| if p <= n { p } else { 0 })));
+    }
+    if i32::try_from(s.len()).is_err() {
+        return Err(global(
+            UErrorCode::INDEX_OUTOFBOUNDS_ERROR,
+            "String is too long",
+        ));
+    }
+    let u = ustr::to_u16(s).map_err(|c| global(c, "Invalid UTF-8 string"))?;
+    let mut bi = char_iter().map_err(|c| global(c, "Error creating grapheme break iterator"))?;
+    bi.set_text_u16(Arc::from(u))
+        .map_err(|c| global(c, "Error setting up grapheme break iterator"))?;
+    let mut count = 0;
+    let mut ends = [0usize; 2];
+    while count < limit {
+        let pos = bi.next_boundary();
+        if pos == ubrk::DONE {
+            break;
+        }
+        count += 1;
+        for (end, prefix) in ends.iter_mut().zip(prefixes) {
+            if count == prefix {
+                *end = usize::try_from(pos).unwrap_or(0);
+            }
+        }
+    }
+    let text = String::from_utf8_lossy(s);
+    let utf8_offset = |units: usize| {
+        let mut seen = 0;
+        text.char_indices()
+            .find(|(_, c)| {
+                let at_end = seen >= units;
+                seen += c.len_utf16();
+                at_end
+            })
+            .map_or(s.len(), |(i, _)| i)
+    };
+    Ok((count, ends.map(utf8_offset)))
+}
+
+/// `grapheme_str_pad()`: what goes before and after the string.  `None`
+/// means the string is long enough already.
+pub fn str_pad(s: &[u8], length: i64, pad: &[u8], kind: i64) -> Result<Option<(Padding, Padding)>> {
+    let wanted = usize::try_from(length).ok();
+    let (have, _) = pad_measure(s, wanted.map_or(0, |n| n.saturating_add(1)), [0, 0])?;
+    let Some(missing) = wanted.and_then(|n| n.checked_sub(have)).filter(|&n| n > 0) else {
+        return Ok(None);
+    };
+    if pad.is_empty() {
+        return Err(Error::arg_value(3, "must not be empty"));
+    }
+    let (left, right) = match kind {
+        pad_type::LEFT => (missing, 0),
+        pad_type::RIGHT => (0, missing),
+        pad_type::BOTH => (missing / 2, missing - missing / 2),
+        _ => {
+            return Err(Error::arg_value(
+                4,
+                "must be STR_PAD_LEFT, STR_PAD_RIGHT, or STR_PAD_BOTH",
+            ))
+        }
+    };
+    let most = left.max(right);
+    let (n, rest) = pad_measure(pad, most, [left, right])?;
+    if n >= most {
+        let side = |rest| Padding { copies: 0, rest };
+        return Ok(Some((side(rest[0]), side(rest[1]))));
+    }
+    let (_, rest) = pad_measure(pad, n, [left % n, right % n])?;
+    let side = |clusters: usize, rest| Padding {
+        copies: clusters / n,
+        rest,
+    };
+    Ok(Some((side(left, rest[0]), side(right, rest[1]))))
+}
+
 /// `grapheme_strrev($string)`.
 pub fn strrev(s: &[u8]) -> Result<Vec<u8>> {
     if s.is_empty() {
@@ -792,5 +909,32 @@ mod tests {
         assert_eq!(levenshtein(b"kitten", b"sitting", 1, 1, 1, "").unwrap(), 3);
         let (r, next) = extract("añb".as_bytes(), 2, 0, 0);
         assert_eq!((r.unwrap(), next), ("añ".as_bytes().to_vec(), Some(3)));
+    }
+
+    #[test]
+    fn padding_counts_clusters() {
+        let pad = |s: &str, n, p: &str, k| {
+            str_pad(s.as_bytes(), n, p.as_bytes(), k)
+                .unwrap()
+                .map(|(l, r)| {
+                    let mut out = Vec::new();
+                    l.write(&mut out, p.as_bytes());
+                    out.extend_from_slice(s.as_bytes());
+                    r.write(&mut out, p.as_bytes());
+                    String::from_utf8(out).unwrap()
+                })
+        };
+        assert_eq!(pad("e\u{301}", 1, " ", pad_type::RIGHT), None);
+        assert_eq!(pad("x", -1, "", 9), None);
+        assert_eq!(
+            pad("e\u{301}", 6, "a\u{308}b", pad_type::BOTH).as_deref(),
+            Some("a\u{308}be\u{301}a\u{308}ba\u{308}")
+        );
+        assert_eq!(
+            pad("x", 3, "\u{1f600}yz", pad_type::LEFT).as_deref(),
+            Some("\u{1f600}yx")
+        );
+        assert!(str_pad(b"\xff", 3, b" ", pad_type::LEFT).is_err());
+        assert!(str_pad(b"x", 3, b"", pad_type::LEFT).is_err());
     }
 }

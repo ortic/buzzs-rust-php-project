@@ -263,10 +263,24 @@ impl Spoofchecker {
         self.report()
     }
 
-    /// `uspoof_getChecks()` (not exposed to PHP; for tests/debugging).
-    pub fn checks(&mut self) -> i32 {
+    /// `getChecks()`.
+    pub fn checks(&self) -> std::result::Result<i32, UErrorCode> {
         let mut st = UErrorCode::ZERO;
-        self.raw.checks(&mut st)
+        let checks = self.raw.checks(&mut st);
+        st.check().map(|()| checks)
+    }
+
+    /// `getAllowedLocales()`.
+    pub fn allowed_locales(&self) -> std::result::Result<String, UErrorCode> {
+        let mut st = UErrorCode::ZERO;
+        self.raw.allowed_locales(&mut st).ok_or(st)
+    }
+
+    /// `getAllowedChars()`: a `UnicodeSet` pattern.
+    pub fn allowed_chars(&self) -> std::result::Result<String, UErrorCode> {
+        self.raw
+            .allowed_chars_pattern()
+            .map(|p| String::from_utf16_lossy(&p))
     }
 
     /// `setRestrictionLevel($level)`.

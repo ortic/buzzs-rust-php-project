@@ -483,6 +483,7 @@ pub const CLASSES: &[(&str, &[(&str, ConstValue)])] = &[
             ("VARIANT_TAG", ConstValue::Str("variant")),
             ("GRANDFATHERED_LANG_TAG", ConstValue::Str("grandfathered")),
             ("PRIVATE_TAG", ConstValue::Str("private")),
+            ("COMPOSE_ADD_KEYWORDS", ConstValue::Int(1)),
         ],
     ),
     (

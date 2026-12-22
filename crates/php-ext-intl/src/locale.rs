@@ -65,10 +65,12 @@ fn finish(
 }
 
 fn get_default(_vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {
+    core::reset_global();
     Ok(s(lib::get_default()))
 }
 
 fn set_default(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    core::reset_global();
     let z = a.str(0);
     if z.as_bytes().contains(&0) {
         return Err(core::value_error(
@@ -169,12 +171,38 @@ fn display_keyword_value(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     finish(vm, a, r, Value::Bool(false), Value::Bool(false))
 }
 
+/// `Locale::COMPOSE_ADD_KEYWORDS`.
+const COMPOSE_ADD_KEYWORDS: i64 = 1;
+
 /// A `composeLocale()` element: key, list value, string value.
 type ComposeEntry = (String, Option<Vec<Option<String>>>, Option<String>);
 
 fn compose(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     core::reset_global();
     let arr = a.array(0);
+    let flags = a.int(1);
+    if flags & !COMPOSE_ADD_KEYWORDS != 0 {
+        return Err(core::value_error(
+            vm,
+            a,
+            2,
+            "must be 0 or Locale::COMPOSE_ADD_KEYWORDS",
+        ));
+    }
+    let keywords: Option<Vec<lib::KeywordEntry>> = (flags != 0).then(|| {
+        arr.iter()
+            .filter_map(|(k, v)| match k.kind() {
+                KeyRef::Int(_) => None,
+                KeyRef::Str(z) => Some((
+                    text(z),
+                    match v.deref().into_owned() {
+                        Owned::Str(z) => Some(text(&z)),
+                        _ => None,
+                    },
+                )),
+            })
+            .collect()
+    });
     // Materialise the string views first (the closure borrows them).
     let mut entries: Vec<ComposeEntry> = Vec::new();
     for (k, v) in &arr {
@@ -205,7 +233,7 @@ fn compose(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             (None, None) => Subtag::Other,
         })
     };
-    let r = lib::compose(arr.len(), &get).map(Some);
+    let r = lib::compose(arr.len(), &get, keywords.as_deref()).map(Some);
     finish(vm, a, r, Value::Bool(false), Value::Bool(false))
 }
 
@@ -324,7 +352,37 @@ fn accept_from_http(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     finish(vm, a, r, Value::Bool(false), Value::Bool(false))
 }
 
+fn iso3_language(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    core::reset_global();
+    Ok(s(php_intl::sys::loc::iso3_language(&path(vm, a, 0)?)))
+}
+
+fn iso3_country(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    core::reset_global();
+    Ok(s(php_intl::sys::loc::iso3_country(&path(vm, a, 0)?)))
+}
+
+/// `locale_return_iso_codes()`.
+fn code_array(codes: Vec<String>) -> Value {
+    let mut arr = ZArray::new();
+    for code in codes {
+        let _ = arr.make_mut().push(s(code));
+    }
+    Value::Array(arr)
+}
+
+fn iso_languages(_vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {
+    core::reset_global();
+    Ok(code_array(php_intl::sys::loc::iso_languages()))
+}
+
+fn iso_countries(_vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {
+    core::reset_global();
+    Ok(code_array(php_intl::sys::loc::iso_countries()))
+}
+
 fn is_rtl(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    core::reset_global();
     let loc = path(vm, a, 0)?;
     Ok(Value::Bool(lib::is_right_to_left(&loc)))
 }
@@ -352,6 +410,10 @@ pub(crate) fn handlers() -> Vec<(&'static str, NativeFn)> {
         ("Locale::getPrimaryLanguage", primary_language),
         ("Locale::getScript", script),
         ("Locale::getRegion", region),
+        ("Locale::getISO3Language", iso3_language),
+        ("Locale::getISO3Country", iso3_country),
+        ("Locale::getISOLanguages", iso_languages),
+        ("Locale::getISOCountries", iso_countries),
         ("Locale::getKeywords", keywords),
         ("Locale::getDisplayScript", display_script),
         ("Locale::getDisplayRegion", display_region),

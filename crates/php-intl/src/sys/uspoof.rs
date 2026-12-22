@@ -146,6 +146,29 @@ impl SpoofChecker {
         unsafe { ffi::uspoof_setAllowedLocales(self.sc, c.as_ptr(), st) }
     }
 
+    /// `uspoof_getAllowedLocales()`.
+    pub fn allowed_locales(&self, st: &mut UErrorCode) -> Option<String> {
+        // SAFETY: self.sc is live; the string it owns is copied at once.
+        unsafe { ffi::cstr_to_string(ffi::uspoof_getAllowedLocales(self.sc, st)) }
+    }
+
+    /// The pattern of the allowed characters, built from the elements: ICU
+    /// may cache a pattern whose meaning depends on the options it was
+    /// applied with.
+    pub fn allowed_chars_pattern(&self) -> Result<Vec<u16>, UErrorCode> {
+        let mut st = UErrorCode::ZERO;
+        // SAFETY: self.sc is live; the set belongs to it.
+        let allowed = unsafe { ffi::uspoof_getAllowedChars(self.sc, &mut st) };
+        st.check()?;
+        let set = UnicodeSet::empty()?;
+        // SAFETY: both sets are live.
+        unsafe { ffi::uset_addAll(set.0, allowed) };
+        ffi::fill_u16(|b, cap, st| {
+            // SAFETY: b has room for `cap` units.
+            unsafe { ffi::uset_toPattern(set.0, b, cap, 1, st) }
+        })
+    }
+
     /// `uspoof_setChecks()`.
     pub fn set_checks(&mut self, checks: i32, st: &mut UErrorCode) {
         // SAFETY: self.sc is live.

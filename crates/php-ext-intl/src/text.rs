@@ -148,6 +148,41 @@ fn strrev(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     finish(vm, a, r, bytes, Value::Bool(false))
 }
 
+fn str_pad(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    /// `ZSTR_MAX_LEN`.
+    const MAX_LEN: usize = usize::MAX - 32;
+    core::reset_global();
+    let input = a.str(0);
+    let pad = a.opt(2).map_or_else(|| ZStr::from(" "), |_| a.str(2));
+    let kind = if a.has(3) {
+        a.int(3)
+    } else {
+        grapheme::pad_type::RIGHT
+    };
+    let sides = match grapheme::str_pad(input.as_bytes(), a.int(1), pad.as_bytes(), kind) {
+        Ok(Some(sides)) => sides,
+        Ok(None) => return Ok(Value::Str(input)),
+        Err(e) => return core::fail_with(vm, a, None, e, 0, Value::Bool(false)),
+    };
+    let total = sides
+        .0
+        .size(pad.len())
+        .zip(sides.1.size(pad.len()))
+        .and_then(|(l, r)| l.checked_add(r)?.checked_add(input.len()))
+        .filter(|&n| n <= MAX_LEN);
+    let Some(total) = total else {
+        return Err(vm.throw("Error", "String size overflow"));
+    };
+    if !core::reserve(total) {
+        return Ok(Value::Null);
+    }
+    let mut out = Vec::with_capacity(total);
+    sides.0.write(&mut out, pad.as_bytes());
+    out.extend_from_slice(input.as_bytes());
+    sides.1.write(&mut out, pad.as_bytes());
+    Ok(bytes(out))
+}
+
 fn extract(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     core::reset_global();
     let (r, next) = grapheme::extract(a.str(0).as_bytes(), a.int(1), a.int(2), a.int(3));
@@ -247,6 +282,7 @@ pub(crate) fn handlers() -> Vec<(&'static str, NativeFn)> {
         ("grapheme_str_split", str_split),
         ("grapheme_levenshtein", levenshtein),
         ("grapheme_strrev", strrev),
+        ("grapheme_str_pad", str_pad),
         ("grapheme_extract", extract),
         ("idn_to_ascii", idn_to_ascii),
         ("idn_to_utf8", idn_to_utf8),
