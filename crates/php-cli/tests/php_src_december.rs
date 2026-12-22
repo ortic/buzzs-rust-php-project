@@ -320,7 +320,7 @@ $a2 = str_repeat('a', 2 * 1024 * 1024);
 $r = max(0, 0, f($a, $a2));
 "##,
         r##"
-Fatal error: Allowed memory size of 8388608 bytes exhausted (tried to allocate 5246976 bytes) in Standard input code on line 4
+Fatal error: Allowed memory size of 8388608 bytes exhausted (tried to allocate 5246976 bytes) in Standard input code on line 3
 Stack trace:
 #0 Standard input code(9): max(0, 0, 'aaaaaaaaaaaaaaa...')
 #1 {main}

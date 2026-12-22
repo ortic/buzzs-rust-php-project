@@ -90,33 +90,14 @@ fn is_fatal(l: i64) -> bool {
     matches!(l, 1 | 4 | 16 | 64 | 256 | 4096)
 }
 
-thread_local! {
-    /// Where the allocation running now would be reported to exceed the
-    /// hard memory limit ([`at_hard_limit_site`]).
-    static HARD_LIMIT_SITE: std::cell::RefCell<Option<(ZStr, u32)>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Runs `f`, a large allocation made at `site`: the hard memory limit's
-/// message (`zend_mm_hard_limit_error`), written from within the allocator,
-/// names it.
-pub(crate) fn at_hard_limit_site<T>(site: (ZStr, u32), f: impl FnOnce() -> T) -> T {
-    HARD_LIMIT_SITE.with(|s| *s.borrow_mut() = Some(site));
-    let r = f();
-    HARD_LIMIT_SITE.with(|s| *s.borrow_mut() = None);
-    r
-}
-
-/// The file and line for the hard memory limit's message: those of
-/// [`at_hard_limit_site`], else "Unknown" and 0.
+/// The file and line for the hard memory limit's message: those of the
+/// running code, else "Unknown" and 0.
 #[must_use]
 fn hard_limit_location() -> (Vec<u8>, u32) {
-    HARD_LIMIT_SITE.with(|s| {
-        s.try_borrow().ok().and_then(|s| s.clone()).map_or_else(
-            || (b"Unknown".to_vec(), 0),
-            |(f, l)| (f.as_bytes().to_vec(), l),
-        )
-    })
+    crate::exec::allocation_site().map_or_else(
+        || (b"Unknown".to_vec(), 0),
+        |(f, l)| (f.as_bytes().to_vec(), l),
+    )
 }
 
 /// `zend_mm_hard_limit_error`: `message` with [`hard_limit_location`] on

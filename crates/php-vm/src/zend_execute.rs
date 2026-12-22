@@ -1510,6 +1510,8 @@ unsafe fn zend_rope_handler<const T2: u8, const KIND: u8>(
         if KIND != 2 {
             return next(opline);
         }
+        // `SAVE_OPLINE`: the line of a memory limit the string exceeds.
+        (*ex).opline = opline.cast();
         let parts = std::slice::from_raw_parts(rope, n + 1);
         // The measured length allocated once, a copy per part.
         let len = parts.iter().map(ZStr::len).sum();
@@ -3996,6 +3998,8 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
 ) -> Body {
     // SAFETY: the op's operands, its `OP_DATA`'s, and result slot.
     unsafe {
+        // `SAVE_OPLINE`.
+        (*ex).opline = opline.cast();
         if T1 == IS_CV
             && T2 == IS_CV
             && php_runtime::hint::unexpected((*opline).op1 == (*opline).op2)
@@ -4291,8 +4295,9 @@ unsafe fn zend_assign_dim_to<const T1: u8, const T2: u8, const T3: u8>(
         }
         // A value the write released (an old element, or one an
         // `offsetSet()` did not keep): its destructor runs now, as C's
-        // release runs it (`poll_oom` ends with the destructor poll).
-        poll_oom(vm)?;
+        // release runs it. (A memory limit the write exceeded waits for
+        // the next interrupt check.)
+        poll_destructors(vm)?;
         Ok(Flow::Next(opline.add(2)))
     }
 }
@@ -4530,6 +4535,8 @@ unsafe fn zend_fe_reset_rw_handler<const T1: u8>(
     // SAFETY: the op's operand and result slot; an `IS_VAR` operand is a
     // slot `ZEND_FETCH_*_W` left (`IS_INDIRECT`) or a value.
     unsafe {
+        // `SAVE_OPLINE`.
+        (*ex).opline = opline.cast();
         let result = ex_var(ex, (*opline).result);
         let slot = if T1 == IS_VAR {
             var_ptr(ex_var(ex, (*opline).op1))
@@ -5420,6 +5427,8 @@ unsafe fn unset_dim_in<const T1: u8, const T2: u8>(
 ) -> Body {
     // SAFETY: the caller's.
     unsafe {
+        // `SAVE_OPLINE`.
+        (*ex).opline = opline.cast();
         // Direct C-style array `unset($a[$k])` fast path: avoids `RSeg::Dim`
         // clone and `descend_slot` / `place::descend`.
         {
@@ -14958,9 +14967,8 @@ unsafe fn zend_concat_handler<const T1: u8, const T2: u8>(
                 ptr::write(ex_var(ex, (*opline).result), r);
                 return next(opline);
             }
-            if php_runtime::hint::unexpected(a.len() + b.len() > BIG_CONCAT) {
-                return concat_big::<T1, T2>(vm, ex, opline, op1, op2);
-            }
+            // No `SAVE_OPLINE` for two strings, as in C: a memory limit the
+            // result exceeds names the last op that saved its own.
             // A temporary string held nowhere else grows in place
             // (`zend_string_extend` in `ZEND_CONCAT`): only `b` is copied.
             if T1 & (IS_TMP_VAR | IS_VAR) != 0 && a.is_counted() && a.refcount() == 1 {
@@ -14986,62 +14994,6 @@ unsafe fn zend_concat_handler<const T1: u8, const T2: u8>(
             return next(opline);
         }
         concat_slow::<T1, T2>(vm, ex, opline, op1, op2)
-    }
-}
-
-/// The length of a concatenation's result from which its allocation is a
-/// huge block (`ZEND_MM_MAX_LARGE_SIZE`), counted against `memory_limit`
-/// by itself; a smaller one's count depends on what else its chunk holds.
-const BIG_CONCAT: usize = 2 << 20;
-
-/// `ZEND_CONCAT` of two strings into a long one: a memory limit it
-/// exceeds is reported with this op's line, also when a later poll
-/// raises it. (C names the last op it saved, which may be the
-/// function's first.)
-#[cold]
-#[inline(never)]
-unsafe fn concat_big<const T1: u8, const T2: u8>(
-    vm: &mut Vm,
-    ex: *mut ExecuteData,
-    opline: *const ZendOp,
-    op1: *mut Value,
-    op2: *mut Value,
-) -> Body {
-    // SAFETY: the op's operands, two strings, and result slot.
-    unsafe {
-        (*ex).opline = opline.cast();
-        let own = T1 & (IS_TMP_VAR | IS_VAR) != 0
-            && (*op1)
-                .as_str()
-                .is_some_and(|a| a.is_counted() && a.refcount() == 1);
-        let a = if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-            ptr::replace(op1, Value::UNDEF)
-        } else {
-            (*op1).clone()
-        };
-        let b = if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
-            ptr::replace(op2, Value::UNDEF)
-        } else {
-            (*op2).clone()
-        };
-        let (php_runtime::Owned::Str(a), php_runtime::Owned::Str(b)) =
-            (a.into_owned(), b.into_owned())
-        else {
-            unreachable!("two strings")
-        };
-        let r = crate::errors::at_hard_limit_site(vm.current_location(), || {
-            if own {
-                a.concat_owned_str(&b)
-            } else {
-                ZStr::concat_str(&a, &b)
-            }
-        });
-        ptr::write(ex_var(ex, (*opline).result), Value::Str(r));
-        if php_memlimit::is_pending() {
-            // Raised at the next interrupt check, with this line.
-            vm.poll_pending_oom(true)?;
-        }
-        next(opline)
     }
 }
 
@@ -21796,6 +21748,9 @@ unsafe fn assign_dim_fast<const T1: u8, const T2: u8, const T3: u8>(
 ) -> Body {
     // SAFETY: the caller's; `opline` is `ZEND_ASSIGN_DIM` followed by `OP_DATA`.
     unsafe {
+        // `SAVE_OPLINE`: the line of a memory limit the array's growth or
+        // separation exceeds.
+        (*ex).opline = opline.cast();
         if T3 != IS_VAR && (*opline).result_type == IS_UNUSED {
             let op1 = ex_var(ex, (*opline).op1);
             let container = if T1 == IS_VAR {
@@ -22123,7 +22078,11 @@ impl<const T2: u8, const T3: u8> OpBody for AssignDimOpFast<T2, T3> {
                             let cur = std::ptr::from_mut(slot).cast::<Value>();
                             let v = if (*cur).ty() == ty::STRING {
                                 // `.=`: out of line, fallible.
-                                assign_op_same_type(vm, ex, opline, cur, vp).transpose()?
+                                let r = assign_op_same_type(vm, ex, opline, cur, vp);
+                                if r.is_some() {
+                                    free_op::<T3>(vp);
+                                }
+                                r.transpose()?
                             } else {
                                 arith_in_place(cur, vp, (*opline).extended_value)
                             };
@@ -22179,7 +22138,11 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObjOpFast<T1, T3> {
                         let vp = operand::<T3>(ex, data, (*data).op1);
                         let v = if (*cur).ty() == ty::STRING {
                             // `.=`: out of line, fallible.
-                            assign_op_same_type(vm, ex, opline, cur, vp).transpose()?
+                            let r = assign_op_same_type(vm, ex, opline, cur, vp);
+                            if r.is_some() {
+                                free_op::<T3>(vp);
+                            }
+                            r.transpose()?
                         } else {
                             arith_in_place(cur, vp, (*opline).extended_value)
                         };

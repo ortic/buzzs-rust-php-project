@@ -1934,12 +1934,73 @@ impl ZStr {
     pub fn set_byte(&mut self, i: usize, c: u8) {
         let len = self.len();
         if i >= len {
-            let mut tail = vec![b' '; i - len];
-            tail.push(c);
-            self.append(&tail);
+            self.pad_and_push(i - len, c);
         } else {
             self.make_mut()[i] = c;
         }
+    }
+
+    /// Appends `pad` spaces and `c`, in place in a grown block
+    /// (`zend_string_extend`, then `memset`): the padding is not built
+    /// anywhere else first, which would count against `memory_limit` too.
+    #[cold]
+    #[inline(never)]
+    fn pad_and_push(&mut self, pad: usize, c: u8) {
+        const SPACES: [u8; 256] = [b' '; 256];
+        // From this much padding on, a huge block gets the size it needs
+        // (as in C) instead of a class with room to append.
+        const EXACT_PAD: usize = 4096;
+        let len = self.len();
+        if pad >= MAX_LEN - len {
+            too_long();
+        }
+        let new_len = len + pad + 1;
+        // SAFETY: a counted block with refcount 1 is ours alone, and its
+        // bytes after the string are zero up to its end.
+        unsafe {
+            let mut p = self.0.as_ptr();
+            if self.is_counted() && rd32(p) == 1 {
+                let size = block_size(p);
+                let need = HDR + new_len + 1;
+                let mut room = 0;
+                if need > HUGE_BLOCK && need > size && pad >= EXACT_PAD {
+                    // An exact block: class 0, its size told by its length,
+                    // so no capacity is noted. The word holding the NUL is
+                    // zeroed as `new_block` does.
+                    let new_size = exact_size(new_len);
+                    p = alloc::realloc(p, Layout::from_size_align_unchecked(size, 8), new_size);
+                    if p.is_null() {
+                        out_of_memory(new_size);
+                    }
+                    ptr::write_bytes(p.add(HDR + new_len), 0, new_size - HDR - new_len);
+                    wr32(p.add(OFF_FLAGS), flags_of(p) & ((1 << CAP_SHIFT) - 1));
+                    self.0 = NonNull::new_unchecked(p);
+                } else {
+                    if need > size {
+                        p = grow_block(p, size, new_len);
+                        self.0 = NonNull::new_unchecked(p);
+                    }
+                    room = block_size(p) - HDR - 1;
+                }
+                ptr::write_bytes(p.add(HDR + len), b' ', pad);
+                *p.add(HDR + new_len - 1) = c;
+                wr64(p.add(OFF_LEN), new_len as u64);
+                wr64(p.add(OFF_HASH), room as u64);
+                wr32(p.add(OFF_FLAGS), flags_of(p) & !F_CONTENT);
+                return;
+            }
+        }
+        let s = ZStr::fill_exact(new_len, false, |w| {
+            w.push(self.as_bytes());
+            let mut left = pad;
+            while left > 0 {
+                let n = left.min(SPACES.len());
+                w.push(&SPACES[..n]);
+                left -= n;
+            }
+            w.push_byte(c);
+        });
+        *self = s;
     }
 
     /// [`hash_value`](Self::hash_value): computed once, then kept.
@@ -4338,6 +4399,34 @@ mod tests {
         assert_eq!(lit.hash_value(), run.hash_value());
         assert!(ZStr::ptr_eq(&lit, &ZStr::intern(b"literal")));
         assert!(ZStr::ptr_eq(&run, &run.clone()));
+    }
+
+    #[test]
+    fn set_byte_past_the_end_pads_with_spaces() {
+        for old in [0usize, 1, 7, 8, 30, 300] {
+            for i in [0usize, 1, 9, 255, 256, 257, 600, 100_000, 3_000_000] {
+                for shared in [false, true] {
+                    let start = vec![b'a'; old];
+                    let mut want = start.clone();
+                    if i >= want.len() {
+                        want.resize(i + 1, b' ');
+                    }
+                    want[i] = b'x';
+                    let mut s = ZStr::new(&start);
+                    let other = shared.then(|| s.clone());
+                    s.set_byte(i, b'x');
+                    assert!(s.as_bytes() == want, "{old} {i} {shared}");
+                    // Still a string to append to, with a hash of its own.
+                    s.append(b"tail");
+                    want.extend_from_slice(b"tail");
+                    assert!(s == ZStr::new(&want), "{old} {i} {shared}");
+                    assert_eq!(s.hash_value(), ZStr::new(&want).hash_value());
+                    if let Some(o) = other {
+                        assert_eq!(o.as_bytes(), start);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

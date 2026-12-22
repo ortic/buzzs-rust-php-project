@@ -819,6 +819,70 @@ thread_local! {
     /// there even when it is raised at a later interrupt point.
     static OOM_SITE: std::cell::RefCell<Option<(ZStr, u32)>> =
         const { std::cell::RefCell::new(None) };
+
+    /// The address of the running [`Vm`]'s `current_execute_data`
+    /// (`EG(current_execute_data)`), for the allocator's hooks, which have
+    /// no `Vm`: null unless an [`Executing`] is alive.
+    static CURRENT_EXECUTE_DATA: std::cell::Cell<*const *mut crate::vm_stack::ExecuteData> =
+        const { std::cell::Cell::new(std::ptr::null()) };
+}
+
+/// While alive, [`allocation_site`] finds the code the VM runs.
+pub(crate) struct Executing(*const *mut crate::vm_stack::ExecuteData);
+
+impl Executing {
+    /// # Safety
+    /// `vm` must stay where it is while the guard is alive.
+    pub(crate) unsafe fn enter(vm: *const Vm) -> Executing {
+        // SAFETY: a field of the caller's live `Vm`.
+        let at = unsafe { &raw const (*vm).current_execute_data };
+        Executing(CURRENT_EXECUTE_DATA.replace(at))
+    }
+}
+
+impl Drop for Executing {
+    fn drop(&mut self) {
+        CURRENT_EXECUTE_DATA.set(self.0);
+    }
+}
+
+/// `zend_get_executed_filename_ex()` and `zend_get_executed_lineno()` from
+/// within the allocator: the innermost user code's file and the line of
+/// the op it saved last. `None` when no code runs. Allocates nothing.
+pub(crate) fn allocation_site() -> Option<(ZStr, u32)> {
+    let at = CURRENT_EXECUTE_DATA.get();
+    if at.is_null() {
+        return None;
+    }
+    // SAFETY: the `Vm` of the live `Executing` (this thread's, up the
+    // stack); read as memory, since code up the stack borrows the `Vm`.
+    // The frames from there are live, `func` and `opline` of a user frame
+    // its op array and one of its ops.
+    unsafe {
+        let mut ex = at.read_volatile();
+        while !ex.is_null() && !crate::zend_execute::is_user_code((*ex).func) {
+            ex = (*ex).prev_execute_data;
+        }
+        if ex.is_null() || (*ex).opline.is_null() {
+            return None;
+        }
+        let oa: &crate::zend_execute::OpArray = &*(*ex).func.cast();
+        let op: &crate::zend_op::ZendOp = &*(*ex).opline.cast();
+        Some((oa.filename.clone(), op.lineno))
+    }
+}
+
+/// Remembers where the `memory_limit` violation recorded just now happened
+/// (`zend_mm_delayed_verror`): the pending hook, within the allocator.
+pub(crate) fn note_oom_site() {
+    let Some(site) = allocation_site() else {
+        return;
+    };
+    let _ = OOM_SITE.try_with(|s| {
+        if let Ok(mut s) = s.try_borrow_mut() {
+            s.get_or_insert(site);
+        }
+    });
 }
 
 impl Vm {

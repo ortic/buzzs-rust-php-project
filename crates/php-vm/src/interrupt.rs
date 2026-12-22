@@ -320,12 +320,13 @@ pub(crate) fn raise_safe_point() {
 
 /// `php-memlimit`'s pending hook: a `memory_limit` violation was just
 /// recorded (an allocation over the soft limit, or a failed
-/// `try_reserve`), possibly inside the allocator, so this only raises the
-/// flag: no allocation, no panic. The safe point then `take()`s the
+/// `try_reserve`), possibly inside the allocator, so this only notes the
+/// line and raises the flag: no allocation, no panic. The safe point then `take()`s the
 /// violation, and [`resync_safe_point`] keeps the flag up while one is
 /// pending.
 #[inline(never)]
 fn memory_limit_pending() {
+    crate::exec::note_oom_site();
     raise_safe_point();
 }
 
@@ -437,9 +438,8 @@ pub(crate) fn attention() -> bool {
 
 /// [`attention`] recomputed from the flags it summarises.
 pub(crate) fn refresh_attention() {
-    let on = crate::object::has_pending_destructors()
-        || release_pending()
-        || crate::gc::wants_run();
+    let on =
+        crate::object::has_pending_destructors() || release_pending() || crate::gc::wants_run();
     ATTENTION.with(|a| a.set(on));
 }
 
@@ -669,7 +669,11 @@ fn boottime_ns() -> Option<i64> {
         r = unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut ts) };
     }
     #[allow(clippy::useless_conversion)]
-    (r == 0).then(|| ts.tv_sec.saturating_mul(NS).saturating_add(i64::from(ts.tv_nsec)))
+    (r == 0).then(|| {
+        ts.tv_sec
+            .saturating_mul(NS)
+            .saturating_add(i64::from(ts.tv_nsec))
+    })
 }
 
 /// What the watchdog found at one check of the timer.
@@ -752,7 +756,11 @@ fn process_cpu_ns() -> Option<i64> {
     // SAFETY: clock_gettime writes only into the timespec we own.
     let r = unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &raw mut ts) };
     #[allow(clippy::useless_conversion)]
-    (r == 0).then(|| ts.tv_sec.saturating_mul(NS).saturating_add(i64::from(ts.tv_nsec)))
+    (r == 0).then(|| {
+        ts.tv_sec
+            .saturating_mul(NS)
+            .saturating_add(i64::from(ts.tv_nsec))
+    })
 }
 
 impl Vm {

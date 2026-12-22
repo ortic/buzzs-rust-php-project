@@ -1252,6 +1252,8 @@ impl Vm {
     }
 
     fn run_top_level(&mut self, src: &[u8], path: &ZStr, is_eval: bool) -> Result<(), Throw> {
+        // SAFETY: `self` is borrowed for the whole call.
+        let _executing = unsafe { crate::exec::Executing::enter(self) };
         self.script_path = path.clone();
         self.apply_compare_depth_limit();
         if !is_eval {

@@ -74,6 +74,7 @@ mod php_cli_tests {
     mod new_dynamic;
     mod object_numbers_after_destructors;
     mod oom_builtin_trace;
+    mod oom_location;
     mod opcache_echo_merge;
     mod opcache_multiprocess;
     mod ops_after_throw;
@@ -95,6 +96,7 @@ mod php_cli_tests {
     mod stream_read_all_stats;
     mod superglobals;
     mod svg_probe_libxml_errors;
+    mod temporary_releases;
     mod trace_text;
     mod typed_param_plain_calls;
     mod uconverter_callbacks;

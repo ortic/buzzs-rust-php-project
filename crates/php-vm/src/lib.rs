@@ -586,6 +586,8 @@ impl Vm {
     /// Request shutdown: shutdown functions, destructors, output flush.
     pub fn shutdown(&mut self, r: Result<(), Throw>) -> i32 {
         self.request_ending = true;
+        // SAFETY: `self` is borrowed for the whole call.
+        let _executing = unsafe { crate::exec::Executing::enter(self) };
         let fatal = matches!(r, Err(Throw::Fatal));
         // `oom_after_main_script`: a violation recorded by the last
         // statement is still reported.
