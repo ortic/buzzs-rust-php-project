@@ -246,11 +246,8 @@ t
 
 Notice: Only variable references should be yielded by reference in Standard input code on line 9
 int(1)
-
-Fatal error: Uncaught Error: by(): Argument #1 ($x) could not be passed by reference in Standard input code:12
-Stack trace:
-#0 {main}
-  thrown in Standard input code on line 12
+int(2)
+2
 "##,
     );
 }

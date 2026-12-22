@@ -14989,9 +14989,10 @@ unsafe fn zend_concat_handler<const T1: u8, const T2: u8>(
     }
 }
 
-/// The length of a concatenation's result from which its allocation is
-/// taken for one that may exceed `memory_limit`.
-const BIG_CONCAT: usize = 1 << 20;
+/// The length of a concatenation's result from which its allocation is a
+/// huge block (`ZEND_MM_MAX_LARGE_SIZE`), counted against `memory_limit`
+/// by itself; a smaller one's count depends on what else its chunk holds.
+const BIG_CONCAT: usize = 2 << 20;
 
 /// `ZEND_CONCAT` of two strings into a long one: a memory limit it
 /// exceeds is reported with this op's line, also when a later poll

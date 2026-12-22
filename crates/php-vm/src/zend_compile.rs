@@ -10080,6 +10080,18 @@ impl ZendCompile {
         Ok(Some((opcode, n)))
     }
 
+    /// An argument that may be sent by reference: `$a = &$b`
+    /// (`zend_is_passable_by_ref`) leaves the reference, any other
+    /// expression its value.
+    fn compile_passable_expr(&mut self, e: &Expr) -> R<Znode> {
+        match &e.kind {
+            ExprKind::AssignRef { target, value } => {
+                self.compile_assign_ref(target, RefSrc::Expr(value), e.span.line)
+            }
+            _ => self.compile_expr(e),
+        }
+    }
+
     /// `zend_compile_args` of an argument to a parameter a callee known at
     /// compile time takes by reference, that is neither a variable
     /// [`Self::compile_send_ref_var`] fetches nor a call: a static property
@@ -10096,7 +10108,7 @@ impl ZendCompile {
             return Ok((op::SEND_REF, v));
         }
         let this = matches!(&e.kind, ExprKind::Var(VarName::Name(n)) if &*n.name == b"this");
-        let n = self.compile_expr(e)?;
+        let n = self.compile_passable_expr(e)?;
         let opcode = match (&n, must && !this) {
             (Znode::Var(_), true) => op::SEND_VAR_NO_REF,
             (Znode::Cv(_), _) => return Err(unsup()),
@@ -10313,7 +10325,7 @@ impl ZendCompile {
             ExprKind::Call { .. } | ExprKind::MethodCall { .. } | ExprKind::Pipe { .. }
         );
         self.send_arg = self.func_arg;
-        let n = self.compile_expr(e);
+        let n = self.compile_passable_expr(e);
         self.func_arg = false;
         self.send_arg = false;
         let n = n?;
