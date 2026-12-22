@@ -1031,6 +1031,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
             case_attributes.push(self.attributes()?);
         }
         let c = Rc::new(ClassDecl {
+            lc_name: name.to_ascii_lowercase(),
             name,
             kind,
             flags,

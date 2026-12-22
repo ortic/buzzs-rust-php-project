@@ -808,8 +808,8 @@ impl Vm {
         if let Some(c) = self.bound_decls.get(&key) {
             return Ok(c.clone());
         }
-        let lc = decl.name.to_ascii_lowercase();
-        if let Some(old) = self.classes.get(&lc) {
+        let lc = &decl.lc_name;
+        if let Some(old) = self.classes.get(lc) {
             // `zend_class_redeclaration_error(E_COMPILE_ERROR, ...)`: names
             // the class already declared under that name (its kind and
             // spelling).
@@ -834,7 +834,7 @@ impl Vm {
             None => {
                 let (cls, recorded) = self.link_class_cached(decl, is_anon, guard)?;
                 // (Already declared if it waited for variance dependencies.)
-                let declared = self.classes.get(&lc).is_some_and(|c| Rc::ptr_eq(c, &cls));
+                let declared = self.classes.get(lc).is_some_and(|c| Rc::ptr_eq(c, &cls));
                 (cls, recorded, declared)
             }
         };
@@ -842,7 +842,7 @@ impl Vm {
         if !declared {
             self.register_class(cls.clone());
         }
-        self.observer_declared(&lc, true);
+        self.observer_declared(lc, true);
         // `zend_emit_recorded_errors`: warnings raised while linking are
         // emitted once the class is declared (an exception thrown by an
         // error handler then leaves the class declared).
@@ -1005,8 +1005,8 @@ impl Vm {
         fn names_ci<'a>(mut names: impl Iterator<Item = &'a ZStr>, n: &ZStr) -> bool {
             names.any(|o| o.as_bytes().eq_ignore_ascii_case(n.as_bytes()))
         }
-        let own = decl.name.as_bytes().to_ascii_lowercase();
-        if self.has_unresolved_constant_variance(decl, &own) {
+        let own = decl.lc_name.as_bytes();
+        if self.has_unresolved_constant_variance(decl, own) {
             return true;
         }
         for prop in &decl.props {
@@ -1023,7 +1023,7 @@ impl Vm {
                 }
                 if required.iter().any(|name| {
                     !matches!(name.as_slice(), b"self" | b"parent" | b"static")
-                        && *name != own
+                        && name.as_slice() != own
                         && self.find_class(name).is_none()
                 }) {
                     return true;
@@ -1049,7 +1049,7 @@ impl Vm {
             if required
                 .filter(|name| {
                     !matches!(name.as_bytes(), b"self" | b"parent" | b"static")
-                        && !name.eq_ignore_ascii_case(&own)
+                        && !name.eq_ignore_ascii_case(own)
                 })
                 .any(|name| self.find_class_named(name).is_none())
             {
@@ -1085,7 +1085,7 @@ impl Vm {
             let missing = |n: &ZStr, other: bool| {
                 !other
                     && !special(n.as_bytes())
-                    && !n.as_bytes().eq_ignore_ascii_case(&own)
+                    && !n.as_bytes().eq_ignore_ascii_case(own)
                     && self.find_class_named(n).is_none()
             };
             a.clone().any(|n| missing(n, names_ci(b.clone(), n)))

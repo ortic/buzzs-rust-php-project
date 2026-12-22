@@ -811,6 +811,7 @@ impl DeclMeta {
             None => None,
         };
         let decl = ClassDecl {
+            lc_name: name.to_ascii_lowercase(),
             name,
             kind,
             flags: cflag | if top_level { cflags::TOP_LEVEL } else { 0 },

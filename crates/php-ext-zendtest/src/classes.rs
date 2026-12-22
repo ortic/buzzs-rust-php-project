@@ -849,6 +849,7 @@ fn trait_method2(_vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {
 fn trait_decl(name: &str, props: Vec<PropDecl>) -> Rc<ClassDecl> {
     Rc::new(ClassDecl {
         name: ZStr::from(name),
+        lc_name: ZStr::from(name).to_ascii_lowercase(),
         kind: ClassKind::Trait,
         flags: cflags::TRAIT,
         parent: None,

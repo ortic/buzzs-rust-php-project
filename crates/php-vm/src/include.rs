@@ -971,7 +971,7 @@ impl Vm {
             DeclSet::new(decls.len(), |i| {
                 decls
                     .get(i)
-                    .is_some_and(|d| !class_declared(&self.classes, d.name.as_bytes()))
+                    .is_some_and(|d| !self.classes.contains_key(&d.lc_name))
             })
         };
         let mut progress = !unit.hoisted_classes.is_empty();
@@ -989,7 +989,7 @@ impl Vm {
                 let declared = if untouched {
                     !fresh.contains(i as usize)
                 } else {
-                    class_declared(&self.classes, d.name.as_bytes())
+                    self.classes.contains_key(&d.lc_name)
                 };
                 if declared {
                     continue;
@@ -1007,7 +1007,9 @@ impl Vm {
                             Throw::Exception(_) => {}
                         }
                     } else {
-                        progress = true;
+                        // (A binding may let another class of the file
+                        // bind; an only one is done.)
+                        progress = unit.hoisted_classes.len() > 1;
                     }
                 }
             }
@@ -1086,7 +1088,7 @@ impl Vm {
             .collect();
         for d in simple {
             if self.bound_decls.contains_key(&(Rc::as_ptr(&d) as usize))
-                || class_declared(&self.classes, d.name.as_bytes())
+                || self.classes.contains_key(&d.lc_name)
                 || !self.can_early_bind(&d)
             {
                 continue;
@@ -1136,7 +1138,7 @@ impl Vm {
                     continue;
                 }
                 match order.next() {
-                    Some(n) if n.as_bytes().eq_ignore_ascii_case(decls[i].name.as_bytes()) => {}
+                    Some(n) if *n == decls[i].lc_name => {}
                     _ => {
                         same = false;
                         break;
@@ -1157,15 +1159,15 @@ impl Vm {
                 continue;
             }
             let d = &decls[i];
-            let found = bound.iter().enumerate().position(|(j, n)| {
-                !used[j] && n.as_bytes().eq_ignore_ascii_case(d.name.as_bytes())
-            });
+            let found = bound
+                .iter()
+                .enumerate()
+                .position(|(j, n)| !used[j] && *n == d.lc_name);
             if let Some(j) = found {
                 used[j] = true;
                 self.class_order.push(bound[j].clone());
             } else {
-                self.class_order
-                    .push(ZStr::from(d.name.as_bytes().to_ascii_lowercase()));
+                self.class_order.push(d.lc_name.clone());
                 crate::classlink::note_order_placeholder(Rc::as_ptr(d) as usize);
             }
         }
@@ -3910,21 +3912,6 @@ impl DeclSet {
     }
 }
 
-/// Whether the class table has `name` (any case), lower-casing it on the
-/// stack: the hoisted-class loop asks for every class of a unit, at least
-/// twice, and a fresh lower-case string per question cost an allocation.
-fn class_declared<V>(classes: &crate::class::NameMap<V>, name: &[u8]) -> bool {
-    let mut buf = [0u8; 64];
-    match buf.get_mut(..name.len()) {
-        Some(lc) => {
-            lc.copy_from_slice(name);
-            lc.make_ascii_lowercase();
-            classes.contains_key(&*lc)
-        }
-        None => classes.contains_key(name.to_ascii_lowercase().as_slice()),
-    }
-}
-
 impl CompiledUnit {
     /// The main code, for a frame about to run it: the unit has run in
     /// this request from here on (see [`CompiledUnit::clear_runtime_caches`]).
@@ -4305,20 +4292,6 @@ mod tests {
             "a: C3,C4\nb: P1,Q1,R1,InnerA\nc: First,Poly,Nested,Second,Third\n\
              d: D1,D2,D3,E1,D4,D5\n"
         );
-    }
-
-    #[test]
-    fn class_declared_ignores_case_at_any_length() {
-        let mut classes: crate::class::NameMap<()> = crate::class::NameMap::default();
-        let long = "a".repeat(100);
-        for name in ["foo", long.as_str()] {
-            classes.insert(php_runtime::ZStr::from(name), ());
-        }
-        assert!(super::class_declared(&classes, b"FOO"));
-        assert!(super::class_declared(&classes, b"foo"));
-        assert!(super::class_declared(&classes, "A".repeat(100).as_bytes()));
-        assert!(!super::class_declared(&classes, b"bar"));
-        assert!(!super::class_declared(&classes, "A".repeat(99).as_bytes()));
     }
 
     #[test]

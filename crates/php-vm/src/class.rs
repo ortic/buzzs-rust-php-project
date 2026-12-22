@@ -282,6 +282,8 @@ pub enum ClassKind {
 pub struct ClassDecl {
     /// Fully qualified name (generated for anonymous classes).
     pub name: ZStr,
+    /// The name in lower case, the class table's key.
+    pub lc_name: ZStr,
     /// Kind.
     pub kind: ClassKind,
     /// Class flags.
@@ -900,6 +902,7 @@ mod tests {
     fn enum_decl(consts: &[(&str, u32)], cases: usize) -> ClassDecl {
         ClassDecl {
             name: ZStr::from("E"),
+            lc_name: ZStr::from("e"),
             kind: ClassKind::Enum,
             flags: 0,
             parent: None,
