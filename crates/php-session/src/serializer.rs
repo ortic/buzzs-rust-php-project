@@ -103,6 +103,18 @@ pub enum Decoded {
     },
 }
 
+/// What `php_serialize` data decodes to: only an array can be `$_SESSION`,
+/// anything else fails like malformed data.
+fn replaced(value: Option<Value>, data: &[u8]) -> Decoded {
+    match value.filter(|v| v.as_array().is_some()) {
+        Some(value) => Decoded::Replace { value, ok: true },
+        None => Decoded::Replace {
+            value: Value::empty_array(),
+            ok: data.is_empty(),
+        },
+    }
+}
+
 /// Encodes `vars` (the dereferenced `$_SESSION` array).
 pub fn encode(
     ser: Serializer,
@@ -273,13 +285,7 @@ pub fn decode_with(
     if ser == Serializer::PhpSerialize {
         // `php_var_unserialize()`: no offset / extra-data warnings.
         let result = unserialize_partial(data, 0, opts, &mut quiet)?;
-        return Ok(match result {
-            Ok((v, _)) => Decoded::Replace { value: v, ok: true },
-            Err(_) => Decoded::Replace {
-                value: Value::empty_array(),
-                ok: data.is_empty(),
-            },
-        });
+        return Ok(replaced(result.ok().map(|(v, _)| v), data));
     }
     let mut names: Vec<ZStr> = Vec::new();
     let mut payloads: Vec<Vec<u8>> = Vec::new();
@@ -400,13 +406,11 @@ pub fn decode_nested(
     nested: &mut dyn NestedDecode,
 ) -> Option<RtResult<Decoded>> {
     if ser == Serializer::PhpSerialize {
-        return Some(nested.unserialize_at(data, 0)?.map(|r| match r {
-            Ok((value, _)) => Decoded::Replace { value, ok: true },
-            Err(_) => Decoded::Replace {
-                value: Value::empty_array(),
-                ok: data.is_empty(),
-            },
-        }));
+        return Some(
+            nested
+                .unserialize_at(data, 0)?
+                .map(|r| replaced(r.ok().map(|(v, _)| v), data)),
+        );
     }
     let mut ok = true;
     let mut thrown = None;
@@ -1136,14 +1140,21 @@ m|O:7:\"Missing\":1:{s:1:\"x\";i:3;}";
 
     #[test]
     fn decode_nested_php_serialize_and_decline() {
-        let mut rec = recorder(|_: &[u8], _: usize| Some(Ok(Ok((Value::Int(7), 4)))));
+        let mut rec = recorder(|_: &[u8], _: usize| Some(Ok(Ok((Value::empty_array(), 4)))));
         let r = decode_nested(Serializer::PhpSerialize, b"r:2;", &mut rec);
         assert!(matches!(
             r,
             Some(Ok(Decoded::Replace {
                 ref value,
                 ok: true
-            })) if matches!(value.kind(), Kind::Int(7))
+            })) if value.as_array().is_some()
+        ));
+        // `$_SESSION` can only be an array.
+        let mut int = recorder(|_: &[u8], _: usize| Some(Ok(Ok((Value::Int(7), 4)))));
+        let r = decode_nested(Serializer::PhpSerialize, b"i:7;", &mut int);
+        assert!(matches!(
+            r,
+            Some(Ok(Decoded::Replace { ref value, ok: false })) if value.as_array().is_some()
         ));
         assert!(rec.stored.is_empty());
         // `php_serialize` unserializes `$_SESSION` as a whole: no cells.

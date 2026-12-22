@@ -723,20 +723,22 @@ pub(crate) fn initialize(h: &mut dyn SessionHost) -> bool {
         }
         return false;
     }
+    let mut is_new_id = false;
     let id = h.session().id.clone();
     match id {
         Some(id) if id.as_bytes().first().is_some_and(|&c| c != 0) => {
-            if h.session().config.use_strict_mode
-                && !mod_validate_sid(h, &m, id.as_bytes())
-                && !initialize_new_id(h, &m)
-            {
-                return false;
+            if h.session().config.use_strict_mode && !mod_validate_sid(h, &m, id.as_bytes()) {
+                if !initialize_new_id(h, &m) {
+                    return false;
+                }
+                is_new_id = true;
             }
         }
         _ => {
             if !initialize_new_id(h, &m) {
                 return false;
             }
+            is_new_id = true;
         }
     }
     if !reset_id(h) {
@@ -762,7 +764,9 @@ pub(crate) fn initialize(h: &mut dyn SessionHost) -> bool {
         return false;
     };
     gc(h, false);
-    let lazy = h.session().config.lazy_write;
+    // A new ID has no stored record yet, so `lazy_write` must not skip the
+    // write.
+    let lazy = h.session().config.lazy_write && !is_new_id;
     h.session().session_vars = if lazy { Some(val.clone()) } else { None };
     decode(h, &val);
     let loc = h.executing_location();
