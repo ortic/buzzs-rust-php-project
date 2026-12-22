@@ -3457,11 +3457,22 @@ impl Vm {
     ) {
         // An include a function on C's ops makes: its symbol table, `$this`
         // and scopes; its value is the run's (`Vm::execute`).
-        if let Some(ctx) = self.zend_include_ctx.take() {
-            let mut f = Frame::new(unit.main_code_to_run(), kind);
-            *f.this_mut() = ctx.this;
-            *f.scope_mut() = ctx.scope;
-            *f.called_mut() = ctx.called;
+        if let Some(ex) = self.zend_include_ctx.take() {
+            let code = unit.main_code_to_run();
+            // On C's ops already: it runs in a frame of theirs
+            // (`Vm::zend_include_in_function`), none is made here.
+            if code.zend.get().is_some() {
+                self.zend_include_code = Some(code);
+                return;
+            }
+            let mut f = Frame::new(code, kind);
+            // SAFETY: the frame `Vm::zend_include_in_function` is running
+            // the include for, which clears the field before it returns.
+            unsafe {
+                *f.this_mut() = crate::zend_execute::frame_this(ex).cloned();
+                *f.scope_mut() = crate::zend_execute::frame_scope(self, ex);
+                *f.called_mut() = crate::zend_execute::frame_called(self, ex);
+            }
             f.set_ret(RetTarget::Discard);
             *f.builtin_name_mut() = kind_name.map(ZStr::from);
             self.frames.push(f);
@@ -3593,16 +3604,9 @@ impl Vm {
         // frame, suspended in this op.
         unsafe {
             let t = crate::zend_execute::function_symbol_table(ex);
-            let this = crate::zend_execute::frame_this(ex).cloned();
-            let scope = crate::zend_execute::frame_scope(self, ex);
-            let called = crate::zend_execute::frame_called(self, ex);
             // (The function's variables stay attached: the file's own take
             // their entries over in place, so the table keeps its order.)
-            self.zend_include_ctx = Some(crate::zend_execute::ZendIncludeCtx {
-                this,
-                scope,
-                called,
-            });
+            self.zend_include_ctx = Some(ex);
             let r = (|| {
                 let was = std::mem::replace(&mut self.zend_including, true);
                 let opened = self.op_include(kind, v, 0);
@@ -3613,6 +3617,14 @@ impl Vm {
                 if !opened? {
                     self.zend_include_src = None;
                     return Ok(None);
+                }
+                // (The code, which holds the op array, kept while it runs.)
+                if let Some(code) = self.zend_include_code.take() {
+                    self.zend_include_src = None;
+                    self.zend_include_parse = None;
+                    if let Some(oa) = code.zend.get() {
+                        return crate::zend_execute::run_code_in_table(self, oa, t).map(Some);
+                    }
                 }
                 if let Some(oa) = self.zend_include_op_array() {
                     // (The unit's code, which holds the op array, kept while

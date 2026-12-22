@@ -276,6 +276,7 @@ impl Vm {
             })),
             zend_bridges: Vec::new(),
             zend_include_ctx: None,
+            zend_include_code: None,
             zend_include_value: None,
             zend_fe_iters: Vec::new(),
             zend_old_base: 0,

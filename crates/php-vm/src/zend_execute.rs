@@ -28931,14 +28931,6 @@ pub(crate) fn run_code(vm: &mut Vm, oa: &OpArray, include: bool) -> VmResult<Val
     r.map(|()| ret)
 }
 
-/// What an include a function on C's ops makes runs with: `$this`, scope and
-/// called scope.
-pub(crate) struct ZendIncludeCtx {
-    pub(crate) this: Option<php_runtime::Obj>,
-    pub(crate) scope: Option<std::rc::Rc<crate::class::Class>>,
-    pub(crate) called: Option<std::rc::Rc<crate::class::Class>>,
-}
-
 /// An included file's code run on C's ops inside a function
 /// (`ZEND_INCLUDE_OR_EVAL`'s `ZEND_CALL_NESTED_CODE |
 /// ZEND_CALL_HAS_SYMBOL_TABLE` frame): its frame attached to the function's
