@@ -41,6 +41,11 @@ impl Node {
         Some((doc, keep))
     }
 
+    /// `dom_get_strict_error()` of the node's document.
+    pub fn strict_error_checking(&self) -> bool {
+        self.doc_ref().is_none_or(|d| d.strict())
+    }
+
     /// Whether the document of this (freshly cloned) document object is
     /// referenced by any other object (`document->refcount > 1`).
     pub fn document_shared(&self) -> bool {

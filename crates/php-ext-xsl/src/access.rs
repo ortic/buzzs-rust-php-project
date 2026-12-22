@@ -127,6 +127,16 @@ impl XmlSource {
         Self::Raw { doc, keepalive }
     }
 
+    /// The document's `strictErrorChecking` (only another object model's
+    /// document has one).
+    #[must_use]
+    pub fn with_strict_errors(mut self, strict: bool) -> Self {
+        if let Self::Raw { doc, .. } = &mut self {
+            doc.set_strict_errors(strict);
+        }
+        self
+    }
+
     fn inner(&self) -> &dyn XmlDocument {
         match self {
             Self::Document(d) => d,
@@ -146,6 +156,10 @@ unsafe impl XmlDocument for XmlSource {
 
     fn is_modern(&self) -> bool {
         self.inner().is_modern()
+    }
+
+    fn strict_errors(&self) -> bool {
+        self.inner().strict_errors()
     }
 }
 

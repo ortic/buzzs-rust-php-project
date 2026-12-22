@@ -33,6 +33,12 @@ pub unsafe trait XmlDocument {
     fn is_modern(&self) -> bool {
         false
     }
+
+    /// `strictErrorChecking`: whether a DOM error is an exception rather
+    /// than a warning.
+    fn strict_errors(&self) -> bool {
+        true
+    }
 }
 
 // SAFETY: a `Document` keeps its xmlDoc alive for as long as it exists.
@@ -54,6 +60,7 @@ unsafe impl XmlDocument for Node {
 pub struct RawDocument {
     ptr: NonNull<ffi::xmlDoc>,
     modern: bool,
+    strict: bool,
 }
 
 impl RawDocument {
@@ -63,7 +70,16 @@ impl RawDocument {
     /// `ptr` must point to a live `xmlDoc` that stays alive (and is not
     /// freed by anyone else) for as long as the returned value is used.
     pub unsafe fn new(ptr: NonNull<ffi::xmlDoc>, modern: bool) -> Self {
-        Self { ptr, modern }
+        Self {
+            ptr,
+            modern,
+            strict: true,
+        }
+    }
+
+    /// Sets [`XmlDocument::strict_errors`].
+    pub fn set_strict_errors(&mut self, strict: bool) {
+        self.strict = strict;
     }
 }
 
@@ -75,6 +91,10 @@ unsafe impl XmlDocument for RawDocument {
 
     fn is_modern(&self) -> bool {
         self.modern
+    }
+
+    fn strict_errors(&self) -> bool {
+        self.strict
     }
 }
 

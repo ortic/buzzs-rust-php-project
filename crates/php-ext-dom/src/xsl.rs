@@ -96,7 +96,8 @@ impl DomAccess for DomXslAccess {
             return Ok(Some(ImportedNode::Detached));
         };
         // SAFETY: `keep` keeps the document alive while the source exists.
-        let src = unsafe { XmlSource::raw(doc.cast(), n.family_is_modern(), keep) };
+        let src = unsafe { XmlSource::raw(doc.cast(), n.family_is_modern(), keep) }
+            .with_strict_errors(n.strict_error_checking());
         Ok(Some(if n.is_document_node() {
             ImportedNode::Document(src)
         } else {

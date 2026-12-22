@@ -186,11 +186,7 @@ impl TokenList {
 
     /// `$value = $v`.
     pub fn set_value(&self, v: &[u8]) -> DomResult<()> {
-        if v.contains(&0) {
-            return Err(DomError::Value(
-                "Value must not contain any null bytes".into(),
-            ));
-        }
+        Self::check_value(v)?;
         if let Some(d) = self.0.element.doc_ref() {
             d.invalidate();
         }
@@ -214,6 +210,16 @@ impl TokenList {
     pub fn contains(&self, token: &[u8]) -> bool {
         self.ensure_up_to_date();
         self.0.set.borrow().find(token).is_some()
+    }
+
+    /// The check of a new `value`.
+    pub(crate) fn check_value(v: &[u8]) -> DomResult<()> {
+        if v.contains(&0) {
+            return Err(DomError::Value(
+                "Value must not contain any null bytes".into(),
+            ));
+        }
+        Ok(())
     }
 
     fn validate_token(t: &[u8]) -> DomResult<()> {
@@ -531,4 +537,14 @@ pub(crate) fn call(t: &TokenList, _func: &str, m: &str, args: &[DomValue]) -> Do
             )))
         }
     })
+}
+
+/// Whether `add()`, `remove()`, `toggle()` or `replace()` refuses its
+/// tokens (before it looks at the element).
+pub(crate) fn refuses(method: &str, args: &[DomValue]) -> bool {
+    match method {
+        "add" | "remove" | "replace" => TokenList::validate_varargs(args).is_err(),
+        "toggle" => TokenList::validate_varargs(args.get(..1).unwrap_or_default()).is_err(),
+        _ => false,
+    }
 }

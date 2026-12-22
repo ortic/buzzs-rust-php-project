@@ -370,7 +370,14 @@ impl<C: Clone> XsltProcessor<C> {
                 php_libxml::read_only::is_read_only(document.xml_doc().as_ptr().cast_const().cast())
             }
         {
-            return Err(XslError::ReadOnlySource);
+            if document.strict_errors() {
+                return Err(XslError::ReadOnlySource);
+            }
+            php_libxml::error::issue_error(
+                php_libxml::error::DiagnosticLevel::Warning,
+                php_libxml::read_only::MESSAGE.as_bytes(),
+            );
+            return Ok(None);
         }
         let depth = DepthGuard::enter(&self.transform_depth);
 

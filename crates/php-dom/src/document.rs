@@ -198,8 +198,24 @@ pub(crate) fn adopt_node_raw(
     true
 }
 
+/// The node types `adoptNode()` does not support.
+pub(crate) fn cannot_be_adopted(node: N) -> bool {
+    matches!(
+        node.t(),
+        ffi::XML_DOCUMENT_NODE
+            | ffi::XML_HTML_DOCUMENT_NODE
+            | ffi::XML_DOCUMENT_TYPE_NODE
+            | ffi::XML_DTD_NODE
+            | ffi::XML_ENTITY_NODE
+            | ffi::XML_NOTATION_NODE
+            | ffi::XML_ELEMENT_DECL
+            | ffi::XML_ATTRIBUTE_DECL
+            | ffi::XML_ENTITY_DECL
+    )
+}
+
 /// An options value as PHP's `zend_long`.
-fn exceeds_int(v: i64) -> bool {
+pub(crate) fn exceeds_int(v: i64) -> bool {
     v > i64::from(i32::MAX) || v < i64::from(i32::MIN)
 }
 
@@ -784,18 +800,7 @@ impl Node {
     /// `adoptNode($node)`.
     pub fn adopt_node(&self, node: &Node) -> DomResult<Node> {
         let nodep = node.node()?;
-        if matches!(
-            nodep.t(),
-            ffi::XML_DOCUMENT_NODE
-                | ffi::XML_HTML_DOCUMENT_NODE
-                | ffi::XML_DOCUMENT_TYPE_NODE
-                | ffi::XML_DTD_NODE
-                | ffi::XML_ENTITY_NODE
-                | ffi::XML_NOTATION_NODE
-                | ffi::XML_ELEMENT_DECL
-                | ffi::XML_ATTRIBUTE_DECL
-                | ffi::XML_ENTITY_DECL
-        ) {
+        if cannot_be_adopted(nodep) {
             return Err(throw(
                 C::NotSupported,
                 node.doc_ref().is_none_or(|d| d.strict()),

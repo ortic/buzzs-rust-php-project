@@ -741,6 +741,39 @@ fn refuse_node(n: &Node) -> DomResult<()> {
     Ok(())
 }
 
+/// Whether the method reports something wrong with its arguments before it
+/// checks that the tree may change.
+fn refused_before(obj: &DomObject, method: &str, args: &[DomValue]) -> bool {
+    let str_arg = |i: usize| match args.get(i) {
+        Some(DomValue::Str(s)) => Some(s.as_slice()),
+        _ => None,
+    };
+    let node = match obj {
+        DomObject::TokenList(_) => return crate::tokenlist::refuses(method, args),
+        DomObject::Node(n) => n,
+        _ => return false,
+    };
+    match method {
+        "setattribute" => str_arg(0).is_some_and(|s| s.is_empty() || !crate::tree::valid_name(s)),
+        "xinclude" => {
+            matches!(args.first(), Some(DomValue::Int(i)) if crate::document::exceeds_int(*i))
+        }
+        "adoptnode" => args
+            .first()
+            .and_then(DomValue::as_node)
+            .and_then(Node::n)
+            .is_some_and(crate::document::cannot_be_adopted),
+        "insertadjacentelement" | "insertadjacenttext" => {
+            str_arg(0).is_some_and(|s| adjacent(None, s).is_err())
+        }
+        "append" | "prepend" | "after" | "before" | "replacewith" | "replacechildren" => {
+            let nodes = Args::new("", method, args).rest_nodes(0);
+            crate::tree::sanity_check_node_list(&nodes, node.family_is_modern()).is_err()
+        }
+        _ => false,
+    }
+}
+
 /// The read-only checks of the methods that change a tree, with what the
 /// method returns when the error is only a warning.
 fn refuse_read_only(
@@ -748,6 +781,9 @@ fn refuse_read_only(
     method: &str,
     args: &[DomValue],
 ) -> Result<(), (DomError, DomValue)> {
+    if refused_before(obj, method, args) {
+        return Ok(());
+    }
     let node = match obj {
         DomObject::Node(n) => n,
         DomObject::Implementation(_) if method == "createdocument" => {
@@ -1744,6 +1780,8 @@ pub fn write_property(obj: &DomObject, name: &str, value: &DomValue) -> DomResul
             Ok(true)
         }
         DomObject::TokenList(t) if name == "value" => {
+            let value = want_str(name, value)?;
+            crate::tokenlist::TokenList::check_value(&value)?;
             if let Err(e) = refuse_node(t.element()) {
                 return if matches!(e, DomError::Silent) {
                     Ok(true)
@@ -1751,7 +1789,7 @@ pub fn write_property(obj: &DomObject, name: &str, value: &DomValue) -> DomResul
                     Err(e)
                 };
             }
-            t.set_value(&want_str(name, value)?)?;
+            t.set_value(&value)?;
             Ok(true)
         }
         DomObject::Node(n) => {
