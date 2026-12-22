@@ -273,7 +273,7 @@ const PROPERTY_NAME_START: &[T] = &[T::String, T::Variable, T::LBrace, T::Dollar
 /// `\A::x` and `new \A` (a leading `\` of the string dropped, as
 /// `zend_resolve_class_name` does).
 fn class_operand(e: Expr) -> ClassRef {
-    match literal_string(&e) {
+    match e.literal_string() {
         Some(mut name) => {
             if name.first() == Some(&b'\\') {
                 name.remove(0);
@@ -285,28 +285,6 @@ fn class_operand(e: Expr) -> ClassRef {
             })
         }
         None => ClassRef::Expr(e),
-    }
-}
-
-/// The string of a string literal, or of literals concatenated
-/// (`zend_ast_create_concat_op`).
-fn literal_string(e: &Expr) -> Option<Vec<u8>> {
-    match &e.kind {
-        ExprKind::String(s) => Some(s.to_vec()),
-        ExprKind::Binary {
-            op: BinaryOp::Concat,
-            left,
-            right,
-        } => {
-            let part = |x: &Expr| match &x.kind {
-                ExprKind::Int(i) => Some(i.to_string().into_bytes()),
-                _ => literal_string(x),
-            };
-            let mut s = part(left)?;
-            s.extend(part(right)?);
-            Some(s)
-        }
-        _ => None,
     }
 }
 

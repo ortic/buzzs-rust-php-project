@@ -524,13 +524,20 @@ fn encoding_declare_warning() {
         syntax_only: true,
         ..ParseOptions::default()
     };
-    let p = php_parser::parse(b"<?php declare(encoding='UTF-8'\n);", &opts).unwrap();
+    let p = php_parser::parse(b"<?php declare(encoding='ISO-8859-1'\n);", &opts).unwrap();
     assert_eq!(p.warnings.len(), 1);
     assert_eq!(
         p.warnings[0].message,
         "declare(encoding=...) ignored because Zend multibyte feature is turned off by settings"
     );
     assert_eq!(p.warnings[0].line, 2);
+    // An encoding the scanner reads as it is
+    // (`zend_encoding_declaration_can_be_ignored_without_warning`, master).
+    for src in ["utf-8", "UTF8", "ASCII", "US-ASCII"] {
+        let src = format!("<?php declare(encoding='{src}');");
+        let p = php_parser::parse(src.as_bytes(), &opts).unwrap();
+        assert!(p.warnings.is_empty(), "{src}");
+    }
     let e = php_parser::parse(b"<?php declare(encoding=FOO);", &opts).unwrap_err();
     assert_eq!(e.message, "Encoding must be a literal");
 

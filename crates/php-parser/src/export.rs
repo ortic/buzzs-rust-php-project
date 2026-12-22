@@ -191,7 +191,7 @@ fn valid_var_name(s: &[u8]) -> bool {
     let Some(&c) = s.first() else {
         return false;
     };
-    let ok_start = |c: u8| c == b'_' || c >= 127 || c.is_ascii_alphabetic();
+    let ok_start = |c: u8| c == b'_' || c >= 128 || c.is_ascii_alphabetic();
     if !ok_start(c) {
         return false;
     }

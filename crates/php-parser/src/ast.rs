@@ -882,6 +882,29 @@ pub struct Expr {
 }
 
 impl Expr {
+    /// The string of a string literal, or of literals concatenated
+    /// (`zend_ast_create_concat_op`, which php-src's parser folds).
+    #[must_use]
+    pub fn literal_string(&self) -> Option<Vec<u8>> {
+        match &self.kind {
+            ExprKind::String(s) => Some(s.clone()),
+            ExprKind::Binary {
+                op: BinaryOp::Concat,
+                left,
+                right,
+            } => {
+                let part = |x: &Expr| match &x.kind {
+                    ExprKind::Int(i) => Some(i.to_string().into_bytes()),
+                    _ => x.literal_string(),
+                };
+                let mut s = part(left)?;
+                s.extend(part(right)?);
+                Some(s)
+            }
+            _ => None,
+        }
+    }
+
     /// Creates an expression node.
     pub fn new(kind: ExprKind, span: Span) -> Self {
         Self { kind, span }

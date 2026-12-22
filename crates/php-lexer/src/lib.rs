@@ -137,7 +137,13 @@ pub fn token_get_all_with(src: &[u8], opts: LexerOptions) -> Vec<TokenInfo<'_>> 
                         out.push(TokenInfo {
                             kind: TokenKind::InlineHtml,
                             text: &src[rest..],
-                            line: tok.span.line,
+                            // (`CG(increment_lineno)`: a `?>` that took the
+                            // newline after it.)
+                            line: tok.span.line
+                                + u32::from(
+                                    tok.kind == TokenKind::CloseTag
+                                        && !tok.text(src).ends_with(b">"),
+                                ),
                             pos: rest,
                         });
                     }

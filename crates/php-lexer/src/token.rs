@@ -229,7 +229,7 @@ token_kinds! {
         NameRelative = 264, "T_NAME_RELATIVE", "\"namespace-relative name\"";
         NameQualified = 265, "T_NAME_QUALIFIED", "\"namespaced name\"";
         Variable = 266, "T_VARIABLE", "\"variable\"";
-        InlineHtml = 267, "T_INLINE_HTML", "T_INLINE_HTML";
+        InlineHtml = 267, "T_INLINE_HTML", "\"inline HTML\"";
         EncapsedAndWhitespace = 268, "T_ENCAPSED_AND_WHITESPACE", "\"string content\"";
         ConstantEncapsedString = 269, "T_CONSTANT_ENCAPSED_STRING", "\"quoted string\"";
         StringVarname = 270, "T_STRING_VARNAME", "\"variable name\"";
@@ -669,7 +669,7 @@ mod tests {
         assert_eq!(d(T::AmpersandNotFollowedByVarOrVararg, b"&"), "token \"&\"");
         assert_eq!(d(T::AmpersandFollowedByVarOrVararg, b"&"), "token \"&\"");
         assert_eq!(d(T::EncapsedAndWhitespace, b""), "string content \"\"");
-        assert_eq!(d(T::InlineHtml, b"html"), "T_INLINE_HTML \"html\"");
+        assert_eq!(d(T::InlineHtml, b"html"), "inline HTML \"html\"");
     }
 
     #[test]

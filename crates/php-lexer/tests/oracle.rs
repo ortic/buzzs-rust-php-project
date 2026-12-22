@@ -43,7 +43,7 @@ const SNIPPETS: &[&str] = &[
     "<?php <<<A\nunterminated",
     "<?php <<<'A'\nunterminated\n  ",
     "<?php __halt_compiler(); garbage <?php ?> \"",
-    "<?php __HALT_COMPILER() ?>\nraw data",
+    "<?php __HALT_COMPILER() ?>raw data",
     "<?php __halt_compiler\n/* c */(\n)\n;rest",
     "<?php\n\n$a = \"line\r\nbreak\rhere\";\n$b = 1;",
     "<?php $a\x01 \x7f $b",
@@ -219,11 +219,20 @@ fn uses_master_only_lexing(src: &[u8]) -> bool {
         matches!(
             t.kind,
             T::PublicSet | T::ProtectedSet | T::PrivateSet | T::PropertyC | T::PipeOp | T::VoidCast
-        ) || (matches!(t.kind, T::ObjectOperator | T::NullsafeObjectOperator)
-            && toks
-                .get(i + 1)
-                .is_some_and(|n| matches!(n.kind, T::Comment | T::DocComment)))
+        ) || t.kind == T::HaltCompiler
+            || (matches!(t.kind, T::ObjectOperator | T::NullsafeObjectOperator)
+                && toks
+                    .get(i + 1)
+                    .is_some_and(|n| matches!(n.kind, T::Comment | T::DocComment)))
     })
+}
+
+/// The data after `__halt_compiler() ?>` and a newline starts on the next
+/// line (php-src master, GH-25936; `/usr/bin/php8.5` gives the tag's).
+#[test]
+fn data_after_halt_compiler_starts_on_its_line() {
+    let toks = php_lexer::token_get_all(b"<?php __HALT_COMPILER() ?>\nraw data");
+    assert_eq!(toks.last().map(|t| t.line), Some(2));
 }
 
 /// Compares every `.phpt` `--FILE--` section in php-src with

@@ -843,7 +843,12 @@ impl Parser<'_> {
                             line,
                         });
                     }
-                } else {
+                } else if !matches!(&d.value.kind, ExprKind::String(s)
+                    // `zend_encoding_declaration_can_be_ignored_without_warning`
+                    if [&b"UTF-8"[..], b"UTF8", b"ASCII", b"US-ASCII"]
+                        .iter()
+                        .any(|e| s.eq_ignore_ascii_case(e)))
+                {
                     self.warnings.push(crate::ast::Diagnostic {
                         level: crate::ast::DiagnosticLevel::CompileWarning,
                         message: "declare(encoding=...) ignored because Zend multibyte feature is turned off by settings".to_owned(),
