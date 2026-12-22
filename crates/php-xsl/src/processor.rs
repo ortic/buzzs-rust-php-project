@@ -363,6 +363,15 @@ impl<C: Clone> XsltProcessor<C> {
                 "XSLTProcessor::{function}() can only be called after a stylesheet has been imported"
             ))
         })?;
+        // libxslt frees whitespace nodes of the source (xsl:strip-space).
+        // SAFETY: the XmlDocument contract keeps the document alive.
+        if !self.has_keys.get()
+            && unsafe {
+                php_libxml::read_only::is_read_only(document.xml_doc().as_ptr().cast_const().cast())
+            }
+        {
+            return Err(XslError::ReadOnlySource);
+        }
         let depth = DepthGuard::enter(&self.transform_depth);
 
         let profile_path = self.profiling.borrow().clone();

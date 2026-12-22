@@ -20,7 +20,12 @@ use crate::access::{DomAccess, XmlSource};
 
 /// Converts a library exception into a VM throw.
 pub(crate) fn throw_xsl(vm: &mut Vm, e: &XslError) -> Throw {
-    vm.throw(e.class().name(), &e.message())
+    let t = vm.throw(e.class().name(), &e.message());
+    if let (XslError::ReadOnlySource, Throw::Exception(o)) = (e, &t) {
+        // DOM_NO_MODIFICATION_ALLOWED_ERR
+        vm.set_property_raw(o, "code", Value::Int(7));
+    }
+    t
 }
 
 /// Runs `f` with the lent VM; a throw becomes the pending exception.

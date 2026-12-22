@@ -333,6 +333,17 @@ impl Sxe {
         self.node().ok_or_else(not_initialized)
     }
 
+    /// `sxe_throw_if_document_read_only()`.
+    fn refuse_read_only(&self) -> RtResult<()> {
+        if let Some(n) = self.node() {
+            // SAFETY: an XNode keeps its node alive.
+            if unsafe { php_libxml::read_only::is_read_only(n.ptr()) } {
+                return Err(RuntimeError::Error(php_libxml::read_only::MESSAGE.into()));
+            }
+        }
+        Ok(())
+    }
+
     /// `php_sxe_reset_iterator_no_clear_iter_data(sxe, 0)`.
     fn reset_first(&self) -> RtResult<Option<XNode>> {
         let node = self.get_node()?;
@@ -709,6 +720,7 @@ impl Sxe {
         value: Option<&Value>,
         mut access: Access,
     ) -> RtResult<(bool, Option<XNode>)> {
+        this.refuse_read_only()?;
         let iter = this.iter_state();
         match member {
             None => {
@@ -1096,6 +1108,7 @@ impl Sxe {
     }
 
     fn prop_dim_delete(this: &SxeRef, member: &Member, mut access: Access) -> RtResult<()> {
+        this.refuse_read_only()?;
         let iter = this.iter_state();
         let mut node = Some(this.get_node()?);
         if matches!(member, Member::Long(_)) && iter.kind != IterType::AttrList {
@@ -2006,6 +2019,7 @@ impl Sxe {
             ));
         }
         let node = this.get_node()?;
+        this.refuse_read_only()?;
         if this.iter_type() == IterType::AttrList {
             warn(host, "Cannot add element to attributes")?;
             return Ok(Value::Null);
@@ -2064,6 +2078,7 @@ impl Sxe {
             ));
         }
         let node = this.get_node()?;
+        this.refuse_read_only()?;
         let mut node = this.first_node(Some(node))?;
         if let Some(n) = &node {
             if !n.is_element() {

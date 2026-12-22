@@ -14,6 +14,8 @@ use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
+use php_libxml::read_only;
+
 use crate::classes::{find_method, ParamInfo};
 use crate::document::DocFlag;
 use crate::element::AdjacentPosition;
@@ -653,6 +655,13 @@ pub fn call(
     let class = obj.builtin_class();
     let a = Args::new(class, method, args);
     let m = method.to_ascii_lowercase();
+    if read_only::any() {
+        match refuse_read_only(obj, &m, args) {
+            Err((DomError::Silent, result)) => return Ok(result),
+            Err((e, _)) => return Err(e),
+            Ok(()) => {}
+        }
+    }
     match obj {
         DomObject::NodeList(l) => match m.as_str() {
             "count" => Ok(DomValue::Int(l.length())),
@@ -715,6 +724,83 @@ pub fn call(
         DomObject::TokenList(t) => crate::tokenlist::call(t, &a.func(), &m, args),
         DomObject::Node(n) => call_node(n, class, &a, &m, method, host),
     }
+}
+
+/// `dom_throw_if_node_read_only()`: `Silent` after the warning of a
+/// document without strict error checking.
+fn refuse_node(n: &Node) -> DomResult<()> {
+    // SAFETY: the handle keeps its node alive.
+    if unsafe { read_only::is_read_only(crate::raw::raw(n.n())) } {
+        let strict = n.doc_ref().is_none_or(|d| d.strict());
+        return Err(crate::error::throw_msg(
+            C::NoModificationAllowed,
+            read_only::MESSAGE,
+            strict,
+        ));
+    }
+    Ok(())
+}
+
+/// The read-only checks of the methods that change a tree, with what the
+/// method returns when the error is only a warning.
+fn refuse_read_only(
+    obj: &DomObject,
+    method: &str,
+    args: &[DomValue],
+) -> Result<(), (DomError, DomValue)> {
+    let node = match obj {
+        DomObject::Node(n) => n,
+        DomObject::Implementation(_) if method == "createdocument" => {
+            return match args.get(2).and_then(DomValue::as_node) {
+                Some(doctype) => refuse_node(doctype).map_err(|e| (e, DomValue::Null)),
+                None => Ok(()),
+            }
+        }
+        DomObject::TokenList(t) if matches!(method, "add" | "remove" | "toggle" | "replace") => {
+            return refuse_node(t.element()).map_err(|e| (e, DomValue::Null));
+        }
+        _ => return Ok(()),
+    };
+    // Which arguments are changed besides the node, and the result.
+    let (this, changed, result) = match method {
+        "appenddata" | "normalizedocument" | "setattributens" | "removeattributens"
+        | "setidattribute" | "setidattributens" | "setidattributenode" | "insertadjacenttext"
+        | "insertadjacenthtml" | "normalize" | "rename" | "remove" => (true, 0..0, DomValue::Null),
+        "insertdata"
+        | "deletedata"
+        | "replacedata"
+        | "xinclude"
+        | "appendxml"
+        | "setattribute"
+        | "removeattribute"
+        | "removeattributenode"
+        | "toggleattribute"
+        | "removechild"
+        | "splittext" => (true, 0..0, DomValue::Bool(false)),
+        "setattributenode" | "setattributenodens" | "insertbefore" | "replacechild"
+        | "appendchild" => (true, 0..1, DomValue::Bool(false)),
+        "insertadjacentelement" => (true, 1..2, DomValue::Null),
+        "adoptnode" => (false, 0..1, DomValue::Bool(false)),
+        "append" | "prepend" | "after" | "before" | "replacewith" | "replacechildren" => {
+            (true, 0..args.len(), DomValue::Null)
+        }
+        _ => return Ok(()),
+    };
+    let changed = args.get(changed).unwrap_or_default();
+    if changed.len() == 1 && matches!(result, DomValue::Bool(_)) && changed[0].as_node().is_none() {
+        // The wrong type is reported first.
+        return Ok(());
+    }
+    let nodes = this
+        .then_some(node)
+        .into_iter()
+        .chain(changed.iter().filter_map(DomValue::as_node));
+    for n in nodes {
+        if let Err(e) = refuse_node(n) {
+            return Err((e, result));
+        }
+    }
+    Ok(())
 }
 
 fn undefined(class: &str, method: &str) -> DomError {
@@ -878,6 +964,12 @@ pub fn construct(
     let a = Args::new(class, "__construct", args);
     match obj {
         DomObject::Node(n) => {
+            if class != "DOMDocument" {
+                match refuse_node(n) {
+                    Err(DomError::Silent) => return Ok(None),
+                    r => r?,
+                }
+            }
             match class {
                 "DOMDocument" => n.construct_document(&a.str_or(0, b"1.0")?, &a.str_or(1, b"")?)?,
                 "DOMElement" => {
@@ -1652,10 +1744,30 @@ pub fn write_property(obj: &DomObject, name: &str, value: &DomValue) -> DomResul
             Ok(true)
         }
         DomObject::TokenList(t) if name == "value" => {
+            if let Err(e) = refuse_node(t.element()) {
+                return if matches!(e, DomError::Silent) {
+                    Ok(true)
+                } else {
+                    Err(e)
+                };
+            }
             t.set_value(&want_str(name, value)?)?;
             Ok(true)
         }
-        DomObject::Node(n) => write_node_property(n, name, value),
+        DomObject::Node(n) => {
+            let is_document = n.n().is_some_and(crate::raw::N::is_doc);
+            if !is_document || matches!(name, "body" | "title") {
+                let mut r = refuse_node(n);
+                if let (Ok(()), "body", Some(v)) = (&r, name, value.as_node()) {
+                    r = refuse_node(v);
+                }
+                match r {
+                    Err(DomError::Silent) => return Ok(true),
+                    r => r?,
+                }
+            }
+            write_node_property(n, name, value)
+        }
         _ => Err(DomError::Error(format!(
             "Cannot modify readonly property {}::${name}",
             obj.builtin_class()

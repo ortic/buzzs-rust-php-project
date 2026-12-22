@@ -22,6 +22,7 @@ pub mod error;
 pub mod ffi;
 pub mod io;
 pub mod raw;
+pub mod read_only;
 pub mod tree;
 pub mod xml;
 pub mod xmlwriter;

@@ -20,6 +20,7 @@ use crate::lists::{new_list, MapKind, NodeList};
 use crate::object::{DocRef, Node};
 use crate::raw::{cs, opt_cstr, Ns, N};
 use crate::value::DomValue;
+use php_libxml::read_only::Mark;
 
 /// `php_dom_create_fake_namespace_decl`.
 pub(crate) fn create_fake_namespace_decl(parent: N, original: Ns, parent_obj: &Node) -> Node {
@@ -165,6 +166,66 @@ struct XPathInner {
     callbacks: RefCell<Callbacks>,
     node_list: RefCell<Vec<Node>>,
     evaluation_depth: Cell<u32>,
+    /// What callbacks were given or returned, read-only until the
+    /// evaluation ends (`read_only_documents`, `read_only_trees`). The
+    /// marks go before the nodes that keep their trees alive.
+    pinned: RefCell<Vec<Pin>>,
+}
+
+/// A read-only tree and what keeps it alive.
+struct Pin {
+    mark: Mark,
+    _keep: (Option<DocRef>, Option<Node>),
+}
+
+impl XPathInner {
+    /// `php_dom_xpath_callbacks_make_read_only()`.
+    fn pin_document(&self, doc: Option<DocRef>) {
+        let Some(doc) = doc else { return };
+        let node = doc.n().p();
+        if !self.is_pinned(node) {
+            self.pinned.borrow_mut().push(Pin {
+                mark: Mark::document(doc.n().as_doc()),
+                _keep: (Some(doc), None),
+            });
+        }
+    }
+
+    /// `php_dom_xpath_callbacks_pin_tree()`: the tree of `node` if it is
+    /// not in a document.
+    fn pin_tree(&self, node: N) {
+        if node.t() == ffi::XML_NAMESPACE_DECL {
+            return;
+        }
+        let mut root = node;
+        while let Some(p) = root.parent() {
+            root = p;
+        }
+        if root.is_doc() || self.is_pinned(root.p()) {
+            return;
+        }
+        self.pinned.borrow_mut().push(Pin {
+            mark: Mark::tree(root.p()),
+            _keep: (None, Some(Node::wrap(root))),
+        });
+    }
+
+    fn is_pinned(&self, node: *const ffi::xmlNode) -> bool {
+        self.pinned.borrow().iter().any(|p| p.mark.is_for(node))
+    }
+}
+
+/// `php_dom_xpath_callbacks_release_read_only()` once the outermost
+/// evaluation is over, however it ends.
+struct ReleasePins<'a>(&'a XPathInner);
+
+impl Drop for ReleasePins<'_> {
+    fn drop(&mut self) {
+        if self.0.evaluation_depth.get() == 0 {
+            let pinned = std::mem::take(&mut *self.0.pinned.borrow_mut());
+            drop(pinned);
+        }
+    }
 }
 
 impl Drop for XPathInner {
@@ -264,6 +325,7 @@ impl XPath {
             callbacks: RefCell::new(Callbacks::default()),
             node_list: RefCell::new(Vec::new()),
             evaluation_depth: Cell::new(0),
+            pinned: RefCell::new(Vec::new()),
         })))
     }
 
@@ -337,6 +399,7 @@ impl XPath {
         evaluate: bool,
         host: &dyn DomHost,
     ) -> DomResult<XPathResult> {
+        let _release = ReleasePins(&self.0);
         let modern = self.0.modern;
         let register_node_ns = register_node_ns.unwrap_or_else(|| self.0.register_node_ns.get());
         let ctxp = self.0.ctx.get();
@@ -398,6 +461,21 @@ impl XPath {
         self.0
             .evaluation_depth
             .set(self.0.evaluation_depth.get() + 1);
+        let calls_php = {
+            let c = self.0.callbacks.borrow();
+            c.php_ns.is_some() || !c.namespaces.is_empty()
+        };
+        let read_only = calls_php.then(|| Mark::document(docp));
+        if let (true, Some(n), Some(_)) = (calls_php, nodep, context) {
+            let pinned = if n.t() == ffi::XML_NAMESPACE_DECL {
+                n.parent()
+            } else {
+                Some(n)
+            };
+            if let Some(n) = pinned {
+                self.0.pin_tree(n);
+            }
+        }
         // SAFETY: live context; userData is only read by our callbacks
         // during this call.
         // A nested evaluation (from a PHP callback of an outer one on the
@@ -416,6 +494,7 @@ impl XPath {
         self.0
             .evaluation_depth
             .set(self.0.evaluation_depth.get() - 1);
+        drop(read_only);
         EVAL.with(|s| s.borrow_mut().pop());
         // SAFETY: restoring context fields.
         unsafe {
@@ -672,10 +751,15 @@ fn clean_argument_stack(ctxt: *mut ffi::xmlXPathParserContext, n: c_int) {
 }
 
 fn fetch_args(
+    xpath: &XPathInner,
     ctxt: *mut ffi::xmlXPathParserContext,
     count: usize,
     mode: NodesetMode,
 ) -> Vec<XPathArg> {
+    // SAFETY: live parser context with its context node.
+    if let Some(n) = N::new(unsafe { (*(*ctxt).context).node }) {
+        xpath.pin_tree(n);
+    }
     let mut params = vec![XPathArg::Str(Vec::new()); count];
     for slot in params.iter_mut().rev() {
         // SAFETY: libxml2 pushed `count` values for this call.
@@ -699,6 +783,7 @@ fn fetch_args(
                     } else {
                         let set = (*obj).nodesetval;
                         let mut nodes = Vec::new();
+                        let mut previous: Option<N> = None;
                         if !set.is_null() {
                             for j in 0..usize::try_from((*set).nodeNr).unwrap_or(0) {
                                 let node = *(*set).nodeTab.add(j);
@@ -711,6 +796,17 @@ fn fetch_args(
                                     nodes.push(Node::wrap_namespace(fake, parent_obj));
                                 } else {
                                     nodes.push(Node::wrap(n));
+                                    // A child or sibling of the last node
+                                    // is in the same tree.
+                                    let parent = n.parent();
+                                    if parent.is_none()
+                                        || previous.is_none_or(|p| {
+                                            parent != Some(p) && parent != p.parent()
+                                        })
+                                    {
+                                        xpath.pin_tree(n);
+                                    }
+                                    previous = Some(n);
                                 }
                             }
                         }
@@ -784,6 +880,10 @@ fn dispatch(
         match ret {
             XPathReturn::Undef => {}
             XPathReturn::Node(n) if ev.host.is_dom_node(&n, modern) => {
+                if let Some(node) = n.n() {
+                    ev.xpath.0.pin_document(n.doc_ref());
+                    ev.xpath.0.pin_tree(node);
+                }
                 let p = crate::raw::raw(n.n());
                 ev.xpath.0.node_list.borrow_mut().push(n);
                 ffi::valuePush(ctxt, ffi::xmlXPathNewNodeSet(p));
@@ -823,7 +923,7 @@ fn call_php_ns(ctxt: *mut ffi::xmlXPathParserContext, nargs: c_int, mode: Nodese
         return;
     }
     let count = usize::try_from(nargs - 1).unwrap_or(0);
-    let params = fetch_args(ctxt, count, mode);
+    let params = fetch_args(&ev.xpath.0, ctxt, count, mode);
     // SAFETY: the function name is the last value on the stack.
     let obj = unsafe { ffi::valuePop(ctxt) };
     // SAFETY: obj is NULL or a valid object owned by us.
@@ -866,7 +966,7 @@ unsafe extern "C" fn ext_function_trampoline(ctxt: *mut ffi::xmlXPathParserConte
             return;
         };
         let count = usize::try_from(nargs).unwrap_or(0);
-        let params = fetch_args(ctxt, count, NodesetMode::ToNodeset);
+        let params = fetch_args(&ev.xpath.0, ctxt, count, NodesetMode::ToNodeset);
         if ev.error.is_some() {
             push_sentinel(ctxt);
             return;

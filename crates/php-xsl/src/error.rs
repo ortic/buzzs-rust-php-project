@@ -19,6 +19,8 @@ pub enum ErrorClass {
     TypeError,
     /// `ValueError`.
     ValueError,
+    /// `DOMException`.
+    DomException,
 }
 
 impl ErrorClass {
@@ -27,6 +29,7 @@ impl ErrorClass {
         match self {
             Self::Error => "Error",
             Self::TypeError => "TypeError",
+            Self::DomException => "DOMException",
             Self::ValueError => "ValueError",
         }
     }
@@ -37,6 +40,8 @@ impl ErrorClass {
 pub enum XslError {
     /// `zend_throw_error(NULL, …)`.
     Error(String),
+    /// `php_dom_throw_read_only_node_error()`.
+    ReadOnlySource,
     /// `zend_type_error(…)`.
     TypeError(String),
     /// `zend_value_error(…)`.
@@ -74,6 +79,7 @@ impl XslError {
     pub fn class(&self) -> ErrorClass {
         match self {
             Self::Error(_) => ErrorClass::Error,
+            Self::ReadOnlySource => ErrorClass::DomException,
             Self::TypeError(_) | Self::ArgumentType { .. } => ErrorClass::TypeError,
             Self::ValueError(_) | Self::ArgumentValue { .. } => ErrorClass::ValueError,
         }
@@ -83,6 +89,7 @@ impl XslError {
     pub fn message(&self) -> String {
         match self {
             Self::Error(m) | Self::TypeError(m) | Self::ValueError(m) => m.clone(),
+            Self::ReadOnlySource => php_libxml::read_only::MESSAGE.into(),
             Self::ArgumentValue {
                 function,
                 arg,
