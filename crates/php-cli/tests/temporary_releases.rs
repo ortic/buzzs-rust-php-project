@@ -170,3 +170,87 @@ fn operations_release_their_temporaries_compiled_at_once() {
 fn builtins_and_classes_release_what_they_use() {
     check(LIBRARY_SCRIPT, "done 82\n", "1000");
 }
+
+/// An op that throws still releases its operands (their destructors run),
+/// and a closure's return type checks leave nothing behind. Expected
+/// output: PHP 8.5.
+#[test]
+fn throwing_operations_release_their_operands() {
+    let script = r##"<?php
+// How often the temporaries' destructors ran when an op threw, and whether
+// memory stayed behind.
+class Q { public $v; static $n = 0; function __construct($v) { $this->v = [$v, "x" . $v]; } function __destruct() { self::$n++; } }
+class G { static $n = 0; function __get($n) { throw new Exception("get"); } function __destruct() { self::$n++; } }
+class K { }
+class M { }
+$undefined_throws = function ($n, $m) { throw new Exception($m); };
+$cases = [
+    '$z = (new G)->zz;', '$z = (new G)?->zz;', '$z = (new G)->zz->y;', '(new G)->{"z" . $i};', '$z = (new Q($i))->{new Q($i)};',
+    '$z = (new Q($i))->$undef;', '$z = (new Q($i)) . $undef;', '$z = $undef . (new Q($i));', '$z = $undef + (new Q($i));',
+    '$z = (new Q($i)) - $undef;', '$z = (new Q($i)) == $undef;', '$z = [(new Q($i)) => 1];', '$z = ["a" => 1, (new Q($i)) => new Q($i)];',
+    '(new Q($i))->{$undef}();', '(new Q($i))->{new Q($i)}();', 'echo new Q($i);', 'print new Q($i);',
+    '$z = (new Q($i)) + $undef;', '$z = (new Q($i)) === $undef;', '$z = $undef !== (new Q($i));', '$z = match ($undef) { (new Q($i)) => 1 };',
+    '$z = isset((new Q($i))->v[$undef]);', '$z = isset((new Q($i))->{$undef});', '$z = (new Q($i))[$undef];', '$z = (new Q($i))::{$undef};',
+    '$z = [new Q($i), ...$undef];', '$z = max(new Q($i), ...$undef);', '$z = [...new Q($i)];', '$z = [...$i];',
+    '$z = (fn(): K => new K)();', '$z = (fn(): K|M => $i % 2 ? new K : new M)();', '$z = (function ($k): ?K { return $k; })(new K);',
+    '$z = (fn(): string => new Q($i))();', '$c = ["a" => ""]; $c["a"] .= "x" . $i;', '$o = new stdClass; $o->p = ""; $o->p .= "x" . $i;',
+];
+set_error_handler($undefined_throws);
+foreach ($cases as $c) {
+    $f = eval('return function ($n) { $m = ""; for ($i = 1000; $i < 1000 + $n; $i++) { try { ' . $c . ' } catch (Throwable $e) { $m = get_class($e) . ": " . $e->getMessage(); if ($e->getPrevious()) $m .= " after " . $e->getPrevious()->getMessage(); } } return $m; };');
+    $f(100);
+    Q::$n = G::$n = 0;
+    $before = memory_get_usage();
+    $m = $f(500);
+    $grown = memory_get_usage() - $before;
+    echo $c, " ", Q::$n, " ", G::$n, " ", $grown > 1500 ? "leaks" : "ok", " ", strstr($m, "{closure") ? "closure" : $m, "\n";
+}
+"##;
+    let expected = r##"$z = (new G)->zz; 0 500 ok Exception: get
+$z = (new G)?->zz; 0 500 ok Exception: get
+$z = (new G)->zz->y; 0 500 ok Exception: get
+(new G)->{"z" . $i}; 0 500 ok Exception: get
+$z = (new Q($i))->{new Q($i)}; 1000 0 ok Error: Object of class Q could not be converted to string
+$z = (new Q($i))->$undef; 500 0 ok Exception: Undefined variable $undef
+$z = (new Q($i)) . $undef; 500 0 ok Exception: Undefined variable $undef
+$z = $undef . (new Q($i)); 500 0 ok Exception: Undefined variable $undef
+$z = $undef + (new Q($i)); 500 0 ok Exception: Undefined variable $undef
+$z = (new Q($i)) - $undef; 500 0 ok Exception: Undefined variable $undef
+$z = (new Q($i)) == $undef; 500 0 ok Exception: Undefined variable $undef
+$z = [(new Q($i)) => 1]; 500 0 ok TypeError: Cannot access offset of type Q on array
+$z = ["a" => 1, (new Q($i)) => new Q($i)]; 1000 0 ok TypeError: Cannot access offset of type Q on array
+(new Q($i))->{$undef}(); 500 0 ok Exception: Undefined variable $undef
+(new Q($i))->{new Q($i)}(); 1000 0 ok Error: Method name must be a string
+echo new Q($i); 500 0 ok Error: Object of class Q could not be converted to string
+print new Q($i); 500 0 ok Error: Object of class Q could not be converted to string
+$z = (new Q($i)) + $undef; 500 0 ok Exception: Undefined variable $undef
+$z = (new Q($i)) === $undef; 500 0 ok Exception: Undefined variable $undef
+$z = $undef !== (new Q($i)); 500 0 ok Exception: Undefined variable $undef
+$z = match ($undef) { (new Q($i)) => 1 }; 500 0 ok Exception: Undefined variable $undef
+$z = isset((new Q($i))->v[$undef]); 500 0 ok Exception: Undefined variable $undef
+$z = isset((new Q($i))->{$undef}); 500 0 ok Exception: Undefined variable $undef
+$z = (new Q($i))[$undef]; 500 0 ok Error: Cannot use object of type Q as array after Undefined variable $undef
+$z = (new Q($i))::{$undef}; 500 0 ok TypeError: Cannot use value of type null as class constant name after Undefined variable $undef
+$z = [new Q($i), ...$undef]; 500 0 ok Error: Only arrays and Traversables can be unpacked, null given after Undefined variable $undef
+$z = max(new Q($i), ...$undef); 500 0 ok TypeError: Only arrays and Traversables can be unpacked, null given after Undefined variable $undef
+$z = [...new Q($i)]; 500 0 ok TypeError: Only arrays and Traversables can be unpacked, Q given
+$z = [...$i]; 0 0 ok Error: Only arrays and Traversables can be unpacked, int given
+$z = (fn(): K => new K)(); 0 0 ok 
+$z = (fn(): K|M => $i % 2 ? new K : new M)(); 0 0 ok 
+$z = (function ($k): ?K { return $k; })(new K); 0 0 ok 
+$z = (fn(): string => new Q($i))(); 500 0 ok closure
+$c = ["a" => ""]; $c["a"] .= "x" . $i; 0 0 ok 
+$o = new stdClass; $o->p = ""; $o->p .= "x" . $i; 0 0 ok 
+"##;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_php"))
+        .args(["-n", "-d", "memory_limit=1G"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("run php");
+    let mut stdin = child.stdin.take().expect("stdin");
+    stdin.write_all(script.as_bytes()).expect("send the script");
+    drop(stdin);
+    let out = child.wait_with_output().expect("wait for php");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), expected);
+}

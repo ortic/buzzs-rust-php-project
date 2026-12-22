@@ -332,7 +332,7 @@ impl<'w> Encoder<'w> {
         scope_lc.encode(self.w)?;
         self.params(arg_info)?;
         self.w.bool(*has_type_hints);
-        return_type.encode(self.w)?;
+        return_type.as_deref().cloned().encode(self.w)?;
         self.w.u32(*return_mask);
         static_variables.encode(self.w)?;
         self.w.u64(*ref_args);
@@ -848,7 +848,8 @@ impl<'r, 'a> Decoder<'r, 'a> {
         let scope_lc = Option::decode(self.r)?;
         let arg_info = self.params()?;
         let has_type_hints = self.r.bool()?;
-        let return_type = Option::decode(self.r)?;
+        let return_type: Option<crate::types::TypeDecl> = Option::decode(self.r)?;
+        let return_type = return_type.map(std::rc::Rc::new);
         let return_mask = self.r.u32()?;
         let static_variables = Vec::decode(self.r)?;
         let ref_args = self.r.u64()?;

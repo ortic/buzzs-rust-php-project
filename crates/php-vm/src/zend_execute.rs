@@ -81,7 +81,9 @@ pub struct OpArray {
     /// arguments' `ZEND_RECV`s then run).
     pub has_type_hints: bool,
     /// `arg_info[-1]`: the declared return type.
-    pub return_type: Option<crate::types::TypeDecl>,
+    /// (Shared, not inline: a closure's op array is a bitwise copy of its
+    /// declaration's, and the checks remember classes in the declaration.)
+    pub return_type: Option<std::rc::Rc<crate::types::TypeDecl>>,
     /// `scope`: the class `scope_lc` names, found once a request (a class
     /// stays in the class table until the request ends; cleared with the
     /// run-time cache).
@@ -315,7 +317,7 @@ pub fn attach_arg_info(
     params: &[crate::opcode::ParamInfo],
     return_type: Option<&crate::types::TypeDecl>,
 ) {
-    oa.return_type = return_type.cloned();
+    oa.return_type = return_type.cloned().map(std::rc::Rc::new);
     oa.return_mask = return_type.map_or(0, may_be_mask);
     oa.arg_info = params.to_vec();
     oa.has_type_hints = params.iter().any(|p| p.ty.is_some());
@@ -1581,7 +1583,14 @@ unsafe fn zend_init_array_handler<const T1: u8, const T2: u8>(
             ex_var(ex, (*opline).result),
             Value::Array(php_runtime::ZArray::new_mutable(size, ext & 2 != 0)),
         );
-        zend_add_array_element_handler::<T1, T2>(vm, ex, opline)
+        let r = zend_add_array_element_handler::<T1, T2>(vm, ex, opline);
+        if r.is_err() {
+            // `ZEND_HANDLE_EXCEPTION` frees the result of the op that threw;
+            // the array's live range starts after this op.
+            std::hint::cold_path();
+            free_op::<IS_TMP_VAR>(ex_var(ex, (*opline).result));
+        }
+        r
     }
 }
 
@@ -1738,7 +1747,15 @@ unsafe fn zend_add_array_unpack_handler<const T1: u8>(
         (*ex).opline = opline.cast();
         let p = operand::<T1>(ex, opline, (*opline).op1);
         let v = if T1 == IS_CV && (*p).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
+            if let Err(first) = zval_undefined_cv(vm, ex, opline, (*opline).op1) {
+                // The `Error` for null follows, chained.
+                return Err(vm.go_on_after_throw(first, |vm| {
+                    Err::<(), _>(vm.throw_error(
+                        "Error",
+                        "Only arrays and Traversables can be unpacked, null given",
+                    ))
+                }));
+            }
             Value::Null
         } else {
             (*p).deref()
@@ -1771,8 +1788,13 @@ unsafe fn zend_add_array_unpack_handler<const T1: u8>(
                     unpack_add(vm, &mut *array, Some(key), e.deref())
                 })
             }
+            // A `TypeError` for an object, an `Error` for the rest.
             _ => Err(vm.throw_error(
-                "Error",
+                if v.as_object().is_some() {
+                    "TypeError"
+                } else {
+                    "Error"
+                },
                 &format!(
                     "Only arrays and Traversables can be unpacked, {} given",
                     crate::typecheck::given_type(&v)
@@ -1845,11 +1867,10 @@ unsafe fn zend_add_array_element_handler<const T1: u8, const T2: u8>(
                 _ => key_of_value(vm, &*kp)?,
             }
         } else {
-            key_of_value(vm, &*kp)?
+            let key = key_of_value(vm, &*kp);
+            free_op::<T2>(kp);
+            key?
         };
-        if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
-            drop(ptr::replace(kp, Value::UNDEF));
-        }
         let Some(t) = (*array).as_array_mut() else {
             unreachable!("ZEND_INIT_ARRAY made it an array");
         };
@@ -3933,7 +3954,18 @@ unsafe fn fetch_dim_slow<const M: u8>(
             !matches!((*zval_deref(container)).kind(), php_runtime::Kind::Str(now) if ZStr::ptr_eq(now, s))
         };
         let d = if t2 == IS_CV && (*dim).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+            if let Err(first) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                // An object is asked all the same (`read_dimension`): one
+                // that is no `ArrayAccess` throws too, chained; no
+                // `offsetGet()` runs with an exception in flight.
+                return Err(match c.as_object() {
+                    Some(o) if !vm.instance_of(o, b"arrayaccess") => {
+                        let m = format!("Cannot use object of type {} as array", c.value_name());
+                        vm.go_on_after_throw(first, |vm| Err::<(), _>(vm.throw_error("Error", &m)))
+                    }
+                    _ => first,
+                });
+            }
             if let php_runtime::Kind::Str(s) = c.kind() {
                 let released = if s.is_counted() {
                     s.refcount() == 1
@@ -5344,7 +5376,11 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
         (*ex).opline = opline.cast();
         let container = (*cp).deref();
         let dim = if t2 == IS_CV && (*dp).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+            if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                drop(container);
+                free_op_dyn(t1, cp);
+                return Err(t);
+            }
             Value::Null
         } else {
             (*object_dim_dyn(t2, dp, &container)).deref()
@@ -7222,7 +7258,12 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
             // variable warned about first), both operands freed.
             let np = ex_var(ex, (*opline).op2);
             let nv = if (*opline).op2_type == IS_CV && (*np).is_undef() {
-                zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+                if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                    if T1 != IS_UNUSED {
+                        free_op::<T1>(ex_var(ex, (*opline).op1));
+                    }
+                    return Err(t);
+                }
                 Value::Null
             } else {
                 (*np).deref()
@@ -9724,11 +9765,15 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
             if let Some(o) = obj {
                 if let Some(v) = match prop_cache_read(vm, ex, opline, o, IS) {
                     Ok(Some(v)) => Some(v),
-                    // A `__get` that throws: the operands are freed when the
-                    // frame unwinds (`ZEND_HANDLE_EXCEPTION` releases the
-                    // live vars/temporaries of the op that threw), matching
-                    // the slow path's `r?` after its cleanup.
-                    Err(t) => return Err(t),
+                    // A `__get` that throws: this op still releases its
+                    // operand (`FREE_OP1`); the unwinding only frees
+                    // temporaries of later ops.
+                    Err(t) => {
+                        if T1 != IS_UNUSED {
+                            free_op::<T1>(cp);
+                        }
+                        return Err(t);
+                    }
                     Ok(None) => None,
                 } {
                     ptr::write(ex_var(ex, (*opline).result), v);
@@ -9753,12 +9798,22 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
             (*cp).deref()
         };
         let name = if T2 == IS_CV && (*np).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
-            ZStr::empty()
+            zval_undefined_cv(vm, ex, opline, (*opline).op2).map(|()| ZStr::empty())
         } else {
             match (*np).kind() {
-                php_runtime::Kind::Str(s) => s.clone(),
-                _ => vm.to_zstr(&(*np).deref())?,
+                php_runtime::Kind::Str(s) => Ok(s.clone()),
+                _ => vm.to_zstr(&(*np).deref()),
+            }
+        };
+        let name = match name {
+            Ok(name) => name,
+            Err(t) => {
+                drop(c);
+                if T1 != IS_UNUSED {
+                    free_op::<T1>(cp);
+                }
+                free_op::<T2>(np);
+                return Err(t);
             }
         };
         let mode = if IS {
@@ -9900,7 +9955,13 @@ unsafe fn isset_isempty_prop_slow(
         // name read as a string (`isset_object_finish`).
         let undef_name = t2 == IS_CV && (*np).is_undef();
         if undef_name {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+            if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                drop(c);
+                if t1 != IS_UNUSED {
+                    free_op_dyn(t1, cp);
+                }
+                return Err(t);
+            }
         }
         let r = match c.as_object() {
             Some(o) => {
@@ -12476,7 +12537,15 @@ unsafe fn zend_fetch_class_constant_dyn_handler<const T1: u8>(
         }
         let cls = cls?;
         if undef {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+            if let Err(first) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                // `zend_invalid_class_constant_type_error` follows, chained.
+                return Err(vm.go_on_after_throw(first, |vm| {
+                    Err::<(), _>(vm.throw_error(
+                        "TypeError",
+                        "Cannot use value of type null as class constant name",
+                    ))
+                }));
+            }
         }
         let Some(name) = name.as_str().cloned() else {
             // `zend_invalid_class_constant_type_error`.
@@ -13264,13 +13333,19 @@ unsafe fn zend_add_helper<const T1: u8, const T2: u8>(
     unsafe {
         let null = Value::Null;
         let a: &Value = if (*op_1).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
+            if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op1) {
+                free_op::<T2>(operand::<T2>(ex, opline, (*opline).op2));
+                return Err(t);
+            }
             &null
         } else {
             &*op_1
         };
         let b: &Value = if (*op_2).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+            if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                free_op::<T1>(operand::<T1>(ex, opline, (*opline).op1));
+                return Err(t);
+            }
             &null
         } else {
             &*op_2
@@ -14258,7 +14333,13 @@ unsafe fn zend_echo_handler<const T1: u8>(
         } else {
             // `zval_get_string_func`.
             (*ex).opline = opline.cast();
-            let s = vm.to_zstr(&*z)?;
+            let s = match vm.to_zstr(&*z) {
+                Ok(s) => s,
+                Err(t) => {
+                    free_op::<T1>(z);
+                    return Err(t);
+                }
+            };
             if !s.is_empty() {
                 vm.echo(s.as_bytes());
             }
@@ -14424,10 +14505,16 @@ unsafe fn zend_is_identical_slow_handler<const NOT: bool, const SB: u8>(
         if (t1 == IS_CV && (*op1).is_undef()) || (t2 == IS_CV && (*op2).is_undef()) {
             (*ex).opline = opline.cast();
             if t1 == IS_CV && (*op1).is_undef() {
-                zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
+                if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op1) {
+                    free_op_dyn(t2, op2);
+                    return Err(t);
+                }
             }
             if t2 == IS_CV && (*op2).is_undef() {
-                zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+                if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                    free_op_dyn(t1, op1);
+                    return Err(t);
+                }
             }
         }
         let null = Value::Null;
@@ -14514,13 +14601,20 @@ unsafe fn binary_helper<const T1: u8, const T2: u8>(
         // #427814456). (Released with the operands, before their
         // destructors run.)
         let a: Value = if (*op_1).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
+            if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op1) {
+                free_op::<T2>(op_2);
+                return Err(t);
+            }
             Value::Null
         } else {
             (*op_1).clone()
         };
         let b: Value = if (*op_2).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
+            if let Err(t) = zval_undefined_cv(vm, ex, opline, (*opline).op2) {
+                drop(a);
+                free_op::<T1>(op_1);
+                return Err(t);
+            }
             Value::Null
         } else {
             (*op_2).clone()
@@ -30964,7 +31058,15 @@ unsafe fn zend_send_unpack_handler(
         };
         let mut arg_num = (*(*ex).call).num_args() + 1;
         let args = if t1 == IS_CV && (*p).is_undef() {
-            zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
+            if let Err(first) = zval_undefined_cv(vm, ex, opline, (*opline).op1) {
+                // The `TypeError` for null follows, chained.
+                return Err(vm.go_on_after_throw(first, |vm| {
+                    Err::<(), _>(vm.throw_error(
+                        "TypeError",
+                        "Only arrays and Traversables can be unpacked, null given",
+                    ))
+                }));
+            }
             Value::Null
         } else {
             (*p).deref()
