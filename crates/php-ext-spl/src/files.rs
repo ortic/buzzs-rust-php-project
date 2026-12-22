@@ -32,8 +32,10 @@ use std::rc::{Rc, Weak};
 thread_local! {
     /// Nesting depth of SPL entries (method calls, hooks, iterator steps).
     static DEPTH: Cell<usize> = const { Cell::new(0) };
-    /// Whether a stream was checked out during the current entry.
-    static DIRTY: Cell<bool> = const { Cell::new(false) };
+    /// The states that held a stream during the current entry, in the order
+    /// it was noticed: the ones to park at its end. (Not every live state:
+    /// a program may keep thousands of `SplFileInfo` objects.)
+    static HOLDERS: RefCell<Vec<Weak<SplObject>>> = const { RefCell::new(Vec::new()) };
     /// Set at request shutdown: streams stay in their objects.
     static UNPARKED: Cell<bool> = const { Cell::new(false) };
     /// The live `SplFileInfo`-family states.
@@ -51,7 +53,7 @@ pub fn install() {
 pub fn request_startup() {
     UNPARKED.with(|u| u.set(false));
     DEPTH.with(|d| d.set(0));
-    DIRTY.with(|d| d.set(false));
+    HOLDERS.with(|h| h.borrow_mut().clear());
     STATES.with(|s| s.borrow_mut().clear());
 }
 
@@ -100,8 +102,23 @@ pub fn destroy(vm: &mut Vm, st: &SplObject) -> VmResult<()> {
 /// Records a new `SplFileInfo`-family state (from the `create`/`clone`
 /// hooks).
 pub fn track(st: &Rc<SplObject>) {
-    if !is_file_state(st) {
+    let mut holds = false;
+    let known = st.with(|s| match s {
+        php_spl::SplState::File(f) => {
+            f.owner = Rc::downgrade(st);
+            f.noted = false;
+            holds = f.stream.is_some() || f.dirp.is_some();
+            true
+        }
+        _ => false,
+    });
+    if !known.unwrap_or(false) {
         return;
+    }
+    if holds {
+        // A clone, which opened its directory before it had an object.
+        let _entry = enter();
+        let _ = st.file(|_| ());
     }
     STATES.with(|s| {
         let mut s = s.borrow_mut();
@@ -130,19 +147,27 @@ impl Drop for Entry {
             d.set(n);
             n
         });
-        if depth == 0 && DIRTY.with(|d| d.replace(false)) && !UNPARKED.with(Cell::get) {
-            let states: Vec<Rc<SplObject>> = STATES.with(|s| {
-                let mut s = s.borrow_mut();
-                s.retain(|w| w.strong_count() > 0);
-                s.iter().filter_map(Weak::upgrade).collect()
+        if depth != 0 {
+            return;
+        }
+        // (Parking runs no PHP code, but takes nothing for granted: the
+        // list is not borrowed meanwhile.)
+        while let Some(holder) = HOLDERS.with(|h| {
+            let mut h = h.borrow_mut();
+            (!h.is_empty()).then(|| h.remove(0))
+        }) {
+            let Some(st) = holder.upgrade() else {
+                continue;
+            };
+            // The access hook is inactive at depth 0.
+            let _ = st.file(|f| {
+                f.noted = false;
+                if UNPARKED.with(Cell::get) {
+                    return;
+                }
+                f.stream_res = park(f.stream.take(), f.stream_res.take());
+                f.dir_res = park(f.dirp.take(), f.dir_res.take());
             });
-            for st in states {
-                // The access hook is inactive at depth 0.
-                let _ = st.file(|f| {
-                    f.stream_res = park(f.stream.take(), f.stream_res.take());
-                    f.dir_res = park(f.dirp.take(), f.dir_res.take());
-                });
-            }
         }
     }
 }
@@ -160,13 +185,21 @@ fn on_access(f: &mut FileState, after: bool) {
     // (`after` comes only for a state left holding a stream.)
     let held = f.stream.is_some() || f.dirp.is_some();
     if after {
-        DIRTY.with(|d| d.set(true));
+        note(f);
         return;
     }
     if held || f.stream_res.is_some() || f.dir_res.is_some() {
-        DIRTY.with(|d| d.set(true));
+        note(f);
         check_out(&mut f.stream, f.stream_res.as_ref());
         check_out(&mut f.dirp, f.dir_res.as_ref());
+    }
+}
+
+/// Notes that `f`'s object has streams to park at the end of the entry.
+fn note(f: &mut FileState) {
+    if !f.noted {
+        f.noted = true;
+        HOLDERS.with(|h| h.borrow_mut().push(f.owner.clone()));
     }
 }
 

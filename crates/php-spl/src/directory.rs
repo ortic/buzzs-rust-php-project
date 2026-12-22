@@ -92,6 +92,11 @@ pub struct FileState {
     pub stream_res: Option<Value>,
     /// The host's resource for the directory stream.
     pub dir_res: Option<Value>,
+    /// The object this is the state of, set by a host that parks streams:
+    /// how its access hook notes which object to come back to.
+    pub owner: std::rc::Weak<crate::object::SplObject>,
+    /// Whether the host has noted the object already.
+    pub noted: bool,
     /// The open mode.
     pub open_mode: Option<ZStr>,
     /// The current line.
@@ -143,6 +148,8 @@ impl FileState {
             stream: None,
             stream_res: None,
             dir_res: None,
+            owner: std::rc::Weak::new(),
+            noted: false,
             open_mode: None,
             current_line: None,
             current_zval: None,

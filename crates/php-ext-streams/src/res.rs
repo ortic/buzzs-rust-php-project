@@ -86,6 +86,10 @@ impl StreamCell {
     pub fn replace_stream(self: &Rc<Self>, new: Stream) -> Option<Stream> {
         let new_id = new.id();
         let old = self.stream.try_borrow_mut().ok()?.replace(new);
+        if new_id == self.id.get() {
+            // Its own stream come back (`SplFileObject` between calls).
+            return old;
+        }
         STREAMS.with(|m| {
             let mut m = m.borrow_mut();
             m.remove(&self.id.get());

@@ -84,6 +84,7 @@ mod php_cli_tests {
     mod single_file_app;
     mod socket_peek;
     mod spl_constant_defaults;
+    mod spl_many_files;
     mod static_property_writes;
     mod std_stream_descriptors;
     mod stream_read_all_stats;
