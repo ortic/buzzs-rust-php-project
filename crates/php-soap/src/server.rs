@@ -608,6 +608,19 @@ fn server_error(
     }
 }
 
+/// The server branch of `soap_real_error_handler` for a fatal error raised
+/// while no `SoapServer` method runs (`use_soap_error_handler(true)`): the
+/// fault response, with the output buffer discarded before as its detail.
+pub fn error_handler_fault(
+    host: &mut dyn SoapHost,
+    msg: &str,
+    buffered: Option<Vec<u8>>,
+) -> RtResult<()> {
+    let mut spec = FaultSpec::en(globals::error_code().unwrap_or("Server"), msg);
+    spec.detail = buffered.map(|b| Value::from(b.as_slice()));
+    soap_server_fault(host, None, &spec)
+}
+
 fn fatal_fault(
     host: &mut dyn SoapHost,
     service: Option<&Service>,

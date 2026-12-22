@@ -176,6 +176,35 @@ pub(crate) fn quiet_if_server<R>(vm: &mut Vm, f: impl FnOnce(&mut Vm) -> R) -> R
     }
 }
 
+/// `soap_error_handler` for errors raised while no SOAP method runs, after
+/// `use_soap_error_handler(true)`: nothing is displayed, and a fatal error
+/// becomes a fault response. (The fatal errors inside a client or server
+/// method are converted where the method ends.)
+pub(crate) fn error_cb(vm: &mut Vm, level: i64, msg: &[u8]) -> Option<Box<dyn FnOnce(&mut Vm)>> {
+    /// `E_FATAL_ERRORS`.
+    const FATAL: i64 = 1 | 4 | 16 | 64 | 256 | 4096;
+    if !globals::with(|g| g.use_soap_error_handler && g.error_object.is_none()) {
+        return None;
+    }
+    let display = vm.ini.get("display_errors").map(<[u8]>::to_vec);
+    set_ini(vm, "display_errors", b"0");
+    let fault = (level & FATAL != 0).then(|| {
+        // `ZSTR_VAL(message)`: up to the first NUL byte.
+        let msg = msg.split(|&b| b == 0).next().unwrap_or_default();
+        let mut host = VmHost::new(vm);
+        let buffered = host.ob_contents().filter(|b| !b.is_empty());
+        host.ob_discard();
+        (String::from_utf8_lossy(msg).into_owned(), buffered)
+    });
+    Some(Box::new(move |vm| {
+        set_ini(vm, "display_errors", display.as_deref().unwrap_or(b"1"));
+        if let Some((msg, buffered)) = fault {
+            // The request ends either way.
+            let _ = php_soap::server::error_handler_fault(&mut VmHost::new(vm), &msg, buffered);
+        }
+    }))
+}
+
 /// Runs `f` with `display_errors=0`.
 pub(crate) fn with_display_off<R>(vm: &mut Vm, f: impl FnOnce(&mut Vm) -> R) -> R {
     let old = vm.ini.get("display_errors").map(<[u8]>::to_vec);

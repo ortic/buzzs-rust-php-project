@@ -382,6 +382,7 @@ impl Vm {
             startup_diagnostics: Vec::new(),
             module_diagnostics: Vec::new(),
             log_hook: None,
+            error_cb: None,
             main_return: Value::Null,
             native_stack_base: 0,
             native_stack_size: 8 << 20,

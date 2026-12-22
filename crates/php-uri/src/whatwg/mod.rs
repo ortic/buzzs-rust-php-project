@@ -235,21 +235,26 @@ impl Url {
         }
     }
 
-    /// The host as `getUnicodeHost()` returns it (empty on IDNA failure,
-    /// mirroring PHP ignoring the serializer status).
+    /// `lxb_url_serialize_host_unicode`: a domain that is not valid is
+    /// returned as it is.
+    fn serialize_unicode_host(host: &Host) -> Vec<u8> {
+        match host {
+            Host::Domain(d) => idna::to_unicode(d).unwrap_or_else(|_| d.clone()),
+            h => host::serialize_host(h),
+        }
+    }
+
+    /// The host as `getUnicodeHost()` returns it.
     pub fn unicode_host(&self) -> Option<Vec<u8>> {
         match &self.host {
             Host::None => None,
-            Host::Domain(d) | Host::Opaque(d) => Some(idna::to_unicode(d).unwrap_or_default()),
-            h => Some(host::serialize_host(h)),
+            h => Some(Self::serialize_unicode_host(h)),
         }
     }
 
     /// Serializes the URL (`lxb_url_serialize` / `lxb_url_serialize_idna`).
     ///
-    /// With `unicode`, domain and opaque hosts go through domain-to-Unicode;
-    /// if that fails the output stops right before the host, as lexbor's
-    /// serializer aborts and PHP keeps what was written so far.
+    /// With `unicode`, a domain goes through domain-to-Unicode.
     pub fn serialize(&self, unicode: bool, exclude_fragment: bool) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(&self.scheme);
@@ -269,13 +274,7 @@ impl Url {
                 out.push(b'@');
             }
             if unicode {
-                match &self.host {
-                    Host::Domain(d) | Host::Opaque(d) => match idna::to_unicode(d) {
-                        Ok(h) => out.extend_from_slice(&h),
-                        Err(_) => return out,
-                    },
-                    h => out.extend_from_slice(&host::serialize_host(h)),
-                }
+                out.extend_from_slice(&Self::serialize_unicode_host(&self.host));
             } else {
                 out.extend_from_slice(&host::serialize_host(&self.host));
             }
@@ -457,6 +456,8 @@ mod tests {
         );
         assert_eq!(s("web+demo:/.//not-a-host/"), "web+demo:/.//not-a-host/");
         assert_eq!(s("https://bücher.de/"), "https://xn--bcher-kva.de/");
+        // A domain that is not valid, and an opaque host, stay as they are.
+        assert_eq!(s("https://XN--a/x"), "https://xn--a/x");
         assert_eq!(s("non-spec:/.//p"), "non-spec:/.//p");
         assert_eq!(s("http://a/%2e%2E/b"), "http://a/b");
     }

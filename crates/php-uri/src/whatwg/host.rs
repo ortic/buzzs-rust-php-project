@@ -73,51 +73,85 @@ pub(crate) fn parse_host(
         return parse_opaque_host(log, data, begin, end);
     }
     let input = &data[begin..end];
-    let mut domain: Vec<u8> = if opt.decode {
-        let mut out = Vec::with_capacity(input.len());
+    let mut domain: Vec<u8> = Vec::with_capacity(input.len());
+    // The first forbidden domain code point, as a position in `input`.
+    let mut forbidden = None;
+    if opt.decode {
+        // `lxb_url_percent_decode`.
         let mut i = 0;
         while i < input.len() {
-            let c = input[i];
+            let at = i;
+            let mut c = input[i];
             i += 1;
             if c == b'%' {
                 if let (Some(h), Some(l)) = (
                     input.get(i).copied().and_then(hex),
                     input.get(i + 1).copied().and_then(hex),
                 ) {
-                    let v = (h << 4) | l;
+                    c = (h << 4) | l;
                     i += 2;
-                    if v >= 0x80 {
+                    if c >= 0x80 {
                         opt.idna = true;
                     }
-                    out.push(v);
-                    continue;
                 }
             }
-            out.push(c);
+            if forbidden.is_none() && is_forbidden_domain(c) {
+                forbidden = Some(at);
+            }
+            domain.push(c.to_ascii_lowercase());
         }
-        out
     } else if opt.idna {
-        input.to_vec()
+        domain.extend_from_slice(input);
     } else {
-        input.to_ascii_lowercase()
-    };
+        forbidden = input.iter().position(|&c| is_forbidden_domain(c));
+        domain.extend(input.iter().map(u8::to_ascii_lowercase));
+    }
     if opt.idna {
         domain = idna::to_ascii(&domain).map_err(|_| Fail)?;
+        // The mapped name has no positions in the input: its start.
+        forbidden = domain.iter().any(|&c| is_forbidden_domain(c)).then_some(0);
     }
     if domain.is_empty() {
         return Err(Fail);
     }
-    if let Some(i) = domain
-        .iter()
-        .position(|&c| c < 128 && is_forbidden_domain(c))
-    {
-        log.push(&SharedBuf::new(&domain), i, E::DomainInvalidCodePoint);
+    if let Some(i) = forbidden {
+        log.push(data, begin + i, E::DomainInvalidCodePoint);
         return Err(Fail);
     }
     if is_ipv4(&domain) {
-        return parse_ipv4(log, &SharedBuf::new(&domain)).map(Host::Ipv4);
+        let pos = HostPos { data, begin, opt };
+        return parse_ipv4(log, &domain, &pos).map(Host::Ipv4);
     }
     Ok(Host::Domain(domain))
+}
+
+/// Where the bytes of a decoded domain are in the input
+/// (`lxb_url_host_pos_t`).
+struct HostPos<'a> {
+    data: &'a SharedBuf,
+    begin: usize,
+    opt: HostOpt,
+}
+
+impl HostPos<'_> {
+    /// `lxb_url_host_log_append`: logs an error at `offset` of the domain.
+    fn log(&self, log: &mut Log, offset: usize, t: E) {
+        let mut p = self.begin;
+        if self.opt.idna {
+            // The mapped name has no positions in the input.
+        } else if self.opt.decode {
+            for _ in 0..offset {
+                p += if self.data.get(p) == Some(&b'%') {
+                    3
+                } else {
+                    1
+                };
+            }
+        } else {
+            p += offset;
+        }
+        log.push(self.data, p, t);
+    }
 }
 
 fn parse_opaque_host(
@@ -179,9 +213,8 @@ fn parse_ipv4_number(s: &[u8]) -> Number {
             },
             _ => return Number::Invalid,
         };
-        n = u64::from(d) + n * radix;
-        if n > u64::from(u32::MAX) {
-            break;
+        if u32::try_from(n).is_ok() {
+            n = u64::from(d) + n * radix;
         }
     }
     if non_decimal {
@@ -239,7 +272,7 @@ fn is_ipv4(data: &[u8]) -> bool {
 }
 
 /// `lxb_url_ipv4_parse` on a domain string.
-fn parse_ipv4(log: &mut Log, data: &SharedBuf) -> Result<u32, Fail> {
+fn parse_ipv4(log: &mut Log, data: &[u8], pos: &HostPos<'_>) -> Result<u32, Fail> {
     /// Multipliers for the last part, indexed by `5 - parts`.
     const ST: [u64; 6] = [0, 256, 65_536, 16_777_216, 4_294_967_296, 0];
     if data.is_empty() {
@@ -251,25 +284,25 @@ fn parse_ipv4(log: &mut Log, data: &SharedBuf) -> Result<u32, Fail> {
     let mut append = |log: &mut Log, begin: usize, end: usize, i: usize| -> Result<(), Fail> {
         let v = match parse_ipv4_number(&data[begin..end]) {
             Number::Invalid => {
-                log.push(data, begin, E::Ipv4NonNumericPart);
+                pos.log(log, begin, E::Ipv4NonNumericPart);
                 return Err(Fail);
             }
             Number::NonDecimal(v) => {
-                log.push(data, begin, E::Ipv4NonDecimalPart);
+                pos.log(log, begin, E::Ipv4NonDecimalPart);
                 v
             }
             Number::Decimal(v) => v,
         };
         parts[i] = v;
         if v > 255 {
-            log.push(data, begin, E::Ipv4OutOfRangePart);
+            pos.log(log, begin, E::Ipv4OutOfRangePart);
         }
         Ok(())
     };
     for p in 0..data.len() {
         if data[p] == b'.' {
             if i == 4 {
-                log.push(data, begin, E::Ipv4TooManyParts);
+                pos.log(log, begin, E::Ipv4TooManyParts);
                 return Err(Fail);
             }
             i += 1;
@@ -279,13 +312,13 @@ fn parse_ipv4(log: &mut Log, data: &SharedBuf) -> Result<u32, Fail> {
     }
     if begin < data.len() {
         if i == 4 {
-            log.push(data, begin, E::Ipv4TooManyParts);
+            pos.log(log, begin, E::Ipv4TooManyParts);
             return Err(Fail);
         }
         i += 1;
         append(log, begin, data.len(), i)?;
     } else if data[data.len() - 1] == b'.' {
-        log.push(data, begin, E::Ipv4EmptyPart);
+        pos.log(log, begin, E::Ipv4EmptyPart);
     }
     if parts[i] >= ST[5 - i] {
         return Err(Fail);
@@ -541,7 +574,7 @@ mod tests {
         let opt = HostOpt {
             not_special: !special,
             decode: s.contains('%'),
-            idna: s.bytes().any(|c| c >= 0x80) || s.to_ascii_lowercase().contains("xn--"),
+            idna: s.bytes().any(|c| c >= 0x80),
         };
         let r = parse_host(&mut log, &SharedBuf::new(s.as_bytes()), 0, s.len(), opt);
         let names = log
@@ -569,6 +602,46 @@ mod tests {
             host("example.com", true).0,
             Ok(Host::Domain(b"example.com".to_vec()))
         );
+    }
+
+    #[test]
+    fn host_errors_point_into_the_input() {
+        let contexts = |url: &str| -> Vec<String> {
+            let mut log = Log::default();
+            let _ = super::super::parser::parse_basic(&mut log, None, None, url.as_bytes(), None);
+            log.errors
+                .iter()
+                .map(|e| {
+                    format!(
+                        "{} {}",
+                        e.error_type.name(),
+                        String::from_utf8_lossy(e.context.as_bytes())
+                    )
+                })
+                .collect()
+        };
+        // Percent-encoded bytes before the part count as three.
+        assert_eq!(
+            contexts("http://%31.0x2.3/p"),
+            ["Ipv4NonDecimalPart 0x2.3/p"]
+        );
+        // A mapped name has no positions: the start of the host.
+        assert_eq!(contexts("http://é%3C/p"), ["DomainInvalidCodePoint é%3C/p"]);
+        // The context is in the input as it was before tabs were removed.
+        assert_eq!(
+            contexts("ht\ttp://\n\na<\tb/"),
+            [
+                "InvalidUrlUnit \ttp://\n\na<\tb/",
+                "DomainInvalidCodePoint <\tb/"
+            ]
+        );
+        // All digits of an overlong number are checked.
+        assert_eq!(
+            host("99999999999z", true).0,
+            Ok(Host::Domain(b"99999999999z".to_vec()))
+        );
+        // An `xn--` label alone is not checked.
+        assert_eq!(host("XN--a", true).0, Ok(Host::Domain(b"xn--a".to_vec())));
     }
 
     #[test]

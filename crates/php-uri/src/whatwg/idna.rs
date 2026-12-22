@@ -195,7 +195,8 @@ fn for_each_label(
             && label[3] == 0x2D
         {
             if let Ok(decoded) = punycode_decode(&label[4..]) {
-                if valid_label(&decoded) {
+                // The decoded label must contain a non-ASCII code point.
+                if decoded.iter().any(|&c| c >= 0x80) && valid_label(&decoded) {
                     return per_label(&decoded);
                 }
             }
@@ -449,6 +450,8 @@ mod tests {
         assert_eq!(a("xn--bcher-kva.de").unwrap(), "xn--bcher-kva.de");
         assert_eq!(a("ＥＸＡＭＰＬＥ。com").unwrap(), "example.com");
         assert!(a("xn--a").is_err());
+        assert!(a("xn--abc-").is_err());
+        assert!(a("xn--").is_err());
         assert!(a("a\u{FFFF}").is_err());
     }
 

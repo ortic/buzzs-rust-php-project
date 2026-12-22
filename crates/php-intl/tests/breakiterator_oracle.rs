@@ -185,10 +185,13 @@ fn breakiterator_matches_php() {
 #[test]
 fn bad_rules() {
     let e = IntlBreakIterator::from_rules(b"[[", false).unwrap_err();
+    let php_intl::Error::IntlException(code, message) = e else {
+        panic!("not an IntlException: {e:?}");
+    };
+    // The exception carries ICU's code of the rule error.
+    assert!(code.is_failure());
     assert_eq!(
-        e,
-        php_intl::Error::IntlException(
-            "IntlRuleBasedBreakIterator::__construct(): unable to create RuleBasedBreakIterator from rules (parse error on line 1, offset 1)".into()
-        )
+        message,
+        "IntlRuleBasedBreakIterator::__construct(): unable to create RuleBasedBreakIterator from rules (parse error on line 1, offset 1)"
     );
 }

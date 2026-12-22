@@ -67,7 +67,8 @@ pub(crate) fn sdl_construct(vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {
 // ---- functions -----------------------------------------------------------
 
 /// `use_soap_error_handler(bool $enable = true): bool`.
-pub(crate) fn use_soap_error_handler(_vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+pub(crate) fn use_soap_error_handler(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    vm.error_cb = Some(crate::host::error_cb);
     Ok(Value::Bool(php_soap::objects::use_soap_error_handler(
         a.bool(0),
     )))

@@ -4451,6 +4451,10 @@ impl<T> std::ops::DerefMut for Versioned<T> {
     }
 }
 
+/// Called before an error (its level and message) is stored, logged and
+/// displayed; what it returns runs right after that.
+pub type ErrorCb = fn(&mut Vm, i64, &[u8]) -> Option<Box<dyn FnOnce(&mut Vm)>>;
+
 /// The PHP virtual machine (one request).
 pub struct Vm {
     /// Call frames.
@@ -4828,6 +4832,9 @@ pub struct Vm {
     /// SAPI log sink for `log_errors` (`sapi_module.log_message`);
     /// `None` writes to stderr / the `error_log` file.
     pub log_hook: Option<Box<dyn FnMut(&[u8])>>,
+    /// An extension's replacement of `zend_error_cb` that wraps the
+    /// original (`use_soap_error_handler()`).
+    pub error_cb: Option<ErrorCb>,
     /// The value the main script `return`ed (a router's `false`).
     pub main_return: Value,
     /// Native stack address at the first execution (stack-limit checks).

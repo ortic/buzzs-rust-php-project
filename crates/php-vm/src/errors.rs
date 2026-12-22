@@ -672,6 +672,13 @@ impl Vm {
                 }
             }
         }
+        let mut after = self.error_cb.and_then(|cb| cb(self, level, msg));
+        if self.reporting_oom
+            && is_fatal(level)
+            && self.output.status() & php_support::output::status::LOCKED == 0
+        {
+            php_support::output::discard_all(self);
+        }
         // `php_error_cb`: a repeated error is neither stored nor shown.
         if !self.is_repeated_error(msg, file, line) {
             self.last_error = Some(LastError {
@@ -687,6 +694,9 @@ impl Vm {
                 self.error_msg_html_ready = html_ready;
                 self.display_error(level, msg, file, line);
                 self.error_msg_html_ready = false;
+                if let Some(f) = after.take() {
+                    f(self);
+                }
                 // An output callback the message went to failed: a fatal
                 // error left it (`zend_bailout()`), an exception is
                 // pending for the op that raised this error.
@@ -694,6 +704,9 @@ impl Vm {
                     self.take_pending_throw()?;
                 }
             }
+        }
+        if let Some(f) = after {
+            f(self);
         }
         if is_fatal(level) {
             self.exit_status = 255;
@@ -980,6 +993,7 @@ impl Vm {
     /// destructors at shutdown after an uncaught exception. An `E_ERROR`
     /// sets the exit status.
     fn error_cb_dont_bail(&mut self, level: i64, msg: &[u8], file: &ZStr, line: u32) {
+        let after = self.error_cb.and_then(|cb| cb(self, level, msg));
         self.last_error = Some(LastError {
             level,
             message: msg.to_vec(),
@@ -988,6 +1002,9 @@ impl Vm {
         });
         if self.error_reporting & level != 0 {
             self.display_error(level, msg, file, line);
+        }
+        if let Some(f) = after {
+            f(self);
         }
         if level == level::ERROR {
             self.exit_status = 255;
@@ -1013,6 +1030,7 @@ impl Vm {
     /// Records and displays a compile error and bails out (destructors
     /// are disabled), without touching the fatal backtrace.
     fn show_compile_error(&mut self, lv: i64, msg: &str, file: &ZStr, line: u32) {
+        let after = self.error_cb.and_then(|cb| cb(self, lv, msg.as_bytes()));
         self.last_error = Some(LastError {
             level: lv,
             message: msg.as_bytes().to_vec(),
@@ -1021,6 +1039,9 @@ impl Vm {
         });
         if self.error_reporting & lv != 0 {
             self.display_error(lv, msg.as_bytes(), file, line);
+        }
+        if let Some(f) = after {
+            f(self);
         }
         self.exit_status = 255;
         self.bailouts += 1;

@@ -25,6 +25,20 @@ pub struct SharedBuf {
     bytes: Arc<[u8]>,
     /// Positions of NUL bytes (where PHP's C-string reading stops).
     nuls: Vec<usize>,
+    /// The input this is a copy of, if tabs and newlines were removed.
+    origin: Option<Arc<Origin>>,
+}
+
+/// Where the bytes of a copy without tabs and newlines come from
+/// (`lxb_url_copy_t`).
+#[derive(Debug)]
+struct Origin {
+    input: SharedBuf,
+    /// Position in `input` of the copy's first byte.
+    start: usize,
+    /// For each run of removed bytes, its position in the copy and the
+    /// number of bytes removed up to and including it.
+    runs: Vec<(usize, usize)>,
 }
 
 impl SharedBuf {
@@ -37,12 +51,19 @@ impl SharedBuf {
                 .enumerate()
                 .filter_map(|(i, &c)| (c == 0).then_some(i))
                 .collect(),
+            origin: None,
         }
     }
 
     /// The context starting at `pos`: up to the next NUL byte or the end.
     fn context(&self, pos: usize) -> ErrorContext {
         let pos = pos.min(self.bytes.len());
+        if let Some(o) = &self.origin {
+            // `lxb_url_copy_destroy`: the context is in the original input.
+            let run = o.runs.partition_point(|&(at, _)| at <= pos);
+            let removed = run.checked_sub(1).map_or(0, |i| o.runs[i].1);
+            return o.input.context(o.start + pos + removed);
+        }
         let idx = self.nuls.partition_point(|&n| n < pos);
         let end = self.nuls.get(idx).copied().unwrap_or(self.bytes.len());
         ErrorContext::from_shared(Arc::clone(&self.bytes), pos, end)
@@ -179,11 +200,11 @@ fn starts_with_windows_drive_letter(d: &[u8]) -> bool {
 }
 
 fn is_windows_drive_letter(d: &[u8]) -> bool {
-    d.len() >= 2 && is_windows_letter(d[0]) && (d[1] == b':' || d[1] == b'|')
+    d.len() == 2 && is_windows_letter(d[0]) && (d[1] == b':' || d[1] == b'|')
 }
 
 fn is_normalized_windows_drive_letter(d: &[u8]) -> bool {
-    d.len() >= 2 && is_windows_letter(d[0]) && d[1] == b':'
+    d.len() == 2 && is_windows_letter(d[0]) && d[1] == b':'
 }
 
 /// `lxb_url_scheme_find`.
@@ -206,9 +227,10 @@ impl Url {
     pub(crate) fn path_shorten(&mut self) {
         if self.scheme_type == SchemeType::File
             && self.path_len == 1
-            && self.path.len() >= 3
-            && is_windows_letter(self.path[1])
-            && self.path[2] == b':'
+            && self
+                .path
+                .get(1..)
+                .is_some_and(is_normalized_windows_drive_letter)
         {
             return;
         }
@@ -325,12 +347,26 @@ fn remove_tab_newline(
         .iter()
         .position(|&c| matches!(c, b'\t' | b'\n' | b'\r'))?;
     log.push(input, start + first, E::InvalidUrlUnit);
-    let cleaned: Vec<u8> = slice
-        .iter()
-        .copied()
-        .filter(|c| !matches!(c, b'\t' | b'\n' | b'\r'))
-        .collect();
-    Some(SharedBuf::new(&cleaned))
+    let mut cleaned: Vec<u8> = Vec::with_capacity(slice.len());
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for (i, &c) in slice.iter().enumerate() {
+        if !matches!(c, b'\t' | b'\n' | b'\r') {
+            cleaned.push(c);
+            continue;
+        }
+        let removed = i + 1 - cleaned.len();
+        match runs.last_mut() {
+            Some(run) if run.0 == cleaned.len() => run.1 = removed,
+            _ => runs.push((cleaned.len(), removed)),
+        }
+    }
+    let mut buf = SharedBuf::new(&cleaned);
+    buf.origin = Some(Arc::new(Origin {
+        input: input.clone(),
+        start,
+        runs,
+    }));
+    Some(buf)
 }
 
 struct Parser<'a, 'l> {
@@ -621,16 +657,6 @@ impl Parser<'_, '_> {
                             b'[' => inside_bracket = true,
                             b']' => inside_bracket = false,
                             b'%' => opt.decode = true,
-                            b'x' | b'X' => {
-                                if p + 4 <= end
-                                    && matches!(self.data[p + 1], b'n' | b'N')
-                                    && self.data[p + 2] == b'-'
-                                    && self.data[p + 3] == b'-'
-                                {
-                                    opt.idna = true;
-                                    p += 3;
-                                }
-                            }
                             _ => {
                                 if c >= 0x80 {
                                     opt.idna = true;
@@ -783,16 +809,6 @@ impl Parser<'_, '_> {
                         match self.data[p] {
                             b'/' | b'\\' | b'?' | b'#' => break,
                             b'%' => opt.decode = true,
-                            b'x' | b'X' => {
-                                if p + 4 <= end
-                                    && matches!(self.data[p + 1], b'n' | b'N')
-                                    && self.data[p + 2] == b'-'
-                                    && self.data[p + 3] == b'-'
-                                {
-                                    opt.idna = true;
-                                    p += 3;
-                                }
-                            }
                             c => {
                                 if c >= 0x80 {
                                     opt.idna = true;
@@ -1283,7 +1299,7 @@ fn fix_windows_drive(scheme: SchemeType, sbuf: &mut [u8], seg_start: usize, coun
     if scheme == SchemeType::File
         && count == 0
         && ((len == 3 && sbuf[seg_end - 1] == b'/') || len == 2)
-        && is_windows_drive_letter(&sbuf[seg_start..seg_end])
+        && is_windows_drive_letter(&sbuf[seg_start..seg_start + 2])
     {
         sbuf[seg_start + 1] = b':';
     }
