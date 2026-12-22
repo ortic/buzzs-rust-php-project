@@ -217,6 +217,8 @@ pub struct UConverter {
     dest: Option<Converter>,
     php: Option<Rc<RefCell<Box<dyn PhpCallbacks>>>>,
     log: ErrorLog,
+    /// The converters replaced, to be closed by the caller.
+    replaced: Vec<Converter>,
 }
 
 impl std::fmt::Debug for UConverter {
@@ -275,7 +277,15 @@ impl UConverter {
             dest: None,
             php: callbacks.map(|c| Rc::new(RefCell::new(c))),
             log: Arc::new(Mutex::new(Vec::new())),
+            replaced: Vec::new(),
         }
+    }
+
+    /// The converters replaced since the last call. Dropping one closes
+    /// it, which calls the PHP callbacks with `REASON_CLOSE`.
+    #[must_use]
+    pub fn take_replaced(&mut self) -> Vec<Converter> {
+        std::mem::take(&mut self.replaced)
     }
 
     /// Takes the errors logged since the last call.
@@ -290,6 +300,27 @@ impl UConverter {
         if let Ok(mut l) = self.log.lock() {
             l.push(e);
         }
+    }
+
+    /// `php_converter_clone_object()`: `self`, still empty, becomes a copy
+    /// of `old`, whose callbacks are called with `REASON_CLONE`.
+    ///
+    /// # Errors
+    /// When ICU cannot copy a converter.
+    pub fn clone_from_converter(&mut self, old: &Self) -> std::result::Result<(), UErrorCode> {
+        for (slot, from) in [(&mut self.src, &old.src), (&mut self.dest, &old.dest)] {
+            let Some(from) = from else { continue };
+            let mut cnv = from.duplicate()?;
+            if let Some(php) = &self.php {
+                let bridge: CallbackCell = Box::new(Bridge {
+                    php: Box::new(Shared(php.clone())),
+                    log: self.log.clone(),
+                });
+                cnv.set_callbacks(bridge)?;
+            }
+            *slot = Some(cnv);
+        }
+        Ok(())
     }
 
     /// `php_converter_set_encoding()`; returns `false` on failure (errors
@@ -320,11 +351,8 @@ impl UConverter {
                 return false;
             }
         }
-        if dest {
-            self.dest = Some(cnv);
-        } else {
-            self.src = Some(cnv);
-        }
+        let slot = if dest { &mut self.dest } else { &mut self.src };
+        self.replaced.extend(slot.replace(cnv));
         true
     }
 

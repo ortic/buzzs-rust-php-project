@@ -231,6 +231,20 @@ impl Converter {
         st.check()
     }
 
+    /// `ucnv_clone()`, which calls this converter's callbacks with
+    /// `REASON_CLONE`. The clone still names them:
+    /// [`Self::set_callbacks`] must follow if there are any.
+    pub fn duplicate(&self) -> Result<Self, UErrorCode> {
+        let mut st = UErrorCode::ZERO;
+        // SAFETY: self.0 is live; the clone is owned by the result.
+        let p = unsafe { ffi::ucnv_clone(self.0, &mut st) };
+        st.check()?;
+        if p.is_null() {
+            return Err(UErrorCode::MEMORY_ALLOCATION_ERROR);
+        }
+        Ok(Self(p, None))
+    }
+
     /// `ucnv_getName()`.
     pub fn name(&self) -> Result<String, UErrorCode> {
         let mut st = UErrorCode::ZERO;

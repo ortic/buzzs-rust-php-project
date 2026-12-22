@@ -96,6 +96,7 @@ mod php_cli_tests {
     mod svg_probe_libxml_errors;
     mod trace_text;
     mod typed_param_plain_calls;
+    mod uconverter_callbacks;
     mod uninit_props;
     mod zts_threads;
 }
