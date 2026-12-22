@@ -333,8 +333,8 @@ fn tm_elem(arr: &ZArray, key: &str) -> TmElem {
     }
 }
 
-fn owned_date(vm: &mut Vm, v: Value) -> VmResult<OwnedDate> {
-    Ok(match v.into_owned() {
+fn owned_date(vm: &mut Vm, v: Value) -> VmResult<php_intl::Result<OwnedDate>> {
+    Ok(Ok(match v.into_owned() {
         Owned::Int(i) => OwnedDate::Int(i),
         Owned::Float(f) => OwnedDate::Float(f),
         Owned::Str(z) => OwnedDate::Str(z),
@@ -349,7 +349,10 @@ fn owned_date(vm: &mut Vm, v: Value) -> VmResult<OwnedDate> {
         }),
         Owned::Object(o) => {
             if dt::instance_of(&o, "DateTimeInterface") {
-                OwnedDate::DateTime(dt::php_datetime(vm, &o)?)
+                match dt::php_datetime(vm, &o)? {
+                    Ok(d) => OwnedDate::DateTime(d),
+                    Err(e) => return Ok(Err(e)),
+                }
             } else if dt::instance_of(&o, "IntlCalendar") {
                 match crate::calendar::require(&o) {
                     Some(c) => OwnedDate::Calendar(c),
@@ -360,12 +363,15 @@ fn owned_date(vm: &mut Vm, v: Value) -> VmResult<OwnedDate> {
             }
         }
         _ => OwnedDate::Other,
-    })
+    }))
 }
 
 fn format(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let (o, off) = fetch(vm, a)?;
-    let d = owned_date(vm, a.at(off))?;
+    let d = match owned_date(vm, a.at(off))? {
+        Ok(d) => d,
+        Err(e) => return core::fail_with(vm, a, Some(&o), e, off, Value::Bool(false)),
+    };
     run(vm, a, &o, off, |f| f.format(d.view()), s)
 }
 
@@ -382,21 +388,6 @@ fn format_object(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
                 &format!("must be of type object, {given} given"),
             ));
         }
-    };
-    let owned = if dt::instance_of(&obj, "IntlCalendar") {
-        let Some(c) = crate::calendar::require(&obj) else {
-            core::global_error_set(
-                vm,
-                UErrorCode::ILLEGAL_ARGUMENT_ERROR,
-                "bad IntlCalendar instance: not initialized properly",
-            )?;
-            return Ok(Value::Bool(false));
-        };
-        Some(OwnedDate::Calendar(c))
-    } else if dt::instance_of(&obj, "DateTimeInterface") {
-        Some(OwnedDate::DateTime(dt::php_datetime(vm, &obj)?))
-    } else {
-        None
     };
     let fmt_val = a.opt(1);
     let pattern_holder;
@@ -423,12 +414,37 @@ fn format_object(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         Owned::Str(z) => text(&z),
         _ => String::new(),
     });
+    let style = match lib::ObjectStyle::new(format, locale.as_deref()) {
+        Ok(style) => style,
+        Err(e) => return core::fail_with(vm, a, None, e, 0, Value::Bool(false)),
+    };
+    let owned = if dt::instance_of(&obj, "IntlCalendar") {
+        let Some(c) = crate::calendar::require(&obj) else {
+            core::global_error_set(
+                vm,
+                UErrorCode::ILLEGAL_ARGUMENT_ERROR,
+                "bad IntlCalendar instance: not initialized properly",
+            )?;
+            return Ok(Value::Bool(false));
+        };
+        Some(OwnedDate::Calendar(c))
+    } else if dt::instance_of(&obj, "DateTimeInterface") {
+        match dt::php_datetime(vm, &obj)? {
+            Ok(d) => Some(OwnedDate::DateTime(d)),
+            Err(e) => {
+                let e = php_intl::timezone::rescope(e, php_intl::Scope::Global);
+                return core::fail_with(vm, a, None, e, 0, Value::Bool(false));
+            }
+        }
+    } else {
+        None
+    };
     let arg = match &owned {
         Some(OwnedDate::Calendar(c)) => ObjectArg::Calendar(c),
         Some(OwnedDate::DateTime(d)) => ObjectArg::DateTime(d),
         _ => ObjectArg::Other,
     };
-    match lib::format_object(arg, format, locale.as_deref()) {
+    match style.format(arg) {
         Ok(v) => Ok(s(v)),
         Err(e) => core::fail_with(vm, a, None, e, 0, Value::Bool(false)),
     }

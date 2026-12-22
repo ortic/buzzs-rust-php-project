@@ -35,10 +35,6 @@ fn list_construct(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             core::set_data(&o, f);
             Ok(Value::Null)
         }
-        Err(php_intl::Error::IntlException(m)) => {
-            core::with_global(|g| g.code = php_intl::UErrorCode::ILLEGAL_ARGUMENT_ERROR);
-            Err(vm.throw("IntlException", &m))
-        }
         Err(e) => Err(core::throw_engine(vm, a, e, 0)),
     }
 }
@@ -47,6 +43,9 @@ fn list_format(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let o = a.this_obj();
     core::with_obj_error(&o, php_intl::ErrorState::reset);
     core::reset_global();
+    if !core::is_constructed::<IntlListFormatter>(&o) {
+        return Err(vm.throw("Error", php_intl::listformatter::UNCONSTRUCTED));
+    }
     let arr = a.array(0);
     if arr.is_empty() {
         return Ok(s(""));
@@ -88,6 +87,17 @@ fn nf_create(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             Ok(Value::Object(o))
         }
         Err(e) => core::fail_with(vm, a, None, e, 0, Value::Null),
+    }
+}
+
+fn nf_to_skeleton(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    let o = a.this_obj();
+    core::with_obj_error(&o, php_intl::ErrorState::reset);
+    core::reset_global();
+    match core::with::<IntlNumberFormatter, _>(&o, |f| f.to_skeleton()) {
+        Some(Ok(v)) => Ok(s(v)),
+        Some(Err(e)) => core::fail_with(vm, a, Some(&o), e, 0, Value::Bool(false)),
+        None => Err(vm.throw("Error", "Found unconstructed IntlNumberFormatter")),
     }
 }
 
@@ -312,6 +322,7 @@ pub(crate) fn handlers() -> Vec<(&'static str, NativeFn)> {
         ),
         ("IntlNumberFormatter::__construct", nf_construct),
         ("IntlNumberFormatter::createFromSkeleton", nf_create),
+        ("IntlNumberFormatter::toSkeleton", nf_to_skeleton),
         ("IntlNumberFormatter::format", nf_format),
         ("IntlNumberFormatter::getErrorCode", core::get_error_code),
         (

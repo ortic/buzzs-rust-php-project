@@ -2170,6 +2170,15 @@ pub(crate) const CLASSES: &[ClassStub] = &[
                 deprecated: None,
             },
             MethodStub {
+                sig: "toSkeleton(): string|false",
+                key: "IntlNumberFormatter::toSkeleton",
+                visibility: "public",
+                is_static: false,
+                is_final: false,
+                is_abstract: false,
+                deprecated: None,
+            },
+            MethodStub {
                 sig: "format(float|int|string $value): string|false",
                 key: "IntlNumberFormatter::format",
                 visibility: "public",

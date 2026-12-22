@@ -369,6 +369,18 @@ pub fn php_gcvt(value: f64, ndigit: usize) -> String {
     out
 }
 
+/// `icu::Locale(name).isBogus()`: `uloc_getName()` fails or the language
+/// field does not fit ICU's 12-byte buffer.
+pub fn is_bogus_locale(name: &str) -> bool {
+    match crate::sys::loc::name(name) {
+        Err(_) => true,
+        Ok(full) => full
+            .split(['_', '-', '@', '.'])
+            .next()
+            .is_some_and(|l| l.len() >= 12),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

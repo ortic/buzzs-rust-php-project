@@ -249,12 +249,10 @@ impl Converter {
 
     /// `ucnv_setSubstChars()`.
     pub fn set_subst_chars(&mut self, chars: &[u8]) -> Result<(), UErrorCode> {
+        let len = i8::try_from(chars.len()).map_err(|_| UErrorCode::ILLEGAL_ARGUMENT_ERROR)?;
         let mut st = UErrorCode::ZERO;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-        // SAFETY: chars is a live slice; the length is passed as int8 like php-src.
-        unsafe {
-            ffi::ucnv_setSubstChars(self.0, chars.as_ptr().cast(), chars.len() as i8, &mut st);
-        }
+        // SAFETY: chars is a live slice of len bytes.
+        unsafe { ffi::ucnv_setSubstChars(self.0, chars.as_ptr().cast(), len, &mut st) };
         st.check()
     }
 

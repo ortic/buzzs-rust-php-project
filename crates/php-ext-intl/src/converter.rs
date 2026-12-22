@@ -133,9 +133,25 @@ fn take_errors(o: &Obj) -> Vec<IntlError> {
     core::with::<UConverter, _>(o, |c| c.take_errors()).unwrap_or_default()
 }
 
+/// Whether `o` is in `convert()`, i.e. one of its callbacks is running.
+fn is_converting(o: &Obj) -> bool {
+    DEFAULT_CB.with(|d| d.borrow().iter().any(|(x, _)| x == o))
+}
+
+/// `php_converter_throw_failure(U_INVALID_STATE_ERROR)`.
+fn in_progress(vm: &mut Vm, o: &Obj, what: &str) -> VmResult<()> {
+    let message = format!("Cannot {what} while conversion is in progress");
+    let e = IntlError::new(php_intl::UErrorCode::INVALID_STATE_ERROR, message);
+    core::record(vm, Some(o), &e)
+}
+
 fn construct(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let o = a.this_obj();
     core::reset_global();
+    if is_converting(&o) {
+        in_progress(vm, &o, "reinitialize converter")?;
+        return Ok(Value::Null);
+    }
     let dest = a.opt(0).map(|v| {
         if let Owned::Str(z) = v.into_owned() {
             text(&z)
@@ -167,6 +183,10 @@ fn reset_obj(o: &Obj) {
 fn set_encoding(vm: &mut Vm, a: &Args, dest: bool) -> VmResult<Value> {
     let o = a.this_obj();
     reset_obj(&o);
+    if is_converting(&o) {
+        in_progress(vm, &o, "change encoding")?;
+        return Ok(Value::Bool(false));
+    }
     let enc = text(&a.str(0));
     let ok = core::with::<UConverter, _>(&o, |c| {
         if dest {

@@ -19,6 +19,12 @@ impl IntlDatePatternGenerator {
         let l = locale.unwrap_or("");
         common::check_locale_len(l).map_err(|e| crate::timezone::rescope(e, Scope::Global))?;
         let l = common::locale_or_default(l);
+        if common::is_bogus_locale(&l) {
+            return Err(Error::global(
+                crate::UErrorCode::ILLEGAL_ARGUMENT_ERROR,
+                "Invalid locale",
+            ));
+        }
         let gen = PatternGenerator::open(&l)
             .map_err(|c| Error::global(c, "Error creating DateTimePatternGenerator"))?;
         Ok(Self { gen })

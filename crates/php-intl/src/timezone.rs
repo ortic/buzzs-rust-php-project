@@ -787,20 +787,23 @@ pub fn from_php_zone(zone: &PhpZone) -> Result<TimeZone> {
     let id = match zone {
         PhpZone::Id(s) | PhpZone::Abbr(s) => s.clone(),
         PhpZone::Offset(secs) => {
-            let offset_mins = secs / 60;
-            let hours = offset_mins / 60;
-            let mut minutes = offset_mins - hours * 60;
-            if minutes < 0 {
-                minutes = -minutes;
-            }
-            if offset_mins <= -24 * 60 || offset_mins >= 24 * 60 {
+            let total = secs.unsigned_abs();
+            if total >= 24 * 3600 {
                 return Err(Error::intl(
                     UErrorCode::ILLEGAL_ARGUMENT_ERROR,
                     "object has a time zone offset that is too large",
                 ));
             }
-            let sign = if hours < 0 { '-' } else { '+' };
-            format!("GMT{sign}{:02}:{minutes:02}", hours.abs())
+            let sign = if *secs < 0 { '-' } else { '+' };
+            let seconds = match total % 60 {
+                0 => String::new(),
+                n => format!(":{n:02}"),
+            };
+            format!(
+                "GMT{sign}{:02}:{:02}{seconds}",
+                total / 3600,
+                total / 60 % 60
+            )
         }
     };
     let tz = TimeZone::create_str(&id);
@@ -819,7 +822,7 @@ pub fn from_date_time_zone(zone: &PhpZone) -> Result<TimeZone> {
 }
 
 /// Re-targets an intl error.
-pub(crate) fn rescope(e: Error, scope: Scope) -> Error {
+pub fn rescope(e: Error, scope: Scope) -> Error {
     match e {
         Error::Intl(i) => Error::Intl(i.with_scope(scope)),
         other => other,

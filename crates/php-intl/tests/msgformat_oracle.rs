@@ -129,7 +129,7 @@ fn msgformat_matches_php() {
             }
             "parse" => {
                 let r =
-                    msgformat::parse_message("en_US", row[1].s().as_bytes(), row[2].s().as_bytes());
+                    msgformat::parse_message("en_US", row[1].s().as_bytes(), row[2].s().as_bytes(), TZ);
                 c.check(ctx, &show_parsed(&r), &row[3].show());
             }
             "obj" => {

@@ -105,19 +105,21 @@ impl IntlBreakIterator {
     /// `new IntlRuleBasedBreakIterator($rules, $compiled)`.
     pub fn from_rules(rules: &[u8], compiled: bool) -> Result<Self> {
         let bi = if compiled {
-            Ubrk::open_binary_rules(Arc::from(rules)).map_err(|_| {
+            Ubrk::open_binary_rules(Arc::from(rules)).map_err(|c| {
                 Error::IntlException(
+                    c,
                     "IntlRuleBasedBreakIterator::__construct(): unable to create instance from compiled rules".into(),
                 )
             })?
         } else {
-            let u = ustr::to_u16(rules).map_err(|_| {
+            let u = ustr::to_u16(rules).map_err(|c| {
                 Error::IntlException(
+                    c,
                     "IntlRuleBasedBreakIterator::__construct(): rules were not a valid UTF-8 string".into(),
                 )
             })?;
-            Ubrk::open_rules(&u).map_err(|(_, pe)| {
-                Error::IntlException(format!(
+            Ubrk::open_rules(&u).map_err(|(c, pe)| {
+                Error::IntlException(c, format!(
                     "IntlRuleBasedBreakIterator::__construct(): unable to create RuleBasedBreakIterator from rules ({})",
                     crate::error::parse_error_to_string(&pe)
                 ))

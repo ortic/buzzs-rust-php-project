@@ -66,6 +66,13 @@ pub fn date_parts(o: &php_runtime::Obj) -> Option<DateParts> {
     if !is_builtin_object(o) {
         return None;
     }
+    stored_date_parts(o)
+}
+
+/// What an initialised `DateTimeInterface` object holds, also when user code
+/// overrides its methods; `None` when it is not initialised.
+#[must_use]
+pub fn stored_date_parts(o: &php_runtime::Obj) -> Option<DateParts> {
     php_vm::object::internal::<objects::DateObj, _>(o, |d| {
         let t = d.time.as_mut()?;
         let timestamp = api::timestamp(t);

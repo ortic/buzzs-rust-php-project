@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::error::{Error, Result, UErrorCode};
 use crate::sys::ubrk::{self, BreakIterator};
 use crate::sys::ucol::Collator;
-use crate::sys::usearch::{self, StringSearch};
+use crate::sys::usearch::{self, SearchCollator, StringSearch};
 use crate::sys::utext::Utf8Text;
 use crate::ustr;
 
@@ -132,6 +132,12 @@ fn strpos_utf16(
         };
         return Ok(Some((n, -1)));
     }
+    let coll =
+        SearchCollator::open(locale).map_err(|c| global(c, "Error creating search object"))?;
+    if ignore_case {
+        coll.set_secondary_strength()
+            .map_err(|c| global(c, "Error setting collation strength"))?;
+    }
     let mut offset_pos = 0;
     if offset != 0 {
         offset_pos = haystack_offset(&mut bi, offset);
@@ -140,12 +146,8 @@ fn strpos_utf16(
         }
     }
     let char_pos = {
-        let mut src = StringSearch::open(un, uh.clone(), locale, &mut bi)
+        let mut src = StringSearch::open(un, uh.clone(), coll, &mut bi)
             .map_err(|c| global(c, "Error creating search object"))?;
-        if ignore_case {
-            src.set_secondary_strength()
-                .map_err(|c| global(c, "Error setting collation strength"))?;
-        }
         if offset != 0 {
             src.set_offset(if last { 0 } else { offset_pos })
                 .map_err(|c| global(c, "Invalid search offset"))?;
@@ -160,8 +162,9 @@ fn strpos_utf16(
                 }
             } else {
                 let mut prev = usearch::DONE;
+                let mut from = 0;
                 loop {
-                    char_pos = src.next_match().map_err(lookup)?;
+                    char_pos = src.next_match_from(from).map_err(lookup)?;
                     if char_pos == usearch::DONE || char_pos > offset_pos {
                         char_pos = prev;
                         break;
@@ -171,12 +174,13 @@ fn strpos_utf16(
                     if next == ubrk::DONE {
                         break;
                     }
+                    from = next;
                     src.set_offset(next)
                         .map_err(|c| global(c, "Invalid search offset"))?;
                 }
             }
         } else {
-            char_pos = src.next_match().map_err(lookup)?;
+            char_pos = src.next_match_from(offset_pos).map_err(lookup)?;
         }
         if char_pos != usearch::DONE && src.is_boundary(char_pos) {
             Some(char_pos)
@@ -227,7 +231,9 @@ fn check_offset(offset: i64, len: usize) -> Result<i32> {
 /// `grapheme_strpos()` (`Ok(None)` → `false`).
 pub fn strpos(h: &[u8], n: &[u8], offset: i64, locale: &str) -> Result<Option<i64>> {
     let off = check_offset(offset, h.len())?;
-    if off >= 0 && ascii_check(h).is_some() {
+    // The ASCII shortcuts stand for the root collation, used without a locale:
+    // a locale may tailor ASCII (the Turkish i, the Danish aa).
+    if off >= 0 && locale.is_empty() && ascii_check(h).is_some() {
         let noff = usize::try_from(off).unwrap_or(0);
         if let Some(f) = memmem(h, n, noff) {
             return Ok(Some(i64::try_from(f).unwrap_or(0)));
@@ -242,7 +248,7 @@ pub fn strpos(h: &[u8], n: &[u8], offset: i64, locale: &str) -> Result<Option<i6
 /// `grapheme_stripos()`.
 pub fn stripos(h: &[u8], n: &[u8], offset: i64, locale: &str) -> Result<Option<i64>> {
     let off = check_offset(offset, h.len())?;
-    if ascii_check(h).is_some() {
+    if locale.is_empty() && ascii_check(h).is_some() {
         let noff = if off >= 0 {
             off
         } else {
@@ -285,7 +291,7 @@ fn strrpos_ascii(h: &[u8], n: &[u8], offset: i32) -> Option<i64> {
 /// `grapheme_strrpos()`.
 pub fn strrpos(h: &[u8], n: &[u8], offset: i64, locale: &str) -> Result<Option<i64>> {
     let off = check_offset(offset, h.len())?;
-    if ascii_check(h).is_some() {
+    if locale.is_empty() && ascii_check(h).is_some() {
         if let Some(p) = strrpos_ascii(h, n, off) {
             return Ok(Some(p));
         }
@@ -299,7 +305,7 @@ pub fn strrpos(h: &[u8], n: &[u8], offset: i64, locale: &str) -> Result<Option<i
 /// `grapheme_strripos()`.
 pub fn strripos(h: &[u8], n: &[u8], offset: i64, locale: &str) -> Result<Option<i64>> {
     let off = check_offset(offset, h.len())?;
-    if ascii_check(h).is_some() {
+    if locale.is_empty() && ascii_check(h).is_some() {
         if let Some(p) = strrpos_ascii(&h.to_ascii_lowercase(), &n.to_ascii_lowercase(), off) {
             return Ok(Some(p));
         }
@@ -429,7 +435,7 @@ pub fn strstr(
     ignore_case: bool,
     locale: &str,
 ) -> Result<Option<Vec<u8>>> {
-    if !ignore_case && ascii_check(h).is_some() && ascii_check(n).is_some() {
+    if !ignore_case && locale.is_empty() && ascii_check(h).is_some() && ascii_check(n).is_some() {
         let Some(f) = memmem(h, n, 0) else {
             return Ok(None);
         };

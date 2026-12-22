@@ -268,8 +268,7 @@ impl IntlCalendar {
         };
         let mut cal = open_traditional_cached(&tz, locale)
             .map_err(|c| Error::global(c, "error creating ICU Calendar object"))?;
-        #[allow(clippy::cast_precision_loss)]
-        cal.set_millis(dt.timestamp as f64 * 1000.0)
+        cal.set_millis(dt.millis())
             .map_err(|c| Error::global(c, "error creating ICU Calendar::setTime()"))?;
         Ok(Self { cal })
     }
@@ -306,6 +305,12 @@ impl IntlCalendar {
 
     /// `IntlCalendar::setTime($timestamp)`.
     pub fn set_time(&mut self, t: f64) -> Result<()> {
+        if !t.is_finite() {
+            return Err(Error::intl(
+                UErrorCode::ILLEGAL_ARGUMENT_ERROR,
+                "Timestamp must be finite",
+            ));
+        }
         self.cal
             .set_millis(t)
             .or_intl("Call to underlying method failed")

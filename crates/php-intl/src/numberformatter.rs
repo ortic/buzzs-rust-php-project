@@ -84,6 +84,15 @@ impl IntlNumberFormatter {
         Ok(Self { fmt })
     }
 
+    /// `toSkeleton()`.
+    pub fn to_skeleton(&self) -> Result<String> {
+        let skeleton = self
+            .fmt
+            .to_skeleton()
+            .map_err(|c| Error::intl(c, "Failed to export number skeleton"))?;
+        ustr::from_u16(&skeleton).map_err(|c| Error::intl(c, "Error converting skeleton to UTF-8"))
+    }
+
     /// `format($value)`.
     pub fn format(&self, value: FormatValue<'_>) -> Result<Vec<u8>> {
         const FAILED: &str = "Number formatting failed";

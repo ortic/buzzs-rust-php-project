@@ -252,7 +252,7 @@ pub enum Error {
     ArgumentCount(String),
     /// `zend_throw_exception(IntlException, message)` (thrown directly,
     /// independent of `intl.use_exceptions`).
-    IntlException(String),
+    IntlException(UErrorCode, String),
     /// `IntlException` whose message the VM prefixes with the active
     /// function name: `"func(): message"`.
     IntlExceptionInFunction(String),
@@ -356,7 +356,7 @@ impl fmt::Display for Error {
             Self::Value(m)
             | Self::Thrown(m)
             | Self::ArgumentCount(m)
-            | Self::IntlException(m)
+            | Self::IntlException(_, m)
             | Self::IntlExceptionInFunction(m) => f.write_str(m),
         }
     }

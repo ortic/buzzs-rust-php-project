@@ -411,9 +411,8 @@ impl NumberFormatter {
 
     /// `NumberFormatter::getTextAttribute($attr)`.
     pub fn get_text_attribute(&self, attr: i64) -> Result<String> {
-        let v = self
-            .fmt
-            .text_attribute(attr_i32(attr))
+        let v = text_attr(attr)
+            .and_then(|attr| self.fmt.text_attribute(attr))
             .or_intl("Error getting attribute value")?;
         ustr::from_u16(&v).or_intl("Error converting value to UTF-8")
     }
@@ -421,8 +420,8 @@ impl NumberFormatter {
     /// `NumberFormatter::setTextAttribute($attr, $value)`.
     pub fn set_text_attribute(&mut self, attr: i64, value: &[u8]) -> Result<()> {
         let v = ustr::to_u16(value).or_intl("Error converting attribute value to UTF-16")?;
-        self.fmt
-            .set_text_attribute(attr_i32(attr), &v)
+        text_attr(attr)
+            .and_then(|attr| self.fmt.set_text_attribute(attr, &v))
             .or_intl("Error setting text attribute")?;
         self.configuration_version += 1;
         Ok(())
@@ -488,6 +487,11 @@ impl NumberFormatter {
             .locale_by_type(attr_i32(ty))
             .or_intl("Error getting locale")
     }
+}
+
+/// A text attribute; no value outside ICU's `int32_t` range is one.
+fn text_attr(attr: i64) -> std::result::Result<i32, UErrorCode> {
+    i32::try_from(attr).map_err(|_| UErrorCode::UNSUPPORTED_ERROR)
 }
 
 #[allow(clippy::cast_possible_truncation)]

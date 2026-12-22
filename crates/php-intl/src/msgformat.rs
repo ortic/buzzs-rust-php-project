@@ -223,8 +223,6 @@ struct Compiled {
     formats: HashMap<usize, SubFormat>,
     /// `getArgTypeList()` (numbered arguments).
     arg_types: Vec<FType>,
-    /// Top-level `ARG_START` part indexes of date/time sub-formats.
-    top_level_dates: Vec<usize>,
 }
 
 impl Compiled {
@@ -268,22 +266,10 @@ impl Compiled {
             }
             i += 1;
         }
-        let mut top_level_dates = Vec::new();
-        let mut i = 1;
-        while i < parts.len() {
-            if parts[i].ty == PartType::ArgStart {
-                if matches!(formats.get(&i), Some(SubFormat::Date(_))) {
-                    top_level_dates.push(i);
-                }
-                i = pat.limit_part_index(i);
-            }
-            i += 1;
-        }
         Ok(Self {
             pat,
             formats,
             arg_types,
-            top_level_dates,
         })
     }
 }
@@ -462,8 +448,8 @@ impl MessageFormatter {
         // first `format()` gave them, and php-src copies `tz_set`, so the
         // clone keeps formatting in that zone.
         if self.tz_set {
-            for idx in &self.compiled.top_level_dates {
-                let Some(SubFormat::Date(orig)) = self.compiled.formats.get(idx) else {
+            for (idx, orig) in &self.compiled.formats {
+                let SubFormat::Date(orig) = orig else {
                     continue;
                 };
                 if let (Some(SubFormat::Date(df)), Ok(copy)) =
@@ -501,24 +487,20 @@ impl MessageFormatter {
     pub fn set_pattern(&mut self, pattern: &[u8]) -> Result<()> {
         let upat = ustr::to_u16(pattern)
             .map_err(|c| Error::intl(c, "Error converting pattern to UTF-16"))?;
-        if let Err((c, pe)) = self.icu.apply_pattern(&upat) {
-            // ICU resets the formatter to an empty pattern on failure.
-            if let Ok(c2) = Compiled::new(&[], &self.locale) {
-                self.compiled = c2;
-            }
-            return Err(Error::object_code(
-                c,
-                format!(
-                    "Error setting symbol value at line {}, offset {}",
-                    pe.line, pe.offset
-                ),
-            ));
-        }
+        // Applied to a copy: a rejected pattern leaves the formatter as it was.
+        let setting = "Error setting symbol value at line";
+        let mut icu = self
+            .icu
+            .try_clone()
+            .map_err(|c| Error::intl(c, format!("{setting} 0, offset 0")))?;
+        icu.apply_pattern(&upat).map_err(|(c, pe)| {
+            Error::intl(c, format!("{setting} {}, offset {}", pe.line, pe.offset))
+        })?;
         self.compiled = Compiled::new(&upat, &self.locale)
-            .map_err(|c| Error::intl(c, "Error setting pattern"))?;
+            .map_err(|c| Error::intl(c, format!("{setting} 0, offset 0")))?;
+        self.icu = icu;
         self.orig = pattern.to_vec();
-        // php-src keeps `tz_set`, so new date sub-formats keep ICU's
-        // default time zone.
+        self.tz_set = false;
         self.named_types = None;
         Ok(())
     }
@@ -606,57 +588,80 @@ impl MessageFormatter {
         }
     }
 
-    /// `format($values)`; `php_default_tz` is PHP's default time zone,
-    /// applied to the top-level date/time sub-formats.
+    /// `umsg_set_timezone()`: gives every date and time format, nested ones
+    /// too, PHP's default time zone.  `remember` keeps it for later calls.
+    fn set_time_zone(&mut self, php_default_tz: &str, remember: bool) {
+        if self.tz_set {
+            return;
+        }
+        let tz = crate::timezone::TimeZone::create_u16(&ustr::str_u16(php_default_tz));
+        for format in self.compiled.formats.values_mut() {
+            let SubFormat::Date(df) = format else {
+                continue;
+            };
+            if let Ok(mut cal) = df.calendar() {
+                if cal.set_time_zone(tz.id_u16()).is_ok() {
+                    df.set_calendar(&cal);
+                }
+            }
+        }
+        self.tz_set = remember;
+    }
+
+    /// Checks the pattern's argument types, as `format()` does first.
+    pub fn check_types(&mut self) -> Result<()> {
+        if self.compiled.pat.has_named_arguments() {
+            self.named_type_table()?;
+        }
+        Ok(())
+    }
+
+    /// The name and type of the argument `key`.  It is asked for before the
+    /// value is converted: a `__toString()` may set another pattern.
+    pub fn slot(&mut self, key: MsgKey<'_>) -> Result<ArgSlot> {
+        self.check_types()?;
+        let (id, name) = match key {
+            MsgKey::Index(n) => {
+                if !(0..=i64::from(i32::MAX)).contains(&n) {
+                    return Err(Error::intl(
+                        UErrorCode::ILLEGAL_ARGUMENT_ERROR,
+                        "Found negative or too large array key",
+                    ));
+                }
+                (ArgId::Num(n), u(&n.to_string()))
+            }
+            MsgKey::Name(s) => {
+                let k = ustr::to_u16(s).map_err(|c| {
+                    Error::Intl(IntlError::from_bytes(
+                        c,
+                        [&b"Invalid UTF-8 data in argument key: '"[..], s, b"'"].concat(),
+                    ))
+                })?;
+                (ArgId::Name(k.clone()), k)
+            }
+        };
+        let ty = self.arg_type_for(&id)?;
+        Ok(ArgSlot { name, ty })
+    }
+
+    /// `format($values)`; `php_default_tz` is PHP's default time zone.
     pub fn format(
         &mut self,
         args: &[(MsgKey<'_>, MsgValue<'_>)],
         php_default_tz: &str,
     ) -> Result<String> {
-        if self.compiled.pat.has_named_arguments() {
-            self.named_type_table()?;
-        }
-        if !self.tz_set {
-            let tz = crate::timezone::TimeZone::create_u16(&ustr::str_u16(php_default_tz));
-            for idx in self.compiled.top_level_dates.clone() {
-                if let Some(SubFormat::Date(df)) = self.compiled.formats.get_mut(&idx) {
-                    if let Ok(mut cal) = df.calendar() {
-                        if cal.set_time_zone(tz.id_u16()).is_ok() {
-                            df.set_calendar(&cal);
-                        }
-                    }
-                }
-            }
-            self.tz_set = true;
-        }
-        let mut names: Vec<Vec<u16>> = Vec::with_capacity(args.len());
-        let mut values: Vec<Fmt> = Vec::with_capacity(args.len());
-        for (key, val) in args {
-            let (id, key_u) = match key {
-                MsgKey::Index(n) => {
-                    if !(0..=i64::from(i32::MAX)).contains(n) {
-                        return Err(Error::intl(
-                            UErrorCode::ILLEGAL_ARGUMENT_ERROR,
-                            "Found negative or too large array key",
-                        ));
-                    }
-                    (ArgId::Num(*n), u(&n.to_string()))
-                }
-                MsgKey::Name(s) => {
-                    let k = ustr::to_u16(s).map_err(|c| {
-                        Error::Intl(IntlError::from_bytes(
-                            c,
-                            [&b"Invalid UTF-8 data in argument key: '"[..], s, b"'"].concat(),
-                        ))
-                    })?;
-                    (ArgId::Name(k.clone()), k)
-                }
-            };
-            let ty = self.arg_type_for(&id)?;
-            let f = convert_arg(ty, *val, &key_u)?;
-            names.push(key_u);
-            values.push(f);
-        }
+        self.check_types()?;
+        let args = args
+            .iter()
+            .map(|(key, val)| self.slot(*key)?.convert(*val))
+            .collect::<Result<Vec<_>>>()?;
+        self.format_args(args, php_default_tz)
+    }
+
+    /// [`format`](Self::format) with converted arguments.
+    pub fn format_args(&mut self, args: Vec<MsgArg>, php_default_tz: &str) -> Result<String> {
+        self.set_time_zone(php_default_tz, true);
+        let (names, values): (Vec<_>, Vec<_>) = args.into_iter().map(|a| (a.name, a.value)).unzip();
         let mut out = Vec::new();
         let ctx = Args {
             names: &names,
@@ -944,9 +949,10 @@ impl MessageFormatter {
     }
 
     /// `parse($string)`.
-    pub fn parse(&mut self, source: &[u8]) -> Result<Vec<MsgParsed>> {
+    pub fn parse(&mut self, source: &[u8], php_default_tz: &str) -> Result<Vec<MsgParsed>> {
         let src =
             ustr::to_u16(source).map_err(|c| Error::intl(c, "Converting parse string failed"))?;
+        self.set_time_zone(php_default_tz, false);
         let r = self
             .parse_u16(&src)
             .map_err(|c| Error::intl(c, "Parsing failed"))?;
@@ -1069,6 +1075,42 @@ impl MessageFormatter {
             .map(|r| r.unwrap_or(MsgParsed::Int(0)))
             .collect())
     }
+}
+
+/// The name and type a pattern gives to one key of `$values`.
+#[derive(Debug)]
+pub struct ArgSlot {
+    name: Vec<u16>,
+    ty: FType,
+}
+
+impl ArgSlot {
+    /// Whether the value is converted to a string (objects by calling their
+    /// `__toString()`).
+    pub fn wants_string(&self) -> bool {
+        matches!(self.ty, FType::String | FType::Object)
+    }
+
+    /// Whether the value is converted to an instant.
+    pub fn wants_date(&self) -> bool {
+        self.ty == FType::Date
+    }
+
+    /// Converts the value.
+    pub fn convert(self, val: MsgValue<'_>) -> Result<MsgArg> {
+        let value = convert_arg(self.ty, val, &self.name)?;
+        Ok(MsgArg {
+            name: self.name,
+            value,
+        })
+    }
+}
+
+/// A converted argument of `format()`.
+#[derive(Debug)]
+pub struct MsgArg {
+    name: Vec<u16>,
+    value: Fmt,
 }
 
 /// Arguments for one `format()` call.
@@ -1393,9 +1435,16 @@ fn static_creation_error(c: UErrorCode, pe: &UParseError, conv: bool) -> Error {
     } else if c == UErrorCode::PATTERN_SYNTAX_ERROR {
         Error::global(c, syntax_error(pe))
     } else {
-        // php-src only sets the message here; the code stays U_ZERO_ERROR.
-        Error::global(UErrorCode::ZERO, "Creating message formatter failed")
+        Error::global(c, "Creating message formatter failed")
     }
+}
+
+/// The temporary formatter of `formatMessage()`.
+pub fn message_formatter(locale: &str, pattern: &[u8]) -> Result<MessageFormatter> {
+    common::check_locale_len(locale)
+        .map_err(|e| crate::timezone::rescope(e, crate::Scope::Global))?;
+    MessageFormatter::build(locale, pattern)
+        .map_err(|(c, pe, conv)| static_creation_error(c, &pe, conv))
 }
 
 /// `MessageFormatter::formatMessage($locale, $pattern, $values)`.
@@ -1405,16 +1454,18 @@ pub fn format_message(
     args: &[(MsgKey<'_>, MsgValue<'_>)],
     php_default_tz: &str,
 ) -> Result<String> {
-    common::check_locale_len(locale)
-        .map_err(|e| crate::timezone::rescope(e, crate::Scope::Global))?;
-    let mut mf = MessageFormatter::build(locale, pattern)
-        .map_err(|(c, pe, conv)| static_creation_error(c, &pe, conv))?;
-    mf.format(args, php_default_tz)
+    message_formatter(locale, pattern)?
+        .format(args, php_default_tz)
         .map_err(|e| crate::timezone::rescope(e, crate::Scope::Global))
 }
 
 /// `MessageFormatter::parseMessage($locale, $pattern, $message)`.
-pub fn parse_message(locale: &str, pattern: &[u8], source: &[u8]) -> Result<Vec<MsgParsed>> {
+pub fn parse_message(
+    locale: &str,
+    pattern: &[u8],
+    source: &[u8],
+    php_default_tz: &str,
+) -> Result<Vec<MsgParsed>> {
     common::check_locale_len(locale)
         .map_err(|e| crate::timezone::rescope(e, crate::Scope::Global))?;
     let mut mf = MessageFormatter::build(locale, pattern).map_err(|(c, _, conv)| {
@@ -1427,7 +1478,7 @@ pub fn parse_message(locale: &str, pattern: &[u8], source: &[u8]) -> Result<Vec<
             Error::global(c, "Creating message formatter failed")
         }
     })?;
-    mf.parse(source)
+    mf.parse(source, php_default_tz)
         .map_err(|e| crate::timezone::rescope(e, crate::Scope::Global))
 }
 
@@ -1521,13 +1572,14 @@ mod tests {
             "en",
             b"{0} has {1,number} apples",
             b"Bob has 1,234.5 apples",
+            "UTC",
         )
         .unwrap();
         assert_eq!(
             r,
             vec![MsgParsed::Str("Bob".into()), MsgParsed::Float(1234.5)]
         );
-        let e = parse_message("en", b"{a}", b"x").unwrap_err();
+        let e = parse_message("en", b"{a}", b"x", "UTC").unwrap_err();
         assert_eq!(e.intl_code(), UErrorCode::ARGUMENT_TYPE_MISMATCH);
     }
 

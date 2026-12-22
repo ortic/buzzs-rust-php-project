@@ -694,56 +694,88 @@ pub fn format_object(
     format: ObjectFormat<'_>,
     locale: Option<&str>,
 ) -> Result<String> {
-    let ill = |m: &'static str| Error::global(UErrorCode::ILLEGAL_ARGUMENT_ERROR, m);
-    let locale = locale.map_or_else(common::default_locale, str::to_owned);
-    let (mut date_style, mut time_style) = (style::MEDIUM, style::MEDIUM);
-    let mut pattern = None;
-    match format {
-        ObjectFormat::Default => {}
-        ObjectFormat::Styles { count, date, time } => {
-            if count != 2 {
-                return Err(ill("bad format; if array, it must have two elements"));
-            }
-            match date {
-                Some(d) if valid_object_style(d) => date_style = d,
-                _ => {
-                    return Err(ill(
-                        "bad format; the date format (first element of the array) is not valid",
-                    ))
+    ObjectStyle::new(format, locale)?.format(obj)
+}
+
+/// The checked `$format` and `$locale` of `formatObject()`: php-src looks at
+/// the object only once these are valid.
+#[derive(Debug)]
+pub struct ObjectStyle {
+    date_style: i64,
+    time_style: i64,
+    pattern: Option<Vec<u16>>,
+    locale: String,
+}
+
+impl ObjectStyle {
+    /// Checks the arguments.
+    pub fn new(format: ObjectFormat<'_>, locale: Option<&str>) -> Result<Self> {
+        let ill = |m: &'static str| Error::global(UErrorCode::ILLEGAL_ARGUMENT_ERROR, m);
+        let locale = locale.map_or_else(common::default_locale, str::to_owned);
+        let (mut date_style, mut time_style) = (style::MEDIUM, style::MEDIUM);
+        let mut pattern = None;
+        match format {
+            ObjectFormat::Default => {}
+            ObjectFormat::Styles { count, date, time } => {
+                if count != 2 {
+                    return Err(ill("bad format; if array, it must have two elements"));
                 }
-            }
-            match time {
-                Some(t) if valid_object_style(t) => time_style = t,
-                _ => {
-                    return Err(ill(
+                match date {
+                    Some(d) if valid_object_style(d) => date_style = d,
+                    _ => {
+                        return Err(ill(
+                            "bad format; the date format (first element of the array) is not valid",
+                        ))
+                    }
+                }
+                match time {
+                    Some(t) if valid_object_style(t) => time_style = t,
+                    _ => return Err(ill(
                         "bad format; the time format (second element of the array) is not valid",
-                    ))
+                    )),
                 }
             }
-        }
-        ObjectFormat::Style(s) => {
-            if !valid_object_style(s) {
-                return Err(ill("the date/time format type is invalid"));
+            ObjectFormat::Style(s) => {
+                if !valid_object_style(s) {
+                    return Err(ill("the date/time format type is invalid"));
+                }
+                date_style = s;
+                time_style = s;
             }
-            date_style = s;
-            time_style = s;
-        }
-        ObjectFormat::Pattern(p) => {
-            if p.is_empty() {
-                return Err(ill("the format is empty"));
+            ObjectFormat::Pattern(p) => {
+                if p.is_empty() {
+                    return Err(ill("the format is empty"));
+                }
+                pattern = Some(
+                    String::from_utf8_lossy(p)
+                        .encode_utf16()
+                        .collect::<Vec<u16>>(),
+                );
             }
-            pattern = Some(
-                String::from_utf8_lossy(p)
-                    .encode_utf16()
-                    .collect::<Vec<u16>>(),
-            );
         }
+        if time_style != style::NONE {
+            time_style &= !style::RELATIVE;
+        }
+        if common::is_bogus_locale(&locale) {
+            return Err(ill("invalid locale"));
+        }
+        Ok(Self {
+            date_style,
+            time_style,
+            pattern,
+            locale,
+        })
     }
-    if time_style != style::NONE {
-        time_style &= !style::RELATIVE;
-    }
-    let (date, zone, cal) =
-        match obj {
+
+    /// Formats `obj`.
+    pub fn format(&self, obj: ObjectArg<'_>) -> Result<String> {
+        let Self {
+            date_style,
+            time_style,
+            ref pattern,
+            ref locale,
+        } = *self;
+        let (date, zone, cal) = match obj {
             ObjectArg::Calendar(c) => {
                 let zone = c
                     .raw()
@@ -763,37 +795,38 @@ pub fn format_object(
                 let tz = dt
                     .time_zone()
                     .map_err(|e| crate::timezone::rescope(e, crate::Scope::Global))?;
-                let cal = Calendar::open(None, Some(&locale), caltype::GREGORIAN)
+                let cal = Calendar::open(None, Some(locale), caltype::GREGORIAN)
                     .map_err(|c| Error::global(c, "could not create GregorianCalendar"))?;
                 (dt.millis(), tz.id_u16().to_vec(), cal)
             }
             ObjectArg::Other => return Err(Error::global(
-                UErrorCode::ZERO,
+                UErrorCode::ILLEGAL_ARGUMENT_ERROR,
                 "the passed object must be an instance of either IntlCalendar or DateTimeInterface",
             )),
         };
-    let mut fmt = if let Some(p) = &pattern {
-        DateFormat::open(-2, -2, Some(&locale), None, Some(p))
-            .map_err(|c| Error::global(c, "could not create SimpleDateFormat"))?
-    } else {
-        #[allow(clippy::cast_possible_truncation)]
-        DateFormat::open(
-            time_style as i32,
-            date_style as i32,
-            Some(&locale),
-            None,
-            None,
-        )
-        .map_err(|c| Error::global(c, "could not create DateFormat"))?
-    };
-    let mut cal = cal;
-    cal.set_time_zone(&zone)
-        .map_err(|c| Error::global(c, "could not create DateFormat"))?;
-    fmt.set_calendar(&cal);
-    let out = fmt
-        .format(date)
-        .map_err(|c| Error::global(c, "error converting result to UTF-8"))?;
-    ustr::from_u16(&out).map_err(|c| Error::global(c, "error converting result to UTF-8"))
+        let mut fmt = if let Some(p) = pattern {
+            DateFormat::open(-2, -2, Some(locale), None, Some(p))
+                .map_err(|c| Error::global(c, "could not create SimpleDateFormat"))?
+        } else {
+            #[allow(clippy::cast_possible_truncation)]
+            DateFormat::open(
+                time_style as i32,
+                date_style as i32,
+                Some(locale),
+                None,
+                None,
+            )
+            .map_err(|c| Error::global(c, "could not create DateFormat"))?
+        };
+        let mut cal = cal;
+        cal.set_time_zone(&zone)
+            .map_err(|c| Error::global(c, "could not create DateFormat"))?;
+        fmt.set_calendar(&cal);
+        let out = fmt
+            .format(date)
+            .map_err(|c| Error::global(c, "error converting result to UTF-8"))?;
+        ustr::from_u16(&out).map_err(|c| Error::global(c, "error converting result to UTF-8"))
+    }
 }
 
 #[cfg(test)]

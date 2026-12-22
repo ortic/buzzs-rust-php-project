@@ -69,19 +69,18 @@ fn from_date_time(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         }
         _ => return Ok(Value::Null),
     };
-    let pdt = match dt::php_datetime(vm, &dto) {
+    let parts = if php_ext_date::stored_date_parts(&dto).is_none() {
+        Err("DateTime object is unconstructed")
+    } else {
+        dt::php_datetime(vm, &dto)?
+            .map_err(|_| "bad DateTime; call to DateTime::getTimestamp() failed")
+    };
+    let pdt = match parts {
         Ok(p) => p,
-        Err(php_vm::ext::Throw::Exception(e))
-            if php_vm::object::class_of(&e).instance_of_name(b"error") =>
-        {
-            core::global_error_set(
-                vm,
-                UErrorCode::ILLEGAL_ARGUMENT_ERROR,
-                "DateTime object is unconstructed",
-            )?;
+        Err(message) => {
+            core::global_error_set(vm, UErrorCode::ILLEGAL_ARGUMENT_ERROR, message)?;
             return Ok(Value::Null);
         }
-        Err(e) => return Err(e),
     };
     let loc = opt_string(a, 1);
     match IntlCalendar::from_date_time(&pdt, loc.as_deref()) {
@@ -540,7 +539,8 @@ fn gregorian_body(
             }
         }
         let Some(tz) = crate::timezone::process_arg(vm, a, 0, None)? else {
-            return Ok(None);
+            let code = core::with_global(|g| g.code);
+            return Err(core::throw_intl(vm, b"Constructor failed", code));
         };
         let loc = opt_string(a, 1);
         return match IntlCalendar::gregorian(&tz, loc.as_deref()) {

@@ -5,6 +5,7 @@
 
 use php_intl::calendar::PhpDateTime;
 use php_intl::timezone::{DateTimeZoneSpec, PhpZone};
+use php_intl::{Error, UErrorCode};
 use php_runtime::Owned;
 use php_runtime::{Obj, Value, ZStr};
 use php_vm::ext::{Throw, VmResult};
@@ -48,29 +49,32 @@ fn zone_from_name(name: String) -> PhpZone {
     }
 }
 
-/// Decomposes a `DateTimeInterface`.
-pub(crate) fn php_datetime(vm: &mut Vm, dt: &Obj) -> VmResult<PhpDateTime> {
-    if let Some(parts) = php_ext_date::date_parts(dt) {
-        return Ok(PhpDateTime {
-            timestamp: parts.timestamp,
-            microseconds: parts.microseconds,
-            zone: parts.zone_name.map(zone_from_name),
-        });
-    }
-    let ts = vm.call_method_by_name(dt, "getTimestamp", Vec::new())?;
-    let timestamp = vm.value_to_int(&ts)?;
-    let us = vm.call_method_by_name(dt, "format", vec![Value::Str(ZStr::from("u"))])?;
-    let microseconds = vm.value_to_int(&us)?;
-    let tz = vm.call_method_by_name(dt, "getTimezone", Vec::new())?;
-    let zone = match tz.into_owned() {
-        Owned::Object(o) => Some(php_zone(vm, &o)?),
-        _ => None,
+/// `intl_datetime_decompose()`: the inner error is an intl error.
+pub(crate) fn php_datetime(vm: &mut Vm, dt: &Obj) -> VmResult<php_intl::Result<PhpDateTime>> {
+    let (timestamp, parts) = if let Some(parts) = php_ext_date::date_parts(dt) {
+        (parts.timestamp, parts)
+    } else {
+        let class = || php_vm::object::class_of(dt).name.to_string_lossy();
+        let ts = vm.call_method_by_name(dt, "getTimestamp", Vec::new())?;
+        let Owned::Int(timestamp) = ts.into_owned() else {
+            return Ok(Err(Error::intl(
+                UErrorCode::INTERNAL_PROGRAM_ERROR,
+                format!("{}::getTimestamp() did not return an int", class()),
+            )));
+        };
+        let Some(parts) = php_ext_date::stored_date_parts(dt) else {
+            return Ok(Err(Error::intl(
+                UErrorCode::ILLEGAL_ARGUMENT_ERROR,
+                format!("the {} object is not properly initialized", class()),
+            )));
+        };
+        (timestamp, parts)
     };
-    Ok(PhpDateTime {
+    Ok(Ok(PhpDateTime {
         timestamp,
-        microseconds,
-        zone,
-    })
+        microseconds: parts.microseconds,
+        zone: parts.zone_name.map(zone_from_name),
+    }))
 }
 
 /// `date_default_timezone_get()`.
@@ -88,7 +92,11 @@ pub(crate) fn make_timezone(vm: &mut Vm, spec: &DateTimeZoneSpec) -> VmResult<Va
         DateTimeZoneSpec::Offset(secs) => {
             let sign = if *secs < 0 { '-' } else { '+' };
             let a = secs.abs();
-            format!("{sign}{:02}:{:02}", a / 3600, (a % 3600) / 60)
+            let seconds = match a % 60 {
+                0 => String::new(),
+                n => format!(":{n:02}"),
+            };
+            format!("{sign}{:02}:{:02}{seconds}", a / 3600, (a % 3600) / 60)
         }
     };
     let Some(cls) = vm.find_class(b"DateTimeZone") else {

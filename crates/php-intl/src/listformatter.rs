@@ -26,6 +26,9 @@ pub const WIDTH_SHORT: i64 = 1;
 pub const WIDTH_NARROW: i64 = 2;
 
 /// Message of the `Error` thrown by a second `__construct()` call.
+/// `format()` on an object whose constructor did not run.
+pub const UNCONSTRUCTED: &str = "Found unconstructed IntlListFormatter";
+/// A second constructor call.
 pub const ALREADY_CONSTRUCTED: &str = "IntlListFormatter object is already constructed";
 
 /// A PHP `IntlListFormatter` object (not cloneable: the VM throws
@@ -69,7 +72,7 @@ impl IntlListFormatter {
         }
         #[allow(clippy::cast_possible_truncation)]
         let fmt = ListFormatter::open(&locale, kind as i32, width as i32)
-            .map_err(|_| Error::IntlException("Constructor failed".into()))?;
+            .map_err(|c| Error::IntlException(c, "Constructor failed".into()))?;
         Ok(Self { fmt })
     }
 

@@ -141,7 +141,7 @@ fn retrieved<T>(
         Some(Err(st)) => {
             core::with_obj_error(&o, |e| e.code = st);
             core::with_global(|g| g.code = st);
-            Err(vm.throw("IntlException", message))
+            Err(core::throw_intl(vm, message.as_bytes(), st))
         }
         None => Ok(Value::Null),
     }

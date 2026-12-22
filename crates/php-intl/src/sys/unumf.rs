@@ -2,6 +2,9 @@
 // Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
 //! `unumf_*` — skeleton-based number formatting (ICU's `NumberFormatter`).
 
+use std::ffi::{c_char, c_int, c_void};
+use std::sync::OnceLock;
+
 use crate::error::UErrorCode;
 use crate::ffi::{self, len32, UFormattedNumber, UNumberFormatter, UParseError};
 
@@ -11,6 +14,84 @@ pub struct SkeletonFormatter(*mut UNumberFormatter);
 
 // SAFETY: the handle may move between threads; it is never shared.
 unsafe impl Send for SkeletonFormatter {}
+
+/// `UNumberFormatterData::kMagic` ("NFR").
+const FORMATTER_MAGIC: u32 = 0x4E46_5200;
+
+/// The storage of an `icu::UnicodeString` (`UNISTR_OBJECT_SIZE`).  It holds no
+/// pointer into itself, so moving it is fine.
+#[repr(C)]
+struct UnicodeString([u64; 8]);
+
+/// The C++ functions `toSkeleton()` needs: ICU's C API does not export the
+/// skeleton.  They are looked up by name, as libicui18n is loaded lazily.
+struct SkeletonApi {
+    to_skeleton: unsafe extern "C" fn(*const c_void, *mut UErrorCode) -> UnicodeString,
+    terminated: unsafe extern "C" fn(*mut UnicodeString) -> *const u16,
+    destroy: unsafe extern "C" fn(*mut UnicodeString),
+}
+
+/// `RTLD_LAZY`.
+const RTLD_LAZY: c_int = 1;
+
+extern "C" {
+    fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+static SKELETON_API: OnceLock<Option<SkeletonApi>> = OnceLock::new();
+
+impl SkeletonApi {
+    fn load() -> Option<Self> {
+        let major = env!("PHP_INTL_ICU_MAJOR");
+        let ns = format!("icu_{major}");
+        let ns = format!("{}{ns}", ns.len());
+        let symbol = |lib: &str, name: String| {
+            let lib = ffi::cstring(&format!("lib{lib}.so.{major}"));
+            let name = ffi::cstring(&name);
+            // SAFETY: both are NUL-terminated; the library is loaded already
+            // and stays so.
+            let p = unsafe {
+                let handle = dlopen(lib.as_ptr(), RTLD_LAZY);
+                if handle.is_null() {
+                    return None;
+                }
+                dlsym(handle, name.as_ptr())
+            };
+            (!p.is_null()).then_some(p)
+        };
+        let to_skeleton = symbol(
+            "icui18n",
+            format!(
+                "_ZNK{ns}6number23NumberFormatterSettingsINS0_24LocalizedNumberFormatterEE\
+                 10toSkeletonER10UErrorCode"
+            ),
+        )?;
+        let terminated = symbol(
+            "icuuc",
+            format!("_ZN{ns}13UnicodeString19getTerminatedBufferEv"),
+        )?;
+        let destroy = symbol("icuuc", format!("_ZN{ns}13UnicodeStringD1Ev"))?;
+        // SAFETY: the mangled names give these signatures; a C++ member takes
+        // `this` first, and a class with a destructor is returned in memory,
+        // as a C struct of 64 bytes is.
+        unsafe {
+            Some(Self {
+                to_skeleton: std::mem::transmute::<
+                    *mut c_void,
+                    unsafe extern "C" fn(*const c_void, *mut UErrorCode) -> UnicodeString,
+                >(to_skeleton),
+                terminated: std::mem::transmute::<
+                    *mut c_void,
+                    unsafe extern "C" fn(*mut UnicodeString) -> *const u16,
+                >(terminated),
+                destroy: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut UnicodeString)>(
+                    destroy,
+                ),
+            })
+        }
+    }
+}
 
 /// Owned `UFormattedNumber*`.
 struct Result_(*mut UFormattedNumber);
@@ -53,6 +134,38 @@ impl SkeletonFormatter {
             ));
         }
         Ok(Self(p))
+    }
+
+    /// `icu::number::LocalizedNumberFormatter::toSkeleton()`.
+    pub fn to_skeleton(&self) -> Result<Vec<u16>, UErrorCode> {
+        let api = SKELETON_API
+            .get_or_init(SkeletonApi::load)
+            .as_ref()
+            .ok_or(UErrorCode::UNSUPPORTED_ERROR)?;
+        // SAFETY: a UNumberFormatter starts with its magic number.
+        if unsafe { self.0.cast::<u32>().read() } != FORMATTER_MAGIC {
+            return Err(UErrorCode::UNSUPPORTED_ERROR);
+        }
+        let mut st = UErrorCode::ZERO;
+        // SAFETY: the magic number was checked, so the C++ formatter follows
+        // it, aligned to a pointer; api holds the functions of the loaded ICU.
+        let mut text = unsafe {
+            (api.to_skeleton)(self.0.cast::<u8>().add(size_of::<usize>()).cast(), &mut st)
+        };
+        let units = st.check().and_then(|()| {
+            // SAFETY: text is a live UnicodeString.
+            let p = unsafe { (api.terminated)(&mut text) };
+            if p.is_null() {
+                return Err(UErrorCode::MEMORY_ALLOCATION_ERROR);
+            }
+            // SAFETY: p points to NUL-terminated units owned by text.
+            let len = (0..).take_while(|&i| unsafe { *p.add(i) } != 0).count();
+            // SAFETY: as above.
+            Ok(unsafe { std::slice::from_raw_parts(p, len) }.to_vec())
+        });
+        // SAFETY: text was constructed by to_skeleton and is destroyed once.
+        unsafe { (api.destroy)(&mut text) };
+        units
     }
 
     fn run(f: impl FnOnce(*mut UFormattedNumber, &mut UErrorCode)) -> Result<Vec<u16>, UErrorCode> {

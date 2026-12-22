@@ -167,6 +167,7 @@ impl Spoofchecker {
         let mut status = UErrorCode::ZERO;
         let Some(mut raw) = Raw::open(&mut status).filter(|_| status.is_success()) else {
             return Err(Error::IntlException(
+                status,
                 "Spoofchecker::__construct(): unable to open ICU Spoof Checker".into(),
             ));
         };
