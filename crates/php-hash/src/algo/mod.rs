@@ -9,6 +9,8 @@
 //! endian) and [`HashState::load_image`] parses it back.
 
 pub(crate) mod checksum;
+#[cfg(target_arch = "x86_64")]
+mod crc32_clmul;
 pub(crate) mod gost;
 pub(crate) mod haval;
 pub(crate) mod md;

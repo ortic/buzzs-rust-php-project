@@ -75,7 +75,40 @@ const fn crc32b_slices() -> [[u32; 256]; 8] {
 
 /// Updates a raw (non-inverted) zlib-style CRC-32 register; this is what
 /// `crc32()` and `hash('crc32b')` compute.
-pub(crate) fn crc32b_update(mut state: u32, data: &[u8]) -> u32 {
+pub(crate) fn crc32b_update(state: u32, data: &[u8]) -> u32 {
+    let (state, data) = crc_blocks(Kind32::Crc32b, state, data);
+    crc32b_tables(state, data)
+}
+
+/// The blocks of 16 bytes of `data` into the register of a CRC flavour,
+/// where the CPU folds them (`crc32_x86_simd_update`): the register, and
+/// the bytes left for the tables.
+#[inline]
+fn crc_blocks(kind: Kind32, state: u32, data: &[u8]) -> (u32, &[u8]) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use super::crc32_clmul::{available, fold, CRC32, CRC32B, CRC32C};
+        let (blocks, rest) = data.as_chunks::<16>();
+        if !blocks.is_empty() && available() {
+            // SAFETY: `available()` found the CPU features the function is
+            // compiled for.
+            let state = unsafe {
+                match kind {
+                    Kind32::Crc32 => fold::<false>(state, blocks, &CRC32),
+                    Kind32::Crc32b => fold::<true>(state, blocks, &CRC32B),
+                    Kind32::Crc32c => fold::<true>(state, blocks, &CRC32C),
+                    _ => return (state, data),
+                }
+            };
+            return (state, rest);
+        }
+    }
+    let _ = kind;
+    (state, data)
+}
+
+/// [`crc32b_update`] with the tables alone.
+fn crc32b_tables(mut state: u32, data: &[u8]) -> u32 {
     let t = &CRC32B_SLICES;
     let mut chunks = data.chunks_exact(8);
     for c in &mut chunks {
@@ -94,6 +127,20 @@ pub(crate) fn crc32b_update(mut state: u32, data: &[u8]) -> u32 {
         state = (state >> 8) ^ CRC32B_TABLE[((state ^ u32::from(b)) & 0xff) as usize];
     }
     state
+}
+
+/// The bzip2 CRC, a byte at a time.
+fn crc32_table(state: u32, data: &[u8]) -> u32 {
+    data.iter().fold(state, |s, &b| {
+        (s << 8) ^ CRC32_TABLE[((s >> 24) ^ u32::from(b)) as usize & 0xff]
+    })
+}
+
+/// The Castagnoli CRC, a byte at a time.
+fn crc32c_table(state: u32, data: &[u8]) -> u32 {
+    data.iter().fold(state, |s, &b| {
+        (s >> 8) ^ CRC32C_TABLE[((s ^ u32::from(b)) & 0xff) as usize]
+    })
 }
 
 /// Which of the 4-byte checksums a [`Checksum32`] computes.
@@ -151,17 +198,13 @@ impl HashState for Checksum32 {
                 self.state = s0 + (s1 << 16);
             }
             Kind32::Crc32 => {
-                for &b in data {
-                    self.state = (self.state << 8)
-                        ^ CRC32_TABLE[((self.state >> 24) ^ u32::from(b)) as usize & 0xff];
-                }
+                let (state, data) = crc_blocks(self.kind, self.state, data);
+                self.state = crc32_table(state, data);
             }
             Kind32::Crc32b => self.state = crc32b_update(self.state, data),
             Kind32::Crc32c => {
-                for &b in data {
-                    self.state = (self.state >> 8)
-                        ^ CRC32C_TABLE[((self.state ^ u32::from(b)) & 0xff) as usize];
-                }
+                let (state, data) = crc_blocks(self.kind, self.state, data);
+                self.state = crc32c_table(state, data);
             }
             Kind32::Fnv132 => {
                 for &b in data {
@@ -251,5 +294,32 @@ impl HashState for Fnv64 {
 
     fn load_image(&mut self, image: &[u8]) {
         self.state = ImageReader::new(image).u64();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Folding blocks gives the tables' register, for every length around
+    /// the block sizes and any register to start from.
+    #[test]
+    fn folded_blocks_are_the_tables_crc() {
+        let data: Vec<u8> = (0..700u32)
+            .map(|i| (i.wrapping_mul(0x9e37_79b9) >> 23).to_le_bytes()[0])
+            .collect();
+        for len in (0..300).chain([511, 512, 513, 640, 699]) {
+            for start in [!0, 0, 0x1234_5678] {
+                let d = &data[data.len() - len..];
+                let of = |kind| {
+                    let mut c = Checksum32 { kind, state: start };
+                    c.update(d);
+                    c.state
+                };
+                assert_eq!(of(Kind32::Crc32), crc32_table(start, d), "crc32 {len}");
+                assert_eq!(of(Kind32::Crc32b), crc32b_tables(start, d), "crc32b {len}");
+                assert_eq!(of(Kind32::Crc32c), crc32c_table(start, d), "crc32c {len}");
+            }
+        }
     }
 }
