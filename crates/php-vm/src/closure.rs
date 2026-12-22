@@ -525,19 +525,15 @@ impl Vm {
     /// `Closure::__invoke`'s trampoline its object; any other call a new
     /// fake closure of its function, bound to the call's `$this`, scope
     /// and called scope.
-    pub(crate) fn closure_from_call(&mut self, mut call: PendingCall) -> Value {
-        if let Some(c) = &call.closure {
+    pub(crate) fn closure_from_call(&mut self, call: PendingCall) -> Value {
+        // (`$closure->__invoke(...)` too, a fake closure's.)
+        if let Some(c) = call.invoked().or(call.closure.as_ref()) {
             return Value::Object(c.clone());
         }
         if let Some(t) = &call.this {
             if is_invoke_trampoline(&call) && object::has_internal::<ClosureData>(t) {
                 return Value::Object(t.clone());
             }
-        }
-        // `$closure->__invoke(...)` of a fake closure is one of its
-        // function, not of `Closure::__invoke`.
-        if call.extra.is_some() && !call.is_magic_trampoline() {
-            call.set_magic_name(None);
         }
         self.fake_closure(call)
     }

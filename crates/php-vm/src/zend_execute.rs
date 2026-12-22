@@ -8201,6 +8201,11 @@ unsafe fn push_magic_call_frame(
     pending: &crate::vm::PendingCall,
     argc: u32,
 ) -> Option<*const OpArray> {
+    // (Through a closure: its own frame comes first.)
+    if pending.is_magic_closure() || pending.invoked().is_some() {
+        std::hint::cold_path();
+        return None;
+    }
     // SAFETY: the caller's; the pending call's fields.
     unsafe {
         if !pending.is_magic_trampoline() {
@@ -9233,7 +9238,7 @@ unsafe fn zend_do_fcall_prepared(
         let n = (*call).num_args() as usize;
         let r = match rec.call.take() {
             Some(mut pending) => 'call: {
-                if rec.trampoline {
+                if rec.trampoline && pending.invoked().is_none() {
                     // `ZEND_VM_ENTER_EX` into the trampoline: the interrupt
                     // check with its frame current (named as called, the
                     // arguments as sent).
@@ -9255,17 +9260,16 @@ unsafe fn zend_do_fcall_prepared(
                 // The caller's `strict_types` (`ZEND_ARG_USES_STRICT_TYPES()`).
                 pending.strict = frame_strict(ex);
                 let closure_invoke = matches!(&pending.func, crate::func::Func::User(_))
-                    && pending
-                        .magic_name()
-                        .is_some_and(|m| m.eq_ignore_ascii_case(b"__invoke"))
-                    && !pending.is_magic_trampoline();
+                    && pending.invoked().is_some();
                 // `#[\NoDiscard]` with the result unused: the warning
                 // before the call (`zend_nodiscard_function`); not for
                 // `$closure->__invoke()`, whose function does not keep the
-                // flag (`zend_get_closure_invoke_method`'s `keep_flags`).
+                // flag (`zend_get_closure_invoke_method`'s `keep_flags`), nor
+                // for a trampoline's closure (`zend_closure_from_frame`).
                 if (*opline).result_type == IS_UNUSED
                     && pending.func.flags() & crate::func::flags::NODISCARD != 0
                     && !closure_invoke
+                    && !pending.is_magic_closure()
                 {
                     if let Err(t) = vm.check_nodiscard_call(&pending) {
                         break 'call Err(t);
@@ -30180,11 +30184,7 @@ pub(crate) fn zend_internal_caller(vm: &Vm, name: &[u8]) -> Option<*mut ExecuteD
 /// (`ZEND_DO_FCALL` has pushed it for `$f->__invoke()`).
 pub(crate) fn calls_closure_invoke(vm: &Vm, call: &crate::vm::PendingCall) -> bool {
     let cur = vm.current_execute_data;
-    if call.is_magic_trampoline()
-        || !call
-            .magic_name()
-            .is_some_and(|m| m.eq_ignore_ascii_case(b"__invoke"))
-    {
+    if call.invoked().is_none() {
         return false;
     }
     // SAFETY: `EG(current_execute_data)` is a live frame, or null with none
@@ -30205,8 +30205,7 @@ pub(crate) fn in_closure_invoke_frame(
     call: crate::vm::PendingCall,
     run: impl FnOnce(&mut Vm, crate::vm::PendingCall) -> VmResult<Value>,
 ) -> VmResult<Value> {
-    use crate::vm_stack::{call_info, CALL_FRAME_SLOT};
-    let mut rec = PreparedCall {
+    let rec = PreparedCall {
         via_handler: true,
         ty: PREPARED_CALL,
         params: call.func.params().to_vec(),
@@ -30216,6 +30215,54 @@ pub(crate) fn in_closure_invoke_frame(
         call: None,
         trampoline: false,
     };
+    let this = call.invoked().cloned();
+    in_internal_frame(vm, call, rec, this, run)
+}
+
+/// Makes `call`, a `__call`/`__callStatic` trampoline's, from the frame of
+/// the closure made of it (`zend_closure_call_magic`): a method named as
+/// called with the arguments as sent.
+pub(crate) fn in_magic_closure_frame(
+    vm: &mut Vm,
+    call: crate::vm::PendingCall,
+    run: impl FnOnce(&mut Vm, crate::vm::PendingCall) -> VmResult<Value>,
+) -> VmResult<Value> {
+    let rec = PreparedCall {
+        via_handler: false,
+        ty: PREPARED_CALL,
+        params: vec![crate::opcode::ParamInfo {
+            name: ZStr::from("arguments"),
+            by_ref: false,
+            variadic: true,
+            ty: None,
+            has_default: true,
+            default_text: None,
+            promote: 0,
+            sensitive: false,
+            default_expr: None,
+            doc_comment: None,
+            attributes: Vec::new(),
+        }],
+        name: call.magic_name().cloned().unwrap_or_else(ZStr::empty),
+        class: call.scope.as_ref().map(|c| c.name.clone()),
+        has_this: call.this.is_some(),
+        call: None,
+        trampoline: false,
+    };
+    let this = call.this.clone();
+    in_internal_frame(vm, call, rec, this, run)
+}
+
+/// Makes `call` from a frame of an internal function (`rec`) with the same
+/// arguments and the object `this`.
+fn in_internal_frame(
+    vm: &mut Vm,
+    call: crate::vm::PendingCall,
+    mut rec: PreparedCall,
+    this: Option<php_runtime::Obj>,
+    run: impl FnOnce(&mut Vm, crate::vm::PendingCall) -> VmResult<Value>,
+) -> VmResult<Value> {
+    use crate::vm_stack::{call_info, CALL_FRAME_SLOT};
     let n = call.args.len();
     let mut named = php_runtime::ZArray::new();
     for (name, v) in call.named() {
@@ -30245,8 +30292,8 @@ pub(crate) fn in_closure_invoke_frame(
             );
             (*frame).add_call_flag(call_info::HAS_EXTRA_NAMED_PARAMS);
         }
-        if let Some(c) = call.invoked() {
-            set_frame_this(frame, c.clone());
+        if let Some(o) = this {
+            set_frame_this(frame, o);
             (*frame).add_call_flag(call_info::RELEASE_THIS);
         }
         let caller = vm.current_execute_data;

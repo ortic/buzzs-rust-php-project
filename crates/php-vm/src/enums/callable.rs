@@ -490,8 +490,7 @@ impl Vm {
                 } else if lm.as_bytes() == b"__invoke"
                     && object::has_internal::<crate::closure::ClosureData>(&obj)
                 {
-                    if let Some(mut c) = self.closure_method_call(&obj, lm.as_bytes()) {
-                        c.set_magic_name(Some(ZStr::from("__invoke")));
+                    if let Some(c) = self.closure_method_call(&obj, lm.as_bytes()) {
                         handler = Some(Handler::Invoke(c));
                         via_handler = true;
                     }

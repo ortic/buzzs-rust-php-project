@@ -518,3 +518,269 @@ ABC
 "###,
     );
 }
+
+/// The closure of a `__call`/`__callStatic` trampoline has a frame of its own
+/// (`zend_closure_call_magic`) and passes the called name on, through
+/// `Closure::__invoke` too.
+#[test]
+fn trampoline_closure_frames() {
+    check(
+        r###"<?php
+function show() { foreach (debug_backtrace() as $t) echo $t['class'] ?? '-', $t['type'] ?? '', $t['function'], '(', json_encode($t['args'] ?? []), ')', isset($t['object']) ? get_class($t['object']) : '', isset($t['line']) ? ":{$t['line']}" : '', ' '; echo "\n"; }
+class M { function __call($n, $a) { show(); return 1; } static function __callStatic($n, $a) { show(); return 1; } function in() { $f = $this->hid(...); $f(1); array_map($f, [1]); } }
+class N extends M {}
+$m = new N;
+$f = $m->zz(...); $f(1); $f(1, k: 2); $f->__invoke(1); call_user_func($f, 1); array_map($f, [1]);
+$g = N::yy(...); $g(1); $g->__invoke(1); call_user_func($g, 1); array_map($g, [1]); array_filter([1], $g); preg_replace_callback('/a/', $g, 'a');
+array_map(Closure::fromCallable([$m, 'pp']), [1]); array_map(Closure::fromCallable('M::qq'), [1]); $h = Closure::fromCallable([$m, 'pp']); $h(1);
+$m->in(); (new ReflectionFunction($f))->invoke(1); (new ReflectionMethod($f, '__invoke'))->invoke($f, 1); call_user_func_array($f, ['x' => 1]); iterator_apply(new ArrayIterator([1]), $f, [1]);
+array_map([$m, 'zz'], [1]); array_map('N::yy', [1]); array_map(['N', 'yy'], [1]);
+"###,
+        r###"-show([]):3 M->__call(["zz",[1]])N M->zz([1])N:6 
+-show([]):3 M->__call(["zz",{"0":1,"k":2}])N M->zz({"0":1,"k":2})N:6 
+-show([]):3 M->__call(["zz",[1]])N M->zz([1])N:6 Closure->__invoke([1])Closure:6 
+-show([]):3 M->__call(["zz",[1]])N M->zz([1])N:6 
+-show([]):3 M->__call(["zz",[1]])N M->zz([1])N -array_map([{},[1]]):6 
+-show([]):3 M::__callStatic(["yy",[1]]) M::yy([1]):7 
+-show([]):3 M::__callStatic(["yy",[1]]) M::yy([1]):7 Closure->__invoke([1])Closure:7 
+-show([]):3 M::__callStatic(["yy",[1]]) M::yy([1]):7 
+-show([]):3 M::__callStatic(["yy",[1]]) M::yy([1]) -array_map([{},[1]]):7 
+-show([]):3 M::__callStatic(["yy",[1]]) M::yy([1]) -array_filter([[1],{}]):7 
+-show([]):3 M::__callStatic(["yy",[["a"]]]) M::yy([["a"]]) -preg_replace_callback(["\/a\/",{},"a"]):7 
+-show([]):3 M->__call(["pp",[1]])N M->pp([1])N -array_map([{},[1]]):8 
+-show([]):3 M::__callStatic(["qq",[1]]) M::qq([1]) -array_map([{},[1]]):8 
+-show([]):3 M->__call(["pp",[1]])N M->pp([1])N:8 
+-show([]):3 M->__call(["hid",[1]])N M->hid([1])N:3 M->in([])N:9 
+-show([]):3 M->__call(["hid",[1]])N M->hid([1])N -array_map([{},[1]]):3 M->in([])N:9 
+-show([]):3 M->__call(["zz",[1]])N M->zz([1])N ReflectionFunction->invoke([1])ReflectionFunction:9 
+-show([]):3 M->__call(["zz",[1]])N M->zz([1])N Closure->__invoke([1])Closure ReflectionMethod->invoke([{},1])ReflectionMethod:9 
+-show([]):3 M->__call(["zz",{"x":1}])N M->zz({"x":1})N:9 
+-show([]):3 M->__call(["zz",[1]])N M->zz([1])N -iterator_apply([{"0":1},{},[1]]):9 
+-show([]):3 M->__call(["zz",[1]])N -array_map([[{},"zz"],[1]]):10 
+-show([]):3 M::__callStatic(["yy",[1]]) -array_map(["N::yy",[1]]):10 
+-show([]):3 M::__callStatic(["yy",[1]]) -array_map([["N","yy"],[1]]):10 
+"###,
+    );
+}
+
+/// ... and is an internal function to `#[\Deprecated]` and `#[\NoDiscard]`.
+#[test]
+fn trampoline_closure_notices() {
+    check(
+        r###"<?php
+set_error_handler(function ($n, $m) { echo "<$n $m>\n"; return true; });
+class P { #[\Deprecated("old")] function __call($n, $a) { echo "$n ", json_encode($a), "\n"; return $a; } #[\NoDiscard] static function __callStatic($n, $a) { echo "$n ", json_encode($a), "\n"; return 5; } }
+$p = new P; $p->a(1); $f = $p->b(...); $f(1); $f->__invoke(2); array_map($f, [3]); array_map([$f, '__invoke'], [4]); call_user_func([$f, '__invoke'], 5, 6); call_user_func($f, x: 7);
+$g = P::c(...); $g(1); P::d(1); (void)$g(2); $x = $g(3); array_map($g, [4]); $g->__invoke(5); $h = $f->__invoke(...); $h(8); var_dump($h == $f, $h === $f);
+var_dump((new ReflectionFunction($f))->getName(), is_callable([$f, '__invoke'], false, $nm), $nm); $k = Closure::fromCallable([$f, '__invoke']); $k(9); var_dump($f->call($p, 1)); $b = Closure::bind($f, new P); $b(10);
+register_shutdown_function([$f, '__invoke'], 11); register_shutdown_function($f, 12);
+set_error_handler(function ($n, $m) { throw new Exception($m); });
+class DD { function __destruct() { echo "~\n"; } }
+foreach ([fn() => $f(new DD), fn() => $f->__invoke(new DD), fn() => array_map($f, [new DD]), fn() => array_map([$f, '__invoke'], [new DD]), fn() => $p->a(new DD)] as $t) try { $t(); } catch (Exception $e) { echo $e->getMessage(), "\n"; unset($e); }
+restore_error_handler();
+"###,
+        r###"<16384 Method P::a() is deprecated, old>
+a [1]
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [1]
+<8192 Method Closure::__invoke() is deprecated, old>
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [2]
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [3]
+<8192 Method Closure::__invoke() is deprecated, old>
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [4]
+<8192 Method Closure::__invoke() is deprecated, old>
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [5,6]
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b {"x":7}
+c [1]
+<512 The return value of method P::d() should either be used or intentionally ignored by casting it as (void)>
+d [1]
+c [2]
+c [3]
+c [4]
+c [5]
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [8]
+bool(true)
+bool(true)
+string(1) "b"
+bool(true)
+string(17) "Closure::__invoke"
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [9]
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [1]
+array(1) {
+  [0]=>
+  int(1)
+}
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [10]
+~
+Method P::b() is deprecated, old
+~
+Method Closure::__invoke() is deprecated, old
+~
+Method P::b() is deprecated, old
+~
+Method Closure::__invoke() is deprecated, old
+~
+Method P::a() is deprecated, old
+<8192 Method Closure::__invoke() is deprecated, old>
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [11]
+<8192 Method P::b() is deprecated, old>
+<16384 Method P::__call() is deprecated, old>
+b [12]
+"###,
+    );
+}
+
+/// Backtraces of the calls the engine and the builtins make: magic methods,
+/// destructors, iterators, `ArrayAccess`, property hooks; `print_r` writes
+/// after what `__debugInfo()` wrote.
+#[test]
+fn frames_of_calls_the_engine_makes() {
+    check(
+        r###"<?php
+function show() { foreach (debug_backtrace() as $t) echo $t['class'] ?? '-', $t['type'] ?? '', $t['function'], '(', implode(',', array_map(fn($a) => is_object($a) ? get_class($a) : json_encode($a), $t['args'] ?? [])), ')', isset($t['object']) ? get_class($t['object']) : '', isset($t['line']) ? ":{$t['line']}" : '', ' '; echo "\n"; }
+class M { function __call($n, $a) { show(); return 1; } static function __callStatic($n, $a) { show(); return 1; }
+ private function priv($x) { show(); } static function st(...$a) { show(); } function inst(...$a) { show(); } 
+ function in() { array_map([$this, 'priv'], [1]); array_map('self::st', [1]); array_map([$this, 'parent::x'] , []); }
+ function __get($n) { show(); return null; } function __set($n, $v) { show(); } function __isset($n) { show(); return true; } function __unset($n) { show(); }
+ function __toString() { show(); return 's'; } function __invoke(...$a) { show(); return 1; } function __clone() { show(); } function __debugInfo() { show(); return []; }
+ function __serialize(): array { show(); return []; } function __unserialize(array $d): void { show(); } }
+class N extends M { function __destruct() { show(); } }
+$m = new M;
+array_map([$m, 'zz'], [1]); array_map('M::yy', [1]); array_map(['M', 'yy'], [1]); array_map([$m, 'priv'], [1]);
+array_map($m, [1]); array_map([$m, '__invoke'], [1]); array_map($m->zz(...), [1]); array_map($m->inst(...), [1]);
+try { $m->in(); } catch (Error $e) { echo $e->getMessage(), "\n", $e->getTraceAsString(), "\n"; }
+call_user_func([$m, 'zz'], 1, 2); call_user_func_array([$m, 'zz'], ['a' => 1]); call_user_func('M::yy', 1);
+(new ReflectionMethod($m, 'inst'))->invoke($m, 1); (new ReflectionMethod($m, 'priv'))->invoke($m, 1); (new ReflectionMethod('M', '__call'))->invoke($m, 'q', [1]);
+(new ReflectionClass('M'))->getMethod('st')->getClosure()(1);
+$m->a; $m->a = 1; isset($m->a); empty($m->a); unset($m->a); $m->a['x'] ?? 1; $m->a .= 'x'; $m->a ??= 1;
+echo strlen($m), "\n"; "$m"; $m . 'x'; in_array('s', [$m]); str_replace('a', $m, 'abc'); implode(',', [$m, $m]); (string)$m; $m == 's';
+clone $m; var_dump($m); print_r($m); serialize($m); unserialize('O:1:"M":0:{}'); json_encode([new M]); iterator_apply(new ArrayIterator([1]), [$m, 'zz']);
+$n = new N; unset($n); $n = new N; $n = null; (function () { $n = new N; })(); array_map(fn($x) => new N, [1]); $a = [new N]; array_pop($a); $a = [new N]; array_splice($a, 0);
+$c = Closure::bind(function () { show(); }, $m, 'M'); $c(); $c->call(new N, 1); $c->bindTo(null)?->__invoke(); (new ReflectionFunction($c))->invoke(1);
+class It implements IteratorAggregate { function getIterator(): Iterator { show(); yield 1; } } foreach (new It as $_); iterator_to_array(new It); [...new It]; (function () { yield from new It; })()->current();
+class AA implements ArrayAccess, Countable { function offsetGet($o): mixed { show(); return 1; } function offsetSet($o, $v): void { show(); } function offsetExists($o): bool { show(); return true; } function offsetUnset($o): void { show(); } function count(): int { show(); return 1; } }
+$x = new AA; $x[1]; $x[1] = 2; $x[] = 3; isset($x[1]); empty($x[1]); unset($x[1]); count($x); array_map('count', [$x]); $x[1] ?? 0; $x[1] .= 'a'; [$l] = $x; array_key_exists(0, [$x]);
+class H { public $p { get { show(); return 1; } set { show(); $this->p = $value; } } } $h = new H; $h->p = 1; $h->p; $h->p++; json_encode($h); var_export($h); foreach ($h as $v); (new ReflectionProperty('H', 'p'))->getValue($h); (new ReflectionProperty('H', 'p'))->setValue($h, 3); get_object_vars($h);
+"###,
+        r###"-show():3 M->__call("zz",[1])M -array_map([{},"zz"],[1]):11 
+-show():3 M::__callStatic("yy",[1]) -array_map("M::yy",[1]):11 
+-show():3 M::__callStatic("yy",[1]) -array_map(["M","yy"],[1]):11 
+-show():3 M->__call("priv",[1])M -array_map([{},"priv"],[1]):11 
+-show():7 M->__invoke(1)M -array_map(M,[1]):12 
+-show():7 M->__invoke(1)M -array_map([{},"__invoke"],[1]):12 
+-show():3 M->__call("zz",[1])M M->zz(1)M -array_map(Closure,[1]):12 
+-show():4 M->inst(1)M -array_map(Closure,[1]):12 
+-show():4 M->priv(1)M -array_map([{},"priv"],[1]):5 M->in()M:13 
+
+Deprecated: Use of "self" in callables is deprecated in Standard input code on line 5
+-show():4 M::st(1) -array_map("self::st",[1]):5 M->in()M:13 
+array_map(): Argument #1 ($callback) must be a valid callback or null, cannot access "parent" when current class scope has no parent
+#0 Standard input code(5): array_map()
+#1 Standard input code(13): M->in()
+#2 {main}
+-show():3 M->__call("zz",[1,2])M:14 
+-show():3 M->__call("zz",{"a":1})M:14 
+-show():3 M::__callStatic("yy",[1]):14 
+-show():4 M->inst(1)M ReflectionMethod->invoke(M,1)ReflectionMethod:15 
+-show():4 M->priv(1)M ReflectionMethod->invoke(M,1)ReflectionMethod:15 
+-show():3 M->__call("q",[1])M ReflectionMethod->invoke(M,"q",[1])ReflectionMethod:15 
+-show():4 M::st(1):16 
+-show():6 M->__get("a")M:17 
+-show():6 M->__set("a",1)M:17 
+-show():6 M->__isset("a")M:17 
+-show():6 M->__isset("a")M:17 
+-show():6 M->__get("a")M:17 
+-show():6 M->__unset("a")M:17 
+-show():6 M->__isset("a")M:17 
+-show():6 M->__get("a")M:17 
+-show():6 M->__get("a")M:17 
+-show():6 M->__set("a","x")M:17 
+-show():6 M->__isset("a")M:17 
+-show():6 M->__get("a")M:17 
+-show():6 M->__set("a",1)M:17 
+-show():7 M->__toString()M:18 
+1
+-show():7 M->__toString()M:18 
+-show():7 M->__toString()M:18 
+-show():7 M->__toString()M -in_array("s",[{}]):18 
+-show():7 M->__toString()M -str_replace("a",M,"abc"):18 
+-show():7 M->__toString()M -implode(",",[{},{}]):18 
+-show():7 M->__toString()M -implode(",",[{},{}]):18 
+-show():7 M->__toString()M:18 
+-show():7 M->__toString()M:18 
+-show():7 M->__clone()M:19 
+-show():7 M->__debugInfo()M -var_dump(M):19 
+object(M)#1 (0) {
+}
+-show():7 M->__debugInfo()M -print_r(M):19 
+M Object
+(
+)
+-show():8 M->__serialize()M -serialize(M):19 
+-show():8 M->__unserialize([])M -unserialize("O:1:\"M\":0:{}"):19 
+-show():3 M->__call("zz",[])M -iterator_apply(ArrayIterator,[{},"zz"]):19 
+-show():9 N->__destruct()N:20 
+-show():9 N->__destruct()N:20 
+-show():9 N->__destruct()N:20 
+-show():9 N->__destruct()N:20 
+-show():9 N->__destruct()N:20 
+-show():9 N->__destruct()N -array_splice([],0):20 
+-show():21 M->{closure:Standard input code:21}()M:21 
+-show():21 N->{closure:Standard input code:21}(1)N Closure->call(N,1)Closure:21 
+-show():9 N->__destruct()N:21 
+-show():21 M::{closure:Standard input code:21}():21 Closure->__invoke()Closure:21 
+-show():21 M->{closure:Standard input code:21}(1)M ReflectionFunction->invoke(1)ReflectionFunction:21 
+-show():22 It->getIterator()It:22 
+-show():22 It->getIterator()It -iterator_to_array(It):22 
+-show():22 It->getIterator()It:22 
+-show():22 It->getIterator()It:22 -{closure:Standard input code:22}() Generator->current()Generator:22 
+-show():23 AA->offsetGet(1)AA:24 
+-show():23 AA->offsetSet(1,2)AA:24 
+-show():23 AA->offsetSet(null,3)AA:24 
+-show():23 AA->offsetExists(1)AA:24 
+-show():23 AA->offsetExists(1)AA:24 
+-show():23 AA->offsetGet(1)AA:24 
+-show():23 AA->offsetUnset(1)AA:24 
+-show():23 AA->count()AA:24 
+-show():23 AA->count()AA -count(AA) -array_map("count",[{}]):24 
+-show():23 AA->offsetExists(1)AA:24 
+-show():23 AA->offsetGet(1)AA:24 
+-show():23 AA->offsetGet(1)AA:24 
+-show():23 AA->offsetSet(1,"1a")AA:24 
+-show():23 AA->offsetGet(0)AA:24 
+-show():25 H->$p::set(1)H:25 
+-show():25 H->$p::get()H:25 
+-show():25 H->$p::get()H:25 
+-show():25 H->$p::set(2)H:25 
+-show():25 H->$p::get()H -json_encode(H):25 
+-show():25 H->$p::get()H -var_export(H):25 
+\H::__set_state(array(
+   'p' => 1,
+))-show():25 H->$p::get()H:25 
+-show():25 H->$p::get()H ReflectionProperty->getValue(H)ReflectionProperty:25 
+-show():25 H->$p::set(3)H ReflectionProperty->setValue(H,3)ReflectionProperty:25 
+-show():25 H->$p::get()H -get_object_vars(H):25 
+"###,
+    );
+}

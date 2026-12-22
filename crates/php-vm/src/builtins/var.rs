@@ -61,9 +61,14 @@ fn print_r(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         raise_after_dump(vm)?;
         return Ok(sv(s));
     }
-    let mut out = Out::stream();
+    // `zend_print_zval_r` prints into a string first: what `__debugInfo()`
+    // writes comes before all of it.
+    let mut out = Out::collect();
     let r = dump::print_r(vm, &mut out, &v, 0);
-    out.flush(vm);
+    let bytes = out.finish(vm);
+    if !bytes.is_empty() {
+        vm.echo(&bytes);
+    }
     if r.is_err() {
         dump::clear_deferred_throw();
     }

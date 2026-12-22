@@ -446,8 +446,7 @@ impl Vm {
                 ),
             ));
         }
-        if let Some(mut c) = self.closure_method_call(o, lc) {
-            c.set_magic_name(Some(ZStr::from("__invoke")));
+        if let Some(c) = self.closure_method_call(o, lc) {
             return Ok(c);
         }
         if let Some(callm) = cls.magic.call.clone() {
@@ -978,7 +977,13 @@ impl Vm {
                 Func::User(uf) => {
                     let scope = call.scope.clone();
                     let suffix = self.deprecation_suffix(&uf.attributes, scope.as_ref())?;
-                    (suffix, scope, crate::errors::level::USER_DEPRECATED)
+                    // (A trampoline's closure is an internal function.)
+                    let code = if call.is_magic_closure() {
+                        crate::errors::level::DEPRECATED
+                    } else {
+                        crate::errors::level::USER_DEPRECATED
+                    };
+                    (suffix, scope, code)
                 }
                 Func::Builtin(b) => {
                     let suffix = self
@@ -995,11 +1000,7 @@ impl Vm {
             // `$closure->__invoke()`: the internal method's notice first
             // (`zend_get_closure_invoke_method` keeps the flag), then the
             // closure's, which it calls.
-            let invoke = matches!(&call.func, Func::User(_))
-                && call
-                    .magic_name()
-                    .is_some_and(|m| m.eq_ignore_ascii_case(b"__invoke"))
-                && !call.is_magic_trampoline();
+            let invoke = matches!(&call.func, Func::User(_)) && call.invoked().is_some();
             if invoke {
                 let mut msg = b"Method Closure::__invoke() is deprecated".to_vec();
                 msg.extend_from_slice(&suffix);
@@ -1007,7 +1008,7 @@ impl Vm {
             }
             let name = match (call.magic_name(), &scope) {
                 // The __call/__callStatic trampoline carries the called name.
-                (Some(m), Some(sc)) if !invoke => {
+                (Some(m), Some(sc)) if !invoke || call.is_magic_trampoline() => {
                     format!(
                         "{}::{}",
                         crate::object::display_name(&sc.name),
@@ -3699,9 +3700,30 @@ impl Vm {
                     // trampoline, which has the called name ("Method
                     // C::name() is deprecated"), before the call is made
                     // the magic method's.
+                    if crate::zend_execute::calls_closure_invoke(self, &call) {
+                        std::hint::cold_path();
+                        return crate::zend_execute::in_closure_invoke_frame(
+                            self,
+                            call,
+                            |vm, call| vm.call_pending_ex(call, true),
+                        );
+                    }
                     let deprecated = uf.flags & flags::DEPRECATED != 0;
                     if deprecated {
                         self.check_deprecated_call(&call)?;
+                    }
+                    if call.take_magic_closure() {
+                        std::hint::cold_path();
+                        // (`__call` itself is called next, with its own
+                        // deprecation.)
+                        return crate::zend_execute::in_magic_closure_frame(
+                            self,
+                            call,
+                            |vm, mut call| {
+                                zend_call_trampoline(&mut call);
+                                vm.call_pending_ex(call, true)
+                            },
+                        );
                     }
                     zend_call_trampoline(&mut call);
                     self.trampoline_deprecation_raised = deprecated;

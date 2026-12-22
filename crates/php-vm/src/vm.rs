@@ -460,6 +460,10 @@ pub struct PendingCallExtra {
     /// The closure `Closure::__invoke` is called on (a fake closure's call
     /// does not name it otherwise).
     pub invoked: Option<Obj>,
+    /// Made through a closure of a `__call`/`__callStatic` trampoline
+    /// (`$o->name(...)`), whose own frame (`zend_closure_call_magic`) calls
+    /// the magic method.
+    pub magic_closure: bool,
     /// Placeholders of a partial application.
     pub pfa: Option<Box<crate::pfa::PfaArgs>>,
 }
@@ -475,11 +479,17 @@ impl PendingCallExtra {
         }))
     }
 
-    /// The cold part of a call whose `__call` name is `name`, if any
+    /// The cold part of a closure's call whose `__call` name is `name`, if any
     /// (`None` allocates nothing).
     #[must_use]
     pub fn magic_opt(name: Option<ZStr>) -> Option<Box<Self>> {
-        name.and_then(Self::magic)
+        name.map(|name| {
+            Box::new(Self {
+                magic_name: Some(name),
+                magic_closure: true,
+                ..Self::default()
+            })
+        })
     }
 
     /// The cold part holding extra named arguments `named` (`None` for an
@@ -874,6 +884,20 @@ impl PendingCall {
         self.extra.as_mut().and_then(|e| e.pfa.take())
     }
 
+    /// Whether this is the call of a `__call`/`__callStatic` trampoline's
+    /// closure.
+    pub(crate) fn is_magic_closure(&self) -> bool {
+        self.extra.as_ref().is_some_and(|e| e.magic_closure)
+    }
+
+    /// Whether this is the call of a trampoline's closure, whose frame is
+    /// not there yet; not said again.
+    pub(crate) fn take_magic_closure(&mut self) -> bool {
+        self.extra
+            .as_mut()
+            .is_some_and(|e| std::mem::take(&mut e.magic_closure))
+    }
+
     /// The closure this call is `Closure::__invoke` of.
     pub(crate) fn invoked(&self) -> Option<&Obj> {
         self.extra.as_ref().and_then(|e| e.invoked.as_ref())
@@ -881,8 +905,13 @@ impl PendingCall {
 
     /// Makes this call of the closure `o` one through `Closure::__invoke`.
     pub(crate) fn set_invoked(&mut self, o: &Obj) {
+        // (A trampoline's closure keeps the called name for the magic
+        // method.)
+        let trampoline = self.is_magic_trampoline();
         let extra = self.extra_mut();
-        extra.magic_name = Some(ZStr::from("__invoke"));
+        if !trampoline {
+            extra.magic_name = Some(ZStr::from("__invoke"));
+        }
         extra.invoked = Some(o.clone());
     }
 
