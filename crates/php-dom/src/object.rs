@@ -792,6 +792,9 @@ pub(crate) fn node_free(n: N) {
             }
             ffi::XML_DTD_NODE => {
                 let dtd = n.dtd();
+                if let Some(doc) = N::from_doc(dtd.doc) {
+                    sync_entity_references(doc);
+                }
                 if dtd._private.is_null() {
                     if !dtd.entities.is_null() {
                         ffi::xmlHashScan(dtd.entities, Some(unlink_entity_scanner), dtd.entities);
@@ -876,6 +879,54 @@ pub(crate) fn free_list(first: Option<N>) {
         unsafe { ffi::xmlUnlinkNode(node.p()) };
         unregister_node(node);
         node_free(node);
+    }
+}
+
+/// `php_libxml_sync_entity_references`: points the entity references of a
+/// document at the entities it still has, before a DTD is freed.
+fn sync_entity_references(doc: N) {
+    let sync = |reference: N| {
+        // SAFETY: a live document and entity reference; the reference
+        // borrows the entity's content.
+        unsafe {
+            let entity = ffi::xmlGetDocEntity(doc.as_doc(), reference.name_ptr());
+            let e = N::new(entity.cast());
+            reference.set_children(e);
+            reference.set_last(e);
+            (*reference.p()).content = if entity.is_null() {
+                std::ptr::null_mut()
+            } else {
+                (*entity).content
+            };
+        }
+    };
+    let mut cur = doc.children();
+    while let Some(node) = cur {
+        if node.t() == ffi::XML_ENTITY_REF_NODE {
+            sync(node);
+        } else if node.is_element() {
+            for attr in node.attr_iter() {
+                for c in attr.child_iter() {
+                    if c.t() == ffi::XML_ENTITY_REF_NODE {
+                        sync(c);
+                    }
+                }
+            }
+            if let Some(c) = node.children() {
+                cur = Some(c);
+                continue;
+            }
+        }
+        let mut at = node;
+        cur = loop {
+            if let Some(next) = at.next() {
+                break Some(next);
+            }
+            match at.parent() {
+                Some(p) if p != doc => at = p,
+                _ => return,
+            }
+        };
     }
 }
 

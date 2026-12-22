@@ -191,7 +191,7 @@ impl Node {
         self.doc_ref().is_none_or(|d| d.strict())
     }
 
-    fn invalidate(&self) {
+    pub(crate) fn invalidate(&self) {
         if let Some(d) = self.doc_ref() {
             d.invalidate();
         }
@@ -842,9 +842,13 @@ impl Node {
             if !modern {
                 tree::reconcile_ns(nodep.doc_ptr(), newchild);
             }
-            if replacedoctype {
-                if let Some(doc) = nodep.doc() {
-                    doc.d().intSubset = newchild.as_dtd();
+            if let Some(doc) = nodep.doc() {
+                if newchild.t() == ffi::XML_DTD_NODE {
+                    if replacedoctype || (nodep == doc && int_subset.is_null()) {
+                        doc.d().intSubset = newchild.as_dtd();
+                    }
+                } else if replacedoctype {
+                    doc.d().intSubset = ptr::null_mut();
                 }
             }
         }
@@ -1638,6 +1642,9 @@ pub(crate) fn is_equal_node(a: N, b: N, spec: bool) -> bool {
 
 /// `dom_locate_a_namespace_prefix`.
 fn locate_a_namespace_prefix(mut elem: N, uri: &[u8]) -> Option<&'static [u8]> {
+    if !elem.is_element() {
+        return None;
+    }
     loop {
         if let Some(ns) = elem.ns() {
             if let Some(p) = ns.prefix() {

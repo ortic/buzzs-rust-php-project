@@ -12,7 +12,7 @@ use std::ptr;
 use crate::ffi;
 use crate::lexbor::{
     ns_ids, LxbNode, NsIds, WorkItem, WorkList, LXB_COMMENT, LXB_DOCUMENT_TYPE, LXB_ELEMENT,
-    LXB_TEXT,
+    LXB_PROCESSING_INSTRUCTION, LXB_TEXT,
 };
 use crate::ns::{
     PrivateData, MATHML_NS, MATHML_TOKEN, SVG_NS, SVG_TOKEN, XLINK_NS, XLINK_TOKEN, XMLNS_NS,
@@ -377,6 +377,19 @@ fn convert(
                     ffi::xmlAddChild(lxml_parent.p(), comment);
                     (*comment).line = sanitize_line_nr(node.line());
                 }
+            }
+            LXB_PROCESSING_INSTRUCTION => {
+                let target = crate::raw::cs(node.pi_target());
+                let data = crate::raw::cs(node.chardata());
+                // SAFETY: valid document and strings.
+                let pi =
+                    unsafe { ffi::xmlNewDocPI(doc, target.as_ptr().cast(), data.as_ptr().cast()) };
+                if pi.is_null() {
+                    status = BridgeStatus::Oom;
+                    break;
+                }
+                // SAFETY: live nodes.
+                unsafe { ffi::xmlAddChild(lxml_parent.p(), pi) };
             }
             _ => {}
         }

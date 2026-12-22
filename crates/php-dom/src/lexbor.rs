@@ -155,6 +155,7 @@ extern "C" {
     fn phpdom_lxb_attr_has_prefix(attr: *const LxbAttrRaw) -> bool;
     fn phpdom_lxb_attr_ns(attr: *const LxbAttrRaw) -> usize;
     fn phpdom_lxb_attr_value(attr: *mut LxbAttrRaw, len: *mut usize) -> *const u8;
+    fn phpdom_lxb_pi_target(node: *mut LxbNodeRaw, len: *mut usize) -> *const u8;
     fn phpdom_lxb_chardata(node: *mut LxbNodeRaw, len: *mut usize) -> *const u8;
     fn phpdom_lxb_doctype_name(node: *mut LxbNodeRaw, len: *mut usize) -> *const u8;
     fn phpdom_lxb_doctype_public_id(node: *mut LxbNodeRaw, len: *mut usize) -> *const u8;
@@ -396,6 +397,7 @@ impl Encoding {
 /// Node type constants (`LXB_DOM_NODE_TYPE_*`).
 pub(crate) const LXB_ELEMENT: c_int = 1;
 pub(crate) const LXB_TEXT: c_int = 3;
+pub(crate) const LXB_PROCESSING_INSTRUCTION: c_int = 7;
 pub(crate) const LXB_COMMENT: c_int = 8;
 pub(crate) const LXB_DOCUMENT_TYPE: c_int = 10;
 
@@ -488,6 +490,13 @@ impl<'a> LxbNode<'a> {
         // SAFETY: live element.
         NonNull::new(unsafe { phpdom_lxb_first_attr(self.p()) }).map(|p| LxbAttr(p, PhantomData))
     }
+    /// The target of a processing instruction.
+    pub(crate) fn pi_target(self) -> &'a [u8] {
+        let mut len = 0;
+        // SAFETY: a live processing instruction node.
+        unsafe { slice(phpdom_lxb_pi_target(self.p(), &raw mut len), len) }
+    }
+
     /// Text/comment data.
     pub(crate) fn chardata(self) -> &'a [u8] {
         let mut len = 0;

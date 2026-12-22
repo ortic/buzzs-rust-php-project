@@ -421,8 +421,16 @@ impl ObjMap {
         *self.cached_obj.borrow_mut() = Some((item.clone(), index));
     }
 
-    fn wrap(n: Option<N>) -> Option<Node> {
-        n.map(Node::wrap)
+    /// The object of a found node (`php_dom_create_object`): an `Error` for
+    /// a declaration no class stands for.
+    fn wrap(n: Option<N>) -> DomResult<Option<Node>> {
+        n.map(|n| {
+            if crate::classes::builtin_class(n, true).is_none() && Node::existing(n).is_none() {
+                return Err(DomError::Error(format!("Unsupported node type: {}", n.t())));
+            }
+            Ok(Node::wrap(n))
+        })
+        .transpose()
     }
 
     /// `handler->get_item`.
@@ -441,7 +449,7 @@ impl ObjMap {
                 } else {
                     hash_iter(self.ht(), index)?
                 };
-                Ok(Self::wrap(N::new(p.cast())))
+                Self::wrap(N::new(p.cast()))
             }
             MapKind::Notations => {
                 let p = if self.ht().is_null() {
@@ -449,7 +457,7 @@ impl ObjMap {
                 } else {
                     hash_iter(self.ht(), index)?
                 };
-                Ok(Self::wrap(notation_node(Some(nodep), p)))
+                Self::wrap(notation_node(Some(nodep), p))
             }
             MapKind::Attributes => {
                 if index < 0 {
@@ -458,7 +466,7 @@ impl ObjMap {
                 let item = usize::try_from(index)
                     .ok()
                     .and_then(|i| nodep.attr_iter().nth(i));
-                Ok(Self::wrap(item))
+                Self::wrap(item)
             }
             MapKind::ChildNodes => {
                 if index < 0 {
@@ -474,7 +482,7 @@ impl ObjMap {
                     item = i.next();
                     rel -= 1;
                 }
-                Ok(self.finish_item(item, index))
+                self.finish_item(item, index)
             }
             MapKind::ChildElements => {
                 if index < 0 {
@@ -510,7 +518,7 @@ impl ObjMap {
                     rel -= 1;
                 }
                 let item = item.filter(|i| i.is_element());
-                Ok(self.finish_item(item, index))
+                self.finish_item(item, index)
             }
             MapKind::ByTagName {
                 ns,
@@ -532,7 +540,7 @@ impl ObjMap {
                     &mut count,
                     rel,
                 );
-                Ok(self.finish_item(item, index))
+                self.finish_item(item, index)
             }
             MapKind::ByClassName { classes } => {
                 if index < 0 {
@@ -563,17 +571,18 @@ impl ObjMap {
                     item = c;
                     rel -= 1;
                 }
-                Ok(self.finish_item(item, index))
+                self.finish_item(item, index)
             }
             MapKind::NodeSet(_) | MapKind::Noop => Ok(None),
         }
     }
 
-    fn finish_item(&self, item: Option<N>, index: i64) -> Option<Node> {
-        let n = item?;
-        let obj = Node::wrap(n);
-        self.cache_obj(&obj, n, index);
-        Some(obj)
+    fn finish_item(&self, item: Option<N>, index: i64) -> DomResult<Option<Node>> {
+        let obj = Self::wrap(item)?;
+        if let (Some(obj), Some(n)) = (&obj, item) {
+            self.cache_obj(obj, n, index);
+        }
+        Ok(obj)
     }
 
     /// `handler->get_ns_named_item`.
@@ -588,7 +597,7 @@ impl ObjMap {
                 let c = cs(named);
                 // SAFETY: live hash table.
                 let p = unsafe { ffi::xmlHashLookup(ht, c.as_ptr().cast()) };
-                Self::wrap(N::new(p.cast()))
+                N::new(p.cast()).map(Node::wrap)
             }
             MapKind::Notations => {
                 let ht = self.ht();
@@ -598,7 +607,7 @@ impl ObjMap {
                 let c = cs(named);
                 // SAFETY: live hash table.
                 let p = unsafe { ffi::xmlHashLookup(ht, c.as_ptr().cast()) };
-                Self::wrap(notation_node(Some(nodep), p))
+                notation_node(Some(nodep), p).map(Node::wrap)
             }
             MapKind::Attributes => self.prop_named(nodep, named, ns).map(Node::wrap),
             _ => None,
@@ -935,7 +944,7 @@ impl CollectionIter {
             let legacy_linked = !cur.is_modern()
                 && matches!(self.map.kind, MapKind::Attributes | MapKind::ChildNodes);
             if legacy_linked {
-                self.current = n.next().map(Node::wrap);
+                self.current = ObjMap::wrap(n.next())?;
             } else {
                 self.current = self.map.item(self.index)?;
             }

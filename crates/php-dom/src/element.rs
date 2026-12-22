@@ -653,6 +653,13 @@ impl Node {
         if attrp.parent().is_some() {
             tree::unlink(attrp);
         }
+        if let (false, Some(ns)) = (use_ns, nsp) {
+            let duplicate = has_ns_prop(nodep, attrp.name(), Some(ns.href()))
+                .filter(|d| d.t() != ffi::XML_ATTRIBUTE_DECL);
+            if let Some(d) = duplicate {
+                remove_attribute_raw(nodep, AttrOrNs::Attr(d), self.doc_ref().as_ref());
+            }
+        }
         if attrp.doc_ptr().is_null() && !nodep.doc_ptr().is_null() {
             if let Some(doc) = self.doc_ref() {
                 set_document_ref_pointers_attr(attrp, &doc);
@@ -835,7 +842,7 @@ impl Node {
                 }
                 if uri.is_empty() {
                     if tree::valid_name(&local) {
-                        if let Some(a) = has_prop(elemp, &local) {
+                        if let Some(a) = has_ns_prop(elemp, &local, None) {
                             if a.t() != ffi::XML_ATTRIBUTE_DECL {
                                 node_list_unlink(a.children());
                             }
@@ -1045,9 +1052,12 @@ impl Node {
         is_id: bool,
     ) -> DomResult<()> {
         let n = self.node()?;
-        match has_ns_prop(n, name, Some(uri.unwrap_or_default()))
-            .filter(|a| a.t() != ffi::XML_ATTRIBUTE_DECL)
-        {
+        let uri = if self.family_is_modern() {
+            uri.filter(|u| !u.is_empty())
+        } else {
+            Some(uri.unwrap_or_default())
+        };
+        match has_ns_prop(n, name, uri).filter(|a| a.t() != ffi::XML_ATTRIBUTE_DECL) {
             None => Err(throw(
                 C::NotFound,
                 self.doc_ref().is_none_or(|d| d.strict()),
@@ -1139,8 +1149,14 @@ impl Node {
                 (p, thisp.next())
             }
         };
-        if !adopt_node(otherp, self, thisp.doc_ptr()) {
-            return Err(DomError::Silent);
+        if otherp.doc_ptr() == thisp.doc_ptr() {
+            // The insertion unlinks the node, but only after validating.
+            self.invalidate();
+        } else {
+            tree::pre_insert_valid_without_step_1(ctx, parent, otherp, before, otherp.doc_ptr())?;
+            if !adopt_node(otherp, self, thisp.doc_ptr()) {
+                return Err(DomError::Silent);
+            }
         }
         tree::pre_insert(ctx, otherp, parent, before)?;
         Ok(Some(otherp))

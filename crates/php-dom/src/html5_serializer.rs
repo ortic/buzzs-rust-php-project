@@ -236,7 +236,7 @@ impl<'a> Html5Serializer<'a> {
                     self.w(node.name());
                     self.w(b" ");
                     self.w(node.content());
-                    self.w(b">");
+                    self.w(b"?>");
                 }
                 ffi::XML_COMMENT_NODE => {
                     self.w(b"<!--");

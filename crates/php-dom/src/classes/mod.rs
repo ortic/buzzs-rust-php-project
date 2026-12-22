@@ -376,7 +376,7 @@ pub fn property_handlers(class: &str) -> &'static [&'static str] {
         "DOMDocumentType" => DOCUMENTTYPE,
         "Dom\\DocumentType" => MODERN_DOCUMENTTYPE,
         "DOMNotation" => NOTATION,
-        "Dom\\Notation" => MODERN_NODE,
+        "Dom\\Notation" => MODERN_NOTATION,
         "DOMEntity" => ENTITY,
         "Dom\\Entity" => MODERN_ENTITY,
         "DOMEntityReference" => NODE,
@@ -580,6 +580,7 @@ const DOCTYPE6: &[&str] = &[
 const DOCUMENTTYPE: &[&str] = cat!(DOCTYPE6, NODE);
 const MODERN_DOCUMENTTYPE: &[&str] = cat!(DOCTYPE6, MODERN_NODE);
 const NOTATION: &[&str] = cat!(&["publicId", "systemId"], NODE);
+const MODERN_NOTATION: &[&str] = cat!(&["publicId", "systemId"], MODERN_NODE);
 const ENTITY: &[&str] = cat!(
     &[
         "publicId",

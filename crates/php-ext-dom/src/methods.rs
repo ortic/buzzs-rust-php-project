@@ -336,7 +336,9 @@ pub(crate) fn method(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         return Err(vm.throw("Error", &format!("Couldn't fetch {class}")));
     };
     if name.eq_ignore_ascii_case("getIterator") {
-        let it = crate::hooks::new_iter(Some(d), Some(this.clone()));
+        let mut it = crate::hooks::new_iter(Some(d), Some(this.clone()));
+        // `php_dom_get_iterator` fetches the first node at once.
+        it.start(vm)?;
         return Ok(Value::Object(vm.new_internal_iterator(Box::new(it))?));
     }
     if meta.fast != FAST_NONE {

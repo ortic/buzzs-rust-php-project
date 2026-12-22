@@ -365,6 +365,18 @@ impl DomIter {
         Ok(())
     }
 
+    /// Puts the iterator on its first element.
+    pub(crate) fn start(&mut self, vm: &mut Vm) -> VmResult<()> {
+        self.started = true;
+        self.ensure(vm)?;
+        if !self.tokens {
+            // `php_dom_get_iterator`: `get_item(objmap, 0, &iterator->curobj)`.
+            let first = self.fetch_current(vm)?;
+            self.cur = Some(first);
+        }
+        Ok(())
+    }
+
     /// The value of the element at the current position (`get_item` into
     /// `curobj`: the node's object is created now if it does not exist).
     fn fetch_current(&self, vm: &mut Vm) -> VmResult<Value> {
@@ -393,14 +405,7 @@ impl NativeIterator for DomIter {
             }
             return Ok(());
         }
-        self.started = true;
-        self.ensure(vm)?;
-        if !self.tokens {
-            // `php_dom_get_iterator`: `get_item(objmap, 0, &iterator->curobj)`.
-            let first = self.fetch_current(vm)?;
-            self.cur = Some(first);
-        }
-        Ok(())
+        self.start(vm)
     }
 
     fn valid(&mut self, vm: &mut Vm) -> VmResult<bool> {
@@ -451,6 +456,10 @@ impl NativeIterator for DomIter {
             return Ok(());
         };
         let r = crate::run::direct(vm, || h.0.borrow_mut().next())?;
+        if r.is_err() && !self.tokens {
+            // The iterator stands on nothing (`iterator->curobj` is null).
+            self.cur = None;
+        }
         crate::errors::check(vm, r, None)?;
         if !self.tokens {
             // `php_dom_iterator_move_forward`: the next element's object

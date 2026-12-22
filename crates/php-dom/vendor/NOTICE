@@ -4,9 +4,9 @@ lexbor/
     The lexbor HTML/CSS/encoding library (https://github.com/lexbor/lexbor),
     Apache License 2.0 (see lexbor/LICENSE and lexbor/NOTICE).
     Copied from php-src (https://github.com/php/php-src) commit
-    0c7255dc521f3776d5627c0b8ac6cffd8f7c8951, path ext/lexbor/lexbor/,
+    20945cceae7ed7860876dd5987e1bfd3eb87f840, path ext/lexbor/lexbor/,
     which carries php-src's patches (ext/lexbor/patches/) on top of lexbor
-    upstream commit 5291cde0d40f77e7c4ea364b7cd726269e0bf1f9.
+    upstream commit c78ea52 (php-src commit b0625ec173).
     Only the subset php-dom compiles is kept: the .c files listed in
     ext/lexbor/config.m4 minus url/, unicode/ and punycode/ (not used by
     the DOM), plus the headers of the remaining modules and

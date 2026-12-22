@@ -641,6 +641,10 @@ static bool dom_decode_encode_fast_path(phpdom_html_parser *p, const lxb_char_t 
 		lxb_char_t buf[4];
 		lxb_char_t *buf_ptr = buf;
 		lxb_codepoint_t codepoint = lxb_encoding_decode_utf_8_single(&ctx->decode, &buf_ref, buf_end);
+		if (codepoint == LXB_ENCODING_DECODE_CONTINUE) {
+			*buf_ref_ref = buf_ref;
+			return true;
+		}
 		if (lxb_encoding_encode_utf_8_single(&ctx->encode, &buf_ptr, buf + sizeof(buf), codepoint) > sizeof(buf)) {
 			memcpy(buf, LXB_ENCODING_REPLACEMENT_BYTES, LXB_ENCODING_REPLACEMENT_SIZE);
 			buf_ptr = buf + LXB_ENCODING_REPLACEMENT_SIZE;
@@ -1062,6 +1066,13 @@ uintptr_t phpdom_lxb_attr_ns(const lxb_dom_attr_t *attr)
 const lxb_char_t *phpdom_lxb_attr_value(lxb_dom_attr_t *attr, size_t *len)
 {
 	return lxb_dom_attr_value(attr, len);
+}
+
+const lxb_char_t *phpdom_lxb_pi_target(lxb_dom_node_t *node, size_t *len)
+{
+	lxb_dom_processing_instruction_t *pi = lxb_dom_interface_processing_instruction(node);
+	*len = pi->target.length;
+	return pi->target.data;
 }
 
 const lxb_char_t *phpdom_lxb_chardata(lxb_dom_node_t *node, size_t *len)

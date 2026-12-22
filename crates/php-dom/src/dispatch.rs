@@ -1566,7 +1566,7 @@ fn read_node_property(n: &Node, name: &str) -> DomResult<PropRead> {
         builtin == "DOMDocument" || builtin.starts_with("Dom\\") && builtin.ends_with("Document");
     let is_attr = builtin == "DOMAttr" || builtin == "Dom\\Attr";
     let is_entity = builtin == "DOMEntity" || builtin == "Dom\\Entity";
-    let is_notation = builtin == "DOMNotation";
+    let is_notation = builtin == "DOMNotation" || builtin == "Dom\\Notation";
     let is_doctype = builtin == "DOMDocumentType" || builtin == "Dom\\DocumentType";
     let is_pi = builtin == "DOMProcessingInstruction" || builtin == "Dom\\ProcessingInstruction";
     let v = match name {
