@@ -190,7 +190,7 @@ impl Vm {
             let arg = Value::Str(name.clone());
             match fcc {
                 Some(mut call) => {
-                    call.args = vec![arg].into();
+                    call.args = std::iter::once(arg).collect();
                     self.call_pending(call)?;
                 }
                 None => {

@@ -85,6 +85,7 @@ mod php_cli_tests {
     mod stream_read_all_stats;
     mod superglobals;
     mod svg_probe_libxml_errors;
+    mod trace_text;
     mod typed_param_plain_calls;
     mod uninit_props;
     mod zts_threads;

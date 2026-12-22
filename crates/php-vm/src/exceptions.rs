@@ -848,7 +848,8 @@ impl Vm {
     /// in it as their bytes.
     pub(crate) fn trace_to_bytes(&mut self, trace: &ZArray, include_main: bool) -> Vec<u8> {
         let maxlen = self.trace_param_max_len();
-        let mut s = Vec::new();
+        // (Room for a line per frame: a path, a class, a method.)
+        let mut s = Vec::with_capacity(160 * (trace.len() + 1));
         let mut num = 0;
         for (k, frame) in trace {
             let Owned::Array(fr) = frame.deref().into_owned() else {
@@ -863,7 +864,9 @@ impl Vm {
             num += 1;
         }
         if include_main {
-            let _ = write!(s, "#{num} {{main}}");
+            s.push(b'#');
+            push_long(&mut s, num);
+            s.extend_from_slice(b" {main}");
         }
         s
     }
@@ -874,9 +877,11 @@ impl Vm {
     }
 
     /// `build_trace_string`.
-    fn build_trace_string(&mut self, s: &mut Vec<u8>, fr: &ZArray, num: usize, maxlen: usize) {
+    fn build_trace_string(&mut self, s: &mut Vec<u8>, fr: &ZArray, num: i64, maxlen: usize) {
         let get = |k: &str| fr.get_str(k).map(Value::deref);
-        let _ = write!(s, "#{num} ");
+        s.push(b'#');
+        push_long(s, num);
+        s.push(b' ');
         match get("file").map(Value::into_owned) {
             Some(Owned::Str(file)) => {
                 let line = match get("line").map(Value::into_owned) {
@@ -888,7 +893,9 @@ impl Vm {
                     None => 0,
                 };
                 s.extend_from_slice(file.as_bytes());
-                let _ = write!(s, "({line}): ");
+                s.push(b'(');
+                push_long(s, line);
+                s.extend_from_slice(b"): ");
             }
             Some(_) => {
                 let _ = self.warning("File name is not a string");
@@ -962,9 +969,7 @@ impl Vm {
             Kind::Undef | Kind::Null => s.extend_from_slice(b"NULL"),
             Kind::Bool(true) => s.extend_from_slice(b"true"),
             Kind::Bool(false) => s.extend_from_slice(b"false"),
-            Kind::Int(i) => {
-                let _ = write!(s, "{i}");
-            }
+            Kind::Int(i) => push_long(s, *i),
             Kind::Float(f) => {
                 let g = php_runtime::float::zend_gcvt(
                     *f,
@@ -1046,10 +1051,22 @@ impl Vm {
     }
 }
 
+/// `smart_str_append_long`.
+fn push_long(s: &mut Vec<u8>, n: i64) {
+    let mut buf = [0u8; php_runtime::string::LONG_MAX_LEN];
+    s.extend_from_slice(php_runtime::string::format_long(n, &mut buf));
+}
+
 /// `smart_str_append_escaped`, appended to `s`.
 pub(crate) fn escape_bytes_into(s: &mut Vec<u8>, b: &[u8]) {
+    let plain = |c: u8| (32..=126).contains(&c) && c != b'\\';
+    // Most strings have nothing to escape: copied whole.
+    if b.iter().all(|&c| plain(c)) {
+        s.extend_from_slice(b);
+        return;
+    }
     for &c in b {
-        if c < 32 || c == b'\\' || c > 126 {
+        if !plain(c) {
             s.push(b'\\');
             match c {
                 b'\n' => s.push(b'n'),
