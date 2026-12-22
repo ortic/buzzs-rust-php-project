@@ -776,9 +776,11 @@ catch (TypeError $e) {
 "#;
     // Both array_key_exists calls finish before var_dump prints either
     // result, so the null-key diagnostic precedes both boolean values.
+    // The op (`ZEND_ARRAY_KEY_EXISTS`) reads a variable key after the array
+    // expression has run, and throws without a frame of its own.
     assert_eq!(
         run_array_lookup(src),
-        "bool(true)\nbool(true)\nUsing null as the key parameter for array_key_exists() is deprecated, use an empty string instead\nbool(true)\nbool(true)\nCannot access offset of type array on array\nCannot access offset of type stdClass on array\narray\nbool(true)\nkey\narray\nbool(true)\nUndefined variable $missing_key\narray\nUsing null as the key parameter for array_key_exists() is deprecated, use an empty string instead\nbool(false)\nUndefined variable $missing_array\narray_key_exists(): Argument #2 ($array) must be of type array, null given\narray_key_exists\n"
+        "bool(true)\nbool(true)\nUsing null as the key parameter for array_key_exists() is deprecated, use an empty string instead\nbool(true)\nbool(true)\nCannot access offset of type array on array\nCannot access offset of type stdClass on array\narray\nbool(false)\nkey\narray\nbool(true)\narray\nUndefined variable $missing_key\nbool(false)\nUndefined variable $missing_array\narray_key_exists(): Argument #2 ($array) must be of type array, null given\nUndefined array key 0\nTrying to access array offset on null\n\n"
     );
 }
 
@@ -800,7 +802,7 @@ catch (\TypeError $e) {
 "#;
     assert_eq!(
         run_array_lookup(src),
-        "shadow\nstring(6) \"shadow\"\narray\nThe float 1.0E+42 is not representable as an int, cast occurred\nbool(true)\narray_key_exists(): Argument #2 ($array) must be of type array, null given\narray_key_exists\n"
+        "shadow\nstring(6) \"shadow\"\narray\nThe float 1.0E+42 is not representable as an int, cast occurred\nbool(true)\narray_key_exists(): Argument #2 ($array) must be of type array, null given\nUndefined array key 0\nTrying to access array offset on null\n\n"
     );
 }
 

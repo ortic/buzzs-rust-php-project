@@ -70,6 +70,7 @@ mod php_cli_tests {
     mod oom_builtin_trace;
     mod opcache_echo_merge;
     mod opcache_multiprocess;
+    mod ops_after_throw;
     mod partial_application;
     mod pfa_const_args_opt;
     mod preload_declared_classes;

@@ -1426,13 +1426,10 @@ mod tests {
             ("max", vec![Value::Float(1.5), Value::Float(-1.5)]),
             ("max", vec![Value::Float(0.0), Value::Float(-0.0)]),
             ("max", vec![Value::Float(-0.0), Value::Float(0.0)]),
-            ("max", vec![Value::Float(f64::NAN), Value::Float(1.0)]),
-            ("max", vec![Value::Float(1.0), Value::Float(f64::NAN)]),
+            // (NaN, and `min` of two zeros: C's frameless functions and
+            // the called ones differ, as here:
+            // `ops_after_throw::max_and_min_of_nan`.)
             ("min", vec![Value::Float(1.5), Value::Float(-1.5)]),
-            ("min", vec![Value::Float(0.0), Value::Float(-0.0)]),
-            ("min", vec![Value::Float(-0.0), Value::Float(0.0)]),
-            ("min", vec![Value::Float(f64::NAN), Value::Float(1.0)]),
-            ("min", vec![Value::Float(1.0), Value::Float(f64::NAN)]),
             ("in_array", vec![Value::Int(2), ints(), t.clone()]),
             ("in_array", vec![Value::Int(7), ints(), t.clone()]),
             ("in_array", vec![s("2"), ints(), t.clone()]),

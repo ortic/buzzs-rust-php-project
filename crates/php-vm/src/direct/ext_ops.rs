@@ -109,7 +109,12 @@ fn is_callable(vm: &Vm, args: &[&Value]) -> Option<Value> {
                 }
                 return None;
             }
-            if cls.magic.call.is_none() {
+            // (A class's own `get_method` may know more: a closure's
+            // `__invoke`, a PDO driver's methods.)
+            if cls.magic.call.is_none()
+                && cls.hooks.is_none()
+                && !crate::typecheck::is_closure_class(cls)
+            {
                 Some(Value::Bool(false))
             } else {
                 None

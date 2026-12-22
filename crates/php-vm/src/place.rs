@@ -1370,8 +1370,8 @@ thread_local! {
     /// The exception an error handler threw at the "Undefined property"
     /// warning (or the dynamic-property deprecation) of `$o->undef++`:
     /// `zend_std_get_property_ptr_ptr` has added the null property by then
-    /// and the increment still happens; `Vm::place_incdec` throws it after
-    /// writing the result (see `Vm::rw_dynamic_threw`).
+    /// and the increment still happens; the op throws it after writing the
+    /// result ([`take_rw_throw`]; see `Vm::rw_dynamic_threw`).
     static RW_THROW: std::cell::Cell<Option<Throw>> = const { std::cell::Cell::new(None) };
     /// The frame depth of the silent write-back walk of `++`/`--` (after
     /// `FETCH_DIM_RW` has reported the offsets): the container walks it
@@ -1651,6 +1651,11 @@ fn finish_deferred_at(done: Value, d: &mut DeferredRead, container: &Value, segs
             Step::Done(v.unwrap_or(Value::Null))
         }
     }
+}
+
+/// The exception held back by the fetch of `$o->undef++` ([`RW_THROW`]).
+pub(crate) fn take_rw_throw() -> Option<Throw> {
+    RW_THROW.with(std::cell::Cell::take)
 }
 
 /// How a read-modify-write of a missing dynamic property goes on when the
@@ -2685,7 +2690,16 @@ impl Vm {
                 }
                 self.typed_prop_dim_write_check(&obj, name, &segs[i + 1], &wop)?;
                 let rw = matches!(wop, WOp::FetchRw | WOp::AssignOp(..));
-                match self.property_container(&obj, name, rw, 1)? {
+                let container = match self.property_container(&obj, name, rw, 1) {
+                    Ok(c) => c,
+                    Err(t) => {
+                        if rw && object::class_of(&obj).magic.get.is_none() {
+                            self.rw_leaves_null(&obj, name, &t);
+                        }
+                        return Err(t);
+                    }
+                };
+                match container {
                     PropContainer::Declared(idx) => {
                         let obj = self.lazy_object_for(&obj, Some(name))?;
                         let walk = |sg: &[RSeg], w: &mut WOp, d: &mut Diags| {
@@ -3038,16 +3052,8 @@ impl Vm {
         after: RwThrow<'_>,
         t: Throw,
     ) -> VmResult<Value> {
-        let cls = object::class_of(obj);
-        let creatable = cls.flags
-            & (crate::class::cflags::READONLY | crate::class::cflags::NO_DYNAMIC_PROPERTIES)
-            == 0
-            && !cls.is_enum();
-        if !creatable || !matches!(t, Throw::Exception(_)) {
+        if !self.rw_leaves_null(obj, name, &t) {
             return Err(t);
-        }
-        if stored_property(obj, name).is_none() {
-            self.write_dynamic_prop(obj, name.clone(), Value::Null);
         }
         match after {
             RwThrow::IncDec => {
@@ -3061,6 +3067,29 @@ impl Vm {
                 Err(t)
             }
         }
+    }
+
+    /// The missing dynamic property `name`, left as null when an error
+    /// handler throws `t` at the warning of its read-modify-write fetch
+    /// (`zend_std_get_property_ptr_ptr` adds it all the same). `false` when
+    /// the object can have no such property or `t` is no exception.
+    #[cold]
+    #[inline(never)]
+    fn rw_leaves_null(&mut self, obj: &Obj, name: &ZStr, t: &Throw) -> bool {
+        let cls = object::class_of(obj);
+        let creatable = cls.flags
+            & (crate::class::cflags::READONLY | crate::class::cflags::NO_DYNAMIC_PROPERTIES)
+            == 0
+            && !cls.is_enum()
+            && cls.hooks.is_none()
+            && !cls.prop_map.contains_key(name);
+        if !creatable || !matches!(t, Throw::Exception(_)) {
+            return false;
+        }
+        if stored_property(obj, name).is_none() {
+            self.write_dynamic_prop(obj, name.clone(), Value::Null);
+        }
+        true
     }
 
     /// Raises the warning of the undefined variable pending as the value
@@ -3229,8 +3258,13 @@ impl Vm {
             Err(Throw::Exception(new)) => {
                 let operand_types = object::class_of(&new).name.as_bytes() == b"TypeError"
                     && crate::exceptions::get_base_prop(&new, "message").is_some_and(|m| {
-                        m.as_str()
-                            .is_some_and(|s| s.as_bytes().starts_with(b"Unsupported operand types"))
+                        m.as_str().is_some_and(|s| {
+                            // (`zend_verify_property_type_error()`
+                            // returns so too.)
+                            let s = s.as_bytes();
+                            s.starts_with(b"Unsupported operand types")
+                                || s.starts_with(b"Cannot assign null to property ")
+                        })
                     });
                 if operand_types {
                     first
@@ -3241,6 +3275,24 @@ impl Vm {
             }
             Err(other) => other,
         }
+    }
+
+    /// An op whose operand read threw `first` (an error handler's exception
+    /// at an "Undefined variable" warning), gone on with as C's handlers do,
+    /// which look at `EG(exception)` only when they are done: `rest` is what
+    /// is left of it, its diagnostics lost. Returns the exception to throw.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn go_on_after_throw<T>(
+        &mut self,
+        first: Throw,
+        rest: impl FnOnce(&mut Self) -> VmResult<T>,
+    ) -> Throw {
+        if !matches!(first, Throw::Exception(_)) {
+            return first;
+        }
+        let r = self.with_diagnostics_lost(rest);
+        self.assign_op_after_failed_read(first, r.map(|_| Value::Null))
     }
 
     /// The error of an array access on an object without `ArrayAccess`:
