@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //! Trees that must not change while libxml2 walks them
 //! (`read_only_depth` of `php_libxml_ref_obj` and `php_libxml_node_ptr`):
-//! an XPath evaluation that calls PHP functions marks what it can reach,
+//! an `XPath` evaluation that calls PHP functions marks what it can reach,
 //! and DOM, `SimpleXML` and XSL refuse to modify it.
 
 use std::cell::{Cell, RefCell};
@@ -127,7 +127,9 @@ mod tests {
             };
             let (root, child, detached) = (new(c"a"), new(c"b"), new(c"c"));
             ffi::xmlDocSetRootElement(doc, root);
-            ffi::xmlAddChild(root, child);
+            (*root).children = child;
+            (*root).last = child;
+            (*child).parent = root;
             assert!(!is_read_only(child));
             let mark = Mark::document(doc);
             let again = Mark::document(doc);
