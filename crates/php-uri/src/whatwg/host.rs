@@ -299,8 +299,8 @@ fn parse_ipv4(log: &mut Log, data: &[u8], pos: &HostPos<'_>) -> Result<u32, Fail
         }
         Ok(())
     };
-    for p in 0..data.len() {
-        if data[p] == b'.' {
+    for (p, &c) in data.iter().enumerate() {
+        if c == b'.' {
             if i == 4 {
                 pos.log(log, begin, E::Ipv4TooManyParts);
                 return Err(Fail);

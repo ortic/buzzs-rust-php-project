@@ -379,7 +379,7 @@ fn gh24990_failed_execute_then_continue() {
     for k in ["a", "b", "b", "c"] {
         match st.execute(&mut h, Some(vec![(Ok(0), s(k))])) {
             Ok(()) => out.push("bool(true)".to_string()),
-            Err(CoreError::Sql(state)) => out.push(pdo_message(&db, state)),
+            Err(CoreError::Hook(HookError::Driver(state))) => out.push(pdo_message(&db, state)),
             Err(e) => panic!("{e:?}"),
         }
     }

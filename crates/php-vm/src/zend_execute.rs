@@ -6089,9 +6089,9 @@ unsafe fn cleanup_unfinished_calls(vm: &mut Vm, ex: *mut ExecuteData, op_num: u3
                         }
                     }
                 }
-            }
-            if *(*call).func == MAGIC_CALL {
+            } else if *(*call).func == MAGIC_CALL {
                 // An abandoned trampoline's record, back to the pool.
+                // (`else`: a prepared call's `func` is freed above.)
                 recycle_magic_rec(
                     vm,
                     Box::from_raw((*call).func.cast_mut().cast::<MagicCallRec>()),

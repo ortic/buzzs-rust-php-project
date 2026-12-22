@@ -609,7 +609,7 @@ fn diagnostics_are_delivered_before_the_next_packet() {
     assert_eq!(
         t,
         vec![
-            "warn: Premature end of data (mysqlnd_wireprotocol.c:2120)".to_string(),
+            "warn: Premature end of data (mysqlnd_wireprotocol.c:2123)".to_string(),
             "warn: SHA256_PK_REQUEST_RESPONSE packet shorter than expected".to_string(),
             format!("warn: Error while receiving public key. PID={pid}"),
             "server: handshake response".to_string(),
