@@ -352,6 +352,9 @@ pub fn parse(image: Rc<Vec<u8>>, fname: &[u8], require_hash: bool) -> Result<Par
 struct Pass {
     filefp: Vec<u8>,
     centralfp: Vec<u8>,
+    /// The entries written: not the mounted ones, nor deleted ones that are
+    /// still open.
+    count: usize,
 }
 
 /// `phar_zip_changed_apply_int()` for one entry.
@@ -556,6 +559,7 @@ fn write_entry(
     if e.metadata.has_data() {
         pass.centralfp.extend_from_slice(e.metadata.bytes());
     }
+    pass.count += 1;
     if let Some(k) = key {
         let updated = e.clone();
         if let Some(slot) = ar.manifest.get_mut(k) {
@@ -629,12 +633,11 @@ pub fn flush(
     let mut pass = Pass {
         filefp: Vec::new(),
         centralfp: Vec::new(),
+        count: 0,
     };
     if !ar.is_data && ar.sig_flags == 0 {
         ar.sig_flags = SIG_SHA256;
     }
-    let n = ar.manifest.len() + usize::from(ar.sig_flags != 0);
-    let count = u16::try_from(n).unwrap_or(u16::MAX);
     ar.virtual_dirs.clear();
     for key in ar.manifest.keys() {
         write_entry(&mut pass, ar, Some(&key), None)
@@ -668,6 +671,7 @@ pub fn flush(
     }
     let cdir_size = to_u32(pass.centralfp.len());
     let cdir_offset = to_u32(pass.filefp.len());
+    let count = crate::util::lo16(pass.count);
     let mut out = pass.filefp;
     out.extend_from_slice(&pass.centralfp);
     out.extend_from_slice(b"PK\x05\x06");

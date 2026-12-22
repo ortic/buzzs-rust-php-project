@@ -218,12 +218,7 @@ pub fn parse(
                     "phar error: tar-based phar \"{f}\" signature cannot be read"
                 ));
             };
-            // `PHAR_GET_32` on little-endian reads a single (signed) char.
-            let sig_flags = if sig[0] >= 0x80 {
-                0xFFFF_FF00 | u32::from(sig[0])
-            } else {
-                u32::from(sig[0])
-            };
+            let sig_flags = u32::from_le_bytes([sig[0], sig[1], sig[2], sig[3]]);
             ar.sig_flags = sig_flags;
             let end = curloc - 512;
             let hex = crate::signature::verify(sig_flags, &data[..end], &sig[8..], fname).map_err(
