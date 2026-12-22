@@ -17,7 +17,7 @@ use crate::host::{ObjectIterator, SplHost};
 use crate::object::{state_of, SplObject};
 use crate::serial;
 use crate::util::{private_prop, this_obj, to_long, DimKind};
-use php_runtime::convert::dval_to_lval_safe;
+use php_runtime::convert::{dval_to_lval_safe, dval_to_lval_silent};
 use php_runtime::numeric::handle_numeric_str;
 use php_runtime::{
     ops, ArrayKey, ErrorLevel, HashTable, IterId, Obj, PhpRef, PropertyPurpose, RtResult,
@@ -239,40 +239,57 @@ fn with_pos<R>(
 /// The key under which `offset` is stored (`get_hash_key`); `Ok(None)`
 /// for illegal offset types.
 fn hash_key(host: &mut dyn SplHost, offset: &Value, is_obj: bool) -> RtResult<Option<ArrayKey>> {
+    let mut thrown = Ok(());
+    let key = hash_key_going_on(host, offset, is_obj, &mut thrown);
+    thrown.map(|()| key)
+}
+
+/// [`hash_key`] of a write: when the handler of a key's diagnostic throws,
+/// the element is written, bound or removed all the same, and the
+/// exception (left in `thrown`) reaches the script after that.
+fn hash_key_going_on(
+    host: &mut dyn SplHost,
+    offset: &Value,
+    is_obj: bool,
+    thrown: &mut RtResult<()>,
+) -> Option<ArrayKey> {
     let h = match offset.kind() {
         Kind::Null => {
-            host.diagnostic(
+            *thrown = host.diagnostic(
                 ErrorLevel::Deprecated,
                 "Using null as an array offset is deprecated, use an empty string instead",
-            )?;
-            return Ok(Some(ArrayKey::Str(ZStr::empty())));
+            );
+            return Some(ArrayKey::Str(ZStr::empty()));
         }
         Kind::Str(s) => match handle_numeric_str(s.as_bytes()) {
             Some(n) => n,
-            None => return Ok(Some(ArrayKey::Str(s.clone()))),
+            None => return Some(ArrayKey::Str(s.clone())),
         },
         Kind::Resource(r) => {
-            host.diagnostic(
+            *thrown = host.diagnostic(
                 ErrorLevel::Warning,
                 &format!(
                     "Resource ID#{} used as offset, casting to integer ({})",
                     r.handle(),
                     r.handle()
                 ),
-            )?;
+            );
             r.handle()
         }
-        Kind::Float(d) => dval_to_lval_safe(*d, host)?,
+        Kind::Float(d) => {
+            *thrown = dval_to_lval_safe(*d, host).map(|_| ());
+            dval_to_lval_silent(*d)
+        }
         Kind::Bool(b) => i64::from(*b),
         Kind::Int(n) => *n,
-        Kind::Reference(r) => return hash_key(host, &r.get(), is_obj),
-        _ => return Ok(None),
+        Kind::Reference(r) => return hash_key_going_on(host, &r.get(), is_obj, thrown),
+        _ => return None,
     };
-    Ok(Some(if is_obj {
+    Some(if is_obj {
         ArrayKey::Str(ZStr::from(h.to_string()))
     } else {
         ArrayKey::Int(h)
-    }))
+    })
 }
 
 fn illegal_offset(obj: &Obj, offset: &Value, kind: DimKind) -> RuntimeError {
@@ -319,7 +336,8 @@ fn get_dimension(
         return Err(sorting_error());
     }
     let (tgt, is_obj) = target(host, this, st)?;
-    let Some(key) = hash_key(host, offset, is_obj)? else {
+    let mut thrown = Ok(());
+    let Some(key) = hash_key_going_on(host, offset, is_obj, &mut thrown) else {
         let e = illegal_offset(this, offset, kind);
         if kind == DimKind::Unset {
             // `spl_array_get_dimension_ptr` hands BP_VAR_UNSET the
@@ -335,16 +353,20 @@ fn get_dimension(
         }
         return Err(e);
     };
+    if !write {
+        std::mem::replace(&mut thrown, Ok(()))?;
+    }
     let existing = table(host, &tgt)?.get(&key).cloned();
-    match existing {
+    let found = match existing {
         Some(v) => {
             if matches!(kind, DimKind::Write | DimKind::ReadWrite | DimKind::Unset) {
-                return with_ht(host, &tgt, |ht| {
+                with_ht(host, &tgt, |ht| {
                     ht.get_mut(&key)
                         .map_or(Value::Null, |slot| Value::Reference(slot.make_ref()))
-                });
+                })
+            } else {
+                Ok(v.deref())
             }
-            Ok(v.deref())
         }
         None => match kind {
             DimKind::Read => {
@@ -353,8 +375,9 @@ fn get_dimension(
             }
             DimKind::Unset | DimKind::Is => Ok(Value::Null),
             DimKind::ReadWrite | DimKind::Write => {
-                if kind == DimKind::ReadWrite {
-                    undefined_key(host, &key)?;
+                // (Nothing is reported while an exception is pending.)
+                if kind == DimKind::ReadWrite && thrown.is_ok() {
+                    thrown = undefined_key(host, &key);
                 }
                 with_ht(host, &tgt, |ht| {
                     let slot = ht.lookup(key);
@@ -362,7 +385,8 @@ fn get_dimension(
                 })
             }
         },
-    }
+    };
+    thrown.and(found)
 }
 
 /// `spl_array_read_dimension_ex`.
@@ -438,7 +462,8 @@ fn write_dimension_ex(
         }
         return Ok(());
     };
-    let Some(key) = hash_key(host, &offset, is_obj)? else {
+    let mut thrown = Ok(());
+    let Some(key) = hash_key_going_on(host, &offset, is_obj, &mut thrown) else {
         return Err(illegal_offset(this, &offset, DimKind::Write));
     };
     let garbage = with_ht(host, &tgt, |ht| match ht.get_mut(&key) {
@@ -462,7 +487,7 @@ fn write_dimension_ex(
         }
     })?;
     drop(garbage);
-    Ok(())
+    thrown
 }
 
 /// `$ao[$k] = &$v`: `FETCH_DIM_W` makes the element a reference
@@ -484,9 +509,17 @@ pub fn assign_ref_dimension(
     }
     let (tgt, is_obj) = target(host, this, st)?;
     let offset = offset.deref();
-    let Some(key) = hash_key(host, &offset, is_obj)? else {
+    let mut thrown = Ok(());
+    let Some(key) = hash_key_going_on(host, &offset, is_obj, &mut thrown) else {
         return Err(illegal_offset(this, &offset, DimKind::Write));
     };
+    if thrown.is_err() {
+        // `FETCH_DIM_W` made the element; `ASSIGN_REF` does not run.
+        with_ht(host, &tgt, |ht| {
+            ht.lookup(key).make_ref();
+        })?;
+        return thrown.map(|()| true);
+    }
     let value = Value::Reference(r.clone());
     let old = with_ht(host, &tgt, |ht| {
         if key.is_int() {
@@ -519,12 +552,13 @@ fn unset_dimension_ex(
         return Err(sorting_error());
     }
     let (tgt, is_obj) = target(host, this, st)?;
-    let Some(key) = hash_key(host, &offset.deref(), is_obj)? else {
+    let mut thrown = Ok(());
+    let Some(key) = hash_key_going_on(host, &offset.deref(), is_obj, &mut thrown) else {
         return Err(illegal_offset(this, &offset.deref(), DimKind::Unset));
     };
     let garbage = with_ht(host, &tgt, |ht| ht.remove(&key))?;
     drop(garbage);
-    Ok(())
+    thrown
 }
 
 /// `spl_array_has_dimension_ex`; `check_empty` is 0 (isset), 1 (empty) or

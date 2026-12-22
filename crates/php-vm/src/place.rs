@@ -2761,10 +2761,16 @@ impl Vm {
                         }
                         return Err(self.native_dim_write_held(&obj, keyopt, &wop, t));
                     }
-                    if self.instance_of(&obj, b"arrayaccess") {
-                        return Err(t);
-                    }
                     let assign_op = last && matches!(wop, WOp::AssignOp(..));
+                    if self.instance_of(&obj, b"arrayaccess") {
+                        // `zend_std_read_dimension` calls no `offsetGet()`
+                        // with an exception pending and gives `NULL`.
+                        return Err(if assign_op {
+                            self.object_as_array_error(&obj, Some(t), false)
+                        } else {
+                            t
+                        });
+                    }
                     return Err(self.object_as_array_error(&obj, Some(t), assign_op));
                 }
                 let key = match seg {
@@ -2819,7 +2825,16 @@ impl Vm {
                                 let op_read_key =
                                     if keyopt.is_none() { Some(&key) } else { keyopt };
                                 if let (Some(f), Some(k)) = (h.read_dimension, op_read_key) {
-                                    if let Some(cur) = f(self, &obj, k)? {
+                                    let cur = match f(self, &obj, k) {
+                                        Ok(cur) => cur,
+                                        Err(t) => {
+                                            std::hint::cold_path();
+                                            return Err(
+                                                self.assign_op_read_threw(&obj, keyopt, &wop, t)
+                                            );
+                                        }
+                                    };
+                                    if let Some(cur) = cur {
                                         let nv = self.assign_op_value(*op, &cur.deref(), rhs)?;
                                         drop(cur);
                                         return self.obj_walk(
@@ -2920,7 +2935,11 @@ impl Vm {
                             if v.is_null() {
                                 self.take_pending_value_warning(segs)?;
                             }
-                            self.call_method_name_n(&obj, "offsetSet", [key, v.clone()])?;
+                            // (`zend_call_function()` with an exception
+                            // pending calls nothing.)
+                            if self.eg_exception_pending.is_none() {
+                                self.call_method_name_n(&obj, "offsetSet", [key, v.clone()])?;
+                            }
                             Ok(v)
                         }
                         // `zend_binary_assign_op_obj_dim`: `$o[] op= v` reads
@@ -2937,7 +2956,19 @@ impl Vm {
                             // `zend_std_read_dimension`/`write_dimension`
                             // (`$o[] op= v` passes a null offset to both).
                             let cur =
-                                self.call_method_name_raw_n(&obj, "offsetGet", [key.clone()])?;
+                                match self.call_method_name_raw_n(&obj, "offsetGet", [key.clone()])
+                                {
+                                    Ok(cur) => cur,
+                                    // (`zend_std_read_dimension` gave `NULL`.)
+                                    Err(t) => {
+                                        std::hint::cold_path();
+                                        return Err(self.object_as_array_error(
+                                            &obj,
+                                            Some(t),
+                                            false,
+                                        ));
+                                    }
+                                };
                             let nv = self.assign_op_value(op, &cur.deref(), &rhs)?;
                             drop(cur);
                             self.call_method_name_n(&obj, "offsetSet", [key, nv.clone()])?;
@@ -3142,36 +3173,92 @@ impl Vm {
         };
         let r = self.with_diagnostics_lost(|vm| match wop {
             WOp::Assign(v) if !user(b"offsetset") => match h.write_dimension {
-                Some(f) => f(vm, obj, key, v).map(|_| ()),
-                None => Ok(()),
+                Some(f) => f(vm, obj, key, v).map(|_| None),
+                None => Ok(None),
             },
-            WOp::AssignOp(op, rhs) if !user(b"offsetget") && !user(b"offsetset") => {
+            WOp::AssignOp(op, rhs) => {
                 // `zend_binary_assign_op_obj_dim`: read, operate, write.
                 let k = key.cloned().unwrap_or(Value::Null);
-                match (h.read_dimension, h.write_dimension) {
-                    (Some(read), Some(write)) => match read(vm, obj, &k) {
-                        Ok(Some(cur)) => match vm.assign_op_value(*op, &cur.deref(), rhs) {
+                let cur = match h.read_dimension {
+                    // A user `offsetGet()` is not called: the class's
+                    // handler gives null or none (`NULL`).
+                    _ if user(b"offsetget") => Ok(vm
+                        .dim_read_failure_is_null(obj, true)
+                        .then_some(Value::Null)),
+                    Some(read) => read(vm, obj, &k),
+                    None => Ok(None),
+                };
+                match (cur, h.write_dimension) {
+                    (Ok(Some(cur)), Some(write)) => {
+                        match vm.assign_op_value(*op, &cur.deref(), rhs) {
+                            Ok(_) if user(b"offsetset") => Ok(None),
                             Ok(nv) => {
                                 drop(cur);
-                                write(vm, obj, key, &nv).map(|_| ())
+                                write(vm, obj, key, &nv).map(|_| None)
                             }
                             Err(e) => Err(e),
-                        },
-                        Ok(None) => Ok(()),
-                        Err(e) => Err(e),
-                    },
-                    _ => Ok(()),
+                        }
+                    }
+                    (Ok(_), _) => {
+                        let held = Throw::Exception(prev.clone());
+                        Ok(Some(vm.object_as_array_error(obj, Some(held), false)))
+                    }
+                    (Err(Throw::Exception(new)), _) => {
+                        crate::exceptions::chain_previous(&new, prev);
+                        let new = Throw::Exception(new);
+                        Ok(Some(if vm.dim_read_failure_is_null(obj, false) {
+                            new
+                        } else {
+                            vm.object_as_array_error(obj, Some(new), false)
+                        }))
+                    }
+                    (Err(e), _) => Err(e),
                 }
             }
-            _ => Ok(()),
+            _ => Ok(None),
         });
         match r {
-            Ok(()) => held,
+            Ok(thrown) => thrown.unwrap_or(held),
             Err(Throw::Exception(new)) => {
                 crate::exceptions::chain_previous(&new, prev);
                 Throw::Exception(new)
             }
             Err(t) => t,
+        }
+    }
+
+    /// Whether the `read_dimension` handler of `obj` gives null when it
+    /// throws (`&EG(uninitialized_zval)`), so that `$o[k] op= v` goes on:
+    /// `ArrayObject` and `ArrayIterator` always, `SplFixedArray` after a
+    /// user `offsetGet()` (`user_get`). The others give `NULL`.
+    #[cold]
+    #[inline(never)]
+    fn dim_read_failure_is_null(&self, obj: &Obj, user_get: bool) -> bool {
+        self.instance_of(obj, b"arrayobject")
+            || self.instance_of(obj, b"arrayiterator")
+            || (user_get && self.instance_of(obj, b"splfixedarray"))
+    }
+
+    /// `zend_binary_assign_op_obj_dim` when reading the element threw
+    /// `t`: where the handler gives null all the same, the operation and
+    /// the write follow with the exception pending; elsewhere "Cannot use
+    /// object of type X as array" is thrown on top.
+    #[cold]
+    #[inline(never)]
+    fn assign_op_read_threw(
+        &mut self,
+        obj: &Obj,
+        key: Option<&Value>,
+        wop: &WOp,
+        t: Throw,
+    ) -> Throw {
+        let user_get = object::class_of(obj)
+            .find_method(b"offsetget")
+            .is_some_and(|m| matches!(m.func, crate::func::Func::User(_)));
+        if self.dim_read_failure_is_null(obj, user_get) {
+            self.native_dim_write_held(obj, key, wop, t)
+        } else {
+            self.object_as_array_error(obj, Some(t), false)
         }
     }
 

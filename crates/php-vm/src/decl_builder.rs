@@ -547,7 +547,6 @@ fn build_fn_host_inner(
         }
         let default_expr = match &p.default {
             Some(d) => {
-                compiler.check_const_expr(d, true)?;
                 // `CG(active_op_array)` is this function while compiling its
                 // parameter defaults, so `__FUNCTION__` / `__METHOD__` inside
                 // non-folded defaults (`new C(__FUNCTION__)`) resolve to it.
@@ -561,9 +560,10 @@ fn build_fn_host_inner(
                     func_name: ZStr::from(host_name(record)),
                     method_name: ZStr::empty(),
                 });
+                let checked = compiler.check_const_expr(d, true);
                 let saved_subst = std::mem::replace(&mut compiler.no_const_subst, true);
                 let saved_pd = std::mem::replace(&mut compiler.in_param_default, true);
-                let r = compiler.const_expr_zend(d);
+                let r = checked.and_then(|()| compiler.const_expr_zend(d));
                 compiler.in_param_default = saved_pd;
                 compiler.no_const_subst = saved_subst;
                 compiler.active_fn.pop();

@@ -215,13 +215,17 @@ impl Drop for OpBlock {
 }
 
 /// What `pass_two` needs of the op array besides its ops and literals.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct PassTwo {
     /// `op_array->last_var`: the compiled variables, before the
     /// temporaries.
     pub last_var: u32,
     /// `ZEND_ACC_GENERATOR`.
     pub generator: bool,
+    /// The op ranges of constant expressions. PHP evaluates those from
+    /// their syntax tree (`zend_ast_evaluate`), so their operands stay in
+    /// the order an "Unsupported operand types" names them in.
+    pub const_exprs: Vec<(u32, u32)>,
 }
 
 /// `ZEND_PASS_TWO_UPDATE_JMP_TARGET`: the op number `node` holds becomes
@@ -255,7 +259,16 @@ pub fn pass_two(mut ops: Vec<ZendOp>, mut literals: Vec<Value>, info: PassTwo) -
     // of a commutative op swapped when `op1_type < op2_type`
     // (`zend_swap_operands`), so a constant or temporary is `op2` (the
     // recursion guard of `[[]] === $a` is then `$a`'s).
-    for o in &mut ops {
+    for (at, o) in ops.iter_mut().enumerate() {
+        if o.op1_type < o.op2_type
+            && matches!(o.opcode, op::MUL | op::BW_OR | op::BW_AND | op::BW_XOR)
+            && info
+                .const_exprs
+                .iter()
+                .any(|&(start, end)| (start as usize..end as usize).contains(&at))
+        {
+            continue;
+        }
         if matches!(
             o.opcode,
             op::MUL
@@ -393,6 +406,7 @@ mod tests {
             PassTwo {
                 last_var: 1,
                 generator: false,
+                ..PassTwo::default()
             },
         );
         let ops = block.ops();
@@ -429,6 +443,7 @@ mod tests {
             PassTwo {
                 last_var: 0,
                 generator: true,
+                ..PassTwo::default()
             },
         );
         assert_eq!(block.ops()[0].opcode, crate::zend_op::op::GENERATOR_RETURN);

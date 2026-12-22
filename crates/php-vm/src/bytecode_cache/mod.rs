@@ -197,6 +197,7 @@ mod tests {
             PassTwo {
                 last_var: 1,
                 generator: false,
+                ..PassTwo::default()
             },
         );
         let ops = block.ops().to_vec();

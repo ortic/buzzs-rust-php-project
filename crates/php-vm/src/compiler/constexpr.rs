@@ -92,10 +92,13 @@ impl DeclMeta {
                     line,
                 ),
                 // (The name counts however it is qualified.)
-                ClassRef::Name(n) if n.name.eq_ignore_ascii_case(b"static") => self.err(
-                    "static::class cannot be used for compile-time class name resolution",
-                    line,
-                ),
+                ClassRef::Name(n) if n.name.eq_ignore_ascii_case(b"static") => {
+                    self.ensure_valid_class_fetch("static", line)?;
+                    self.err(
+                        "static::class cannot be used for compile-time class name resolution",
+                        line,
+                    )
+                }
                 ClassRef::Name(n)
                     if n.name.eq_ignore_ascii_case(b"self")
                         || n.name.eq_ignore_ascii_case(b"parent") =>

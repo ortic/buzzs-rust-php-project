@@ -969,7 +969,10 @@ impl Validator {
             method: None,
             in_finally: 0,
         });
+        // The body of a closure in a constant expression is ordinary code.
+        let in_const_expr = std::mem::replace(&mut self.in_const_expr, false);
         let r = self.params(params, None).and_then(|()| f(self));
+        self.in_const_expr = in_const_expr;
         self.fns.pop();
         r
     }
@@ -1680,7 +1683,9 @@ impl Validator {
             | ExprKind::Const(_)
             | ExprKind::MagicConst(_) => Ok(()),
             ExprKind::Interpolated(parts) | ExprKind::ShellExec(parts) => {
-                if matches!(e.kind, ExprKind::ShellExec(_)) {
+                // (A constant expression can have neither: the compiler
+                // rejects them before the deprecations of compiling them.)
+                if matches!(e.kind, ExprKind::ShellExec(_)) && !self.in_const_expr {
                     self.warn(
                         DiagnosticLevel::Deprecated,
                         "The backtick (`) operator is deprecated, use shell_exec() instead",
@@ -1692,6 +1697,7 @@ impl Validator {
                         InterpPart::Literal(_, span) => self.cur_line = span.line,
                         InterpPart::Expr { expr, syntax } => {
                             match syntax {
+                                _ if self.in_const_expr => {}
                                 InterpSyntax::DollarCurly => self.warn(
                                     DiagnosticLevel::Deprecated,
                                     "Using ${var} in strings is deprecated, use {$var} instead",

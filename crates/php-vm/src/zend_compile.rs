@@ -2473,25 +2473,14 @@ impl ZendCompile {
                         // (Any other constant, a string that is not
                         // numeric: multiplied at run time, where it warns
                         // or throws.)
-                        _ => {
-                            // (`zend_ast_create_1` gives the operand's
-                            // line: no reset.)
-                            Ok(self
-                                .emit_op(
-                                    op::MUL,
-                                    Znode::Const(v.clone()),
-                                    Znode::Const(Value::Int(sign)),
-                                    true,
-                                )
-                                .1)
-                        }
+                        // (`zend_ast_create_1` gives the operand's line: no
+                        // reset.)
+                        _ => Ok(self.emit_unary_pm(n, sign)),
                     };
                 }
                 // (`zend_ast_create_1` gives the operand's line: keep the
                 // line compiling the operand left, no reset.)
-                Ok(self
-                    .emit_op(op::MUL, n, Znode::Const(Value::Int(sign)), true)
-                    .1)
+                Ok(self.emit_unary_pm(n, sign))
             }
             ExprKind::Cast { kind, expr } => {
                 // `zend_compile_cast`.
@@ -4943,6 +4932,20 @@ impl ZendCompile {
     /// expression's `ZEND_FETCH_CLASS` (an `IS_VAR`).
     fn compile_class_ref(&mut self, class: &php_parser::ast::ClassRef, line: u32) -> R<ClassNode> {
         self.compile_class_ref_flags(class, line, ZEND_FETCH_CLASS_EXCEPTION)
+    }
+
+    /// The op of a unary plus (`sign` 1) or minus (-1) that is not folded:
+    /// `MUL` by ±1 (`zend_compile_unary_pm`); in a constant expression
+    /// `0 + x` or `-1 * x` (`zend_ast_evaluate`).
+    fn emit_unary_pm(&mut self, n: Znode, sign: i64) -> Znode {
+        let (opcode, a, b) = if !self.const_expr {
+            (op::MUL, n, Znode::Const(Value::Int(sign)))
+        } else if sign < 0 {
+            (op::MUL, Znode::Const(Value::Int(-1)), n)
+        } else {
+            (op::ADD, Znode::Const(Value::Int(0)), n)
+        };
+        self.emit_op(opcode, a, b, true).1
     }
 
     /// [`Self::compile_class_ref`] of the class of a static property or a
@@ -14216,6 +14219,7 @@ mod tests {
             PassTwo {
                 last_var,
                 generator: false,
+                ..PassTwo::default()
             },
         );
         // SAFETY: the block's ops are written only through this view.

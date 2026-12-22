@@ -28171,6 +28171,7 @@ fn build_op_array_with_decls(
         crate::zend_opcode::PassTwo {
             last_var,
             generator: c.is_generator,
+            const_exprs: c.const_expr_ranges.clone(),
         },
     );
     // SAFETY: the block's ops are written only through this view, before
@@ -29233,6 +29234,7 @@ mod tests {
             PassTwo {
                 last_var,
                 generator: false,
+                ..PassTwo::default()
             },
         );
         // SAFETY: the block's ops are written only through this view, which

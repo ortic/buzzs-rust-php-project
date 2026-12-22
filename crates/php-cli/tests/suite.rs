@@ -25,8 +25,6 @@ mod php_calendar_tests {
 
 #[path = "."]
 mod php_cli_tests {
-    mod pack_conversions;
-    mod soap_error_handler;
     mod accessor_method_calls;
     mod array_to_list_references;
     mod assign_op_failed_value;
@@ -44,9 +42,11 @@ mod php_cli_tests {
     mod closure_constructor;
     mod closure_static_variables;
     mod concat_empty_literal;
+    mod constant_expression_evaluation;
     mod curl_lazy_load;
     mod curl_stream_options;
     mod curl_verbose_log;
+    mod dimension_exceptions;
     mod dom_register_node_class;
     mod fast_value_builtins;
     mod fastcgi;
@@ -76,6 +76,7 @@ mod php_cli_tests {
     mod opcache_echo_merge;
     mod opcache_multiprocess;
     mod ops_after_throw;
+    mod pack_conversions;
     mod partial_application;
     mod pfa_const_args_opt;
     mod php_src_december;
@@ -84,6 +85,7 @@ mod php_cli_tests {
     mod release;
     mod server_client_abort;
     mod single_file_app;
+    mod soap_error_handler;
     mod socket_peek;
     mod spl_constant_defaults;
     mod spl_many_files;
