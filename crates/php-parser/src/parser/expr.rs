@@ -268,6 +268,48 @@ pub(crate) fn starts_variable(k: T) -> bool {
 const AOD_FOLLOW: &[T] = &[T::ObjectOperator, T::NullsafeObjectOperator, T::LBracket];
 const PROPERTY_NAME_START: &[T] = &[T::String, T::Variable, T::LBrace, T::Dollar];
 
+/// The class an expression operand names: a string literal's zval has
+/// attr 0, which is `ZEND_NAME_FQ`, so `("A")::x` and `new ("A")` are
+/// `\A::x` and `new \A` (a leading `\` of the string dropped, as
+/// `zend_resolve_class_name` does).
+fn class_operand(e: Expr) -> ClassRef {
+    match literal_string(&e) {
+        Some(mut name) => {
+            if name.first() == Some(&b'\\') {
+                name.remove(0);
+            }
+            ClassRef::Name(Name {
+                kind: NameKind::FullyQualified,
+                name,
+                span: e.span,
+            })
+        }
+        None => ClassRef::Expr(e),
+    }
+}
+
+/// The string of a string literal, or of literals concatenated
+/// (`zend_ast_create_concat_op`).
+fn literal_string(e: &Expr) -> Option<Vec<u8>> {
+    match &e.kind {
+        ExprKind::String(s) => Some(s.to_vec()),
+        ExprKind::Binary {
+            op: BinaryOp::Concat,
+            left,
+            right,
+        } => {
+            let part = |x: &Expr| match &x.kind {
+                ExprKind::Int(i) => Some(i.to_string().into_bytes()),
+                _ => literal_string(x),
+            };
+            let mut s = part(left)?;
+            s.extend(part(right)?);
+            Some(s)
+        }
+        _ => None,
+    }
+}
+
 impl Parser<'_> {
     /// Parses an `expr`.
     pub(crate) fn parse_expr(&mut self) -> PResult<Expr> {
@@ -1101,7 +1143,7 @@ impl Parser<'_> {
                     // the constant `bar` names the class at runtime.
                     let class = match e.kind {
                         ExprKind::Const(name) if cat == Cat::Const => ClassRef::Name(name),
-                        kind => ClassRef::Expr(Expr::new(kind, span)),
+                        kind => class_operand(Expr::new(kind, span)),
                     };
                     let start = match &class {
                         ClassRef::Name(n) => n.span,
@@ -1298,7 +1340,7 @@ impl Parser<'_> {
                     return Err(self.unexpected(&[]));
                 }
                 self.advance();
-                Ok(ClassRef::Expr(e))
+                Ok(class_operand(e))
             }
             _ => Err(self.unexpected(&[])),
         }

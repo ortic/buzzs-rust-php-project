@@ -37,6 +37,7 @@ mod php_cli_tests {
     mod cgi_requests;
     mod cgi_script_dir_and_preload;
     mod cgi_startup_errors;
+    mod class_operand;
     mod cli_options;
     mod closure_constructor;
     mod closure_static_variables;
