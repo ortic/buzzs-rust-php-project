@@ -457,6 +457,9 @@ pub struct PendingCallExtra {
     pub named: Vec<(ZStr, Value)>,
     /// The original method name when calling `__call`/`__callStatic`.
     pub magic_name: Option<ZStr>,
+    /// The closure `Closure::__invoke` is called on (a fake closure's call
+    /// does not name it otherwise).
+    pub invoked: Option<Obj>,
     /// Placeholders of a partial application.
     pub pfa: Option<Box<crate::pfa::PfaArgs>>,
 }
@@ -869,6 +872,18 @@ impl PendingCall {
     #[inline]
     pub fn take_pfa(&mut self) -> Option<Box<crate::pfa::PfaArgs>> {
         self.extra.as_mut().and_then(|e| e.pfa.take())
+    }
+
+    /// The closure this call is `Closure::__invoke` of.
+    pub(crate) fn invoked(&self) -> Option<&Obj> {
+        self.extra.as_ref().and_then(|e| e.invoked.as_ref())
+    }
+
+    /// Makes this call of the closure `o` one through `Closure::__invoke`.
+    pub(crate) fn set_invoked(&mut self, o: &Obj) {
+        let extra = self.extra_mut();
+        extra.magic_name = Some(ZStr::from("__invoke"));
+        extra.invoked = Some(o.clone());
     }
 
     /// Whether this is a magic `__call` or `__callStatic` trampoline.

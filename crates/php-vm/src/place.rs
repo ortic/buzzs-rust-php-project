@@ -83,6 +83,9 @@ pub(crate) struct DeferredRead {
     /// The reference whose value is assigned.
     src: PhpRef,
     hit: DeferredHit,
+    /// The value replaced, kept until the walk is over (see
+    /// [`apply_final`]).
+    old: Value,
 }
 
 /// Where a [`WOp::AssignDeref`] walk left the assignment.
@@ -106,7 +109,7 @@ impl WOp {
     pub(crate) fn resolve_deferred(self) -> WOp {
         match self {
             WOp::AssignDeref(d) => {
-                let DeferredRead { src, hit } = *d;
+                let DeferredRead { src, hit, old: _ } = *d;
                 if let DeferredHit::Ref(r) = hit {
                     crate::gc::release_duplicate(Value::Reference(r));
                 }
@@ -981,11 +984,12 @@ pub(crate) fn descend(
                             if arr.contains_key(&key) {
                                 // `zval_ptr_dtor` of the removed element:
                                 // a possible root when it stays referenced.
-                                let old = arr.make_mut().remove(&key);
-                                if let Some(v) = &old {
-                                    crate::gc::possible_root(v);
+                                // (Released once the walk is over, see
+                                // `apply_final`.)
+                                if let Some(old) = arr.make_mut().remove(&key) {
+                                    crate::gc::possible_root(&old);
+                                    *wop = WOp::Assign(old);
                                 }
-                                Value::release_opt(old);
                             }
                             return Step::Done(Value::Null);
                         }
@@ -1022,10 +1026,8 @@ pub(crate) fn descend(
                         (slot, !inserted)
                     };
                     if last {
-                        if let WOp::AssignRef(r) = wop {
-                            let r = std::mem::take(r);
-                            slot.set(r.clone());
-                            Step::Done(r)
+                        if matches!(wop, WOp::AssignRef(_)) {
+                            apply_final(slot, wop)
                         } else {
                             if matches!(&wop, WOp::Assign(v) if v.is_null()) && reads_pending() {
                                 return value_site(&mut arr, segs, i, &key, wop, diags);
@@ -1458,10 +1460,15 @@ fn concats_in_place(op: BinaryOp, cur: &Value) -> bool {
     op == BinaryOp::Concat && cur.ty_in(php_runtime::tymask::STRING)
 }
 
+///
+/// The value replaced goes into `wop`, whose owner drops it after the walk:
+/// it may hold the last reference to the containers the walk still has open
+/// (`$c['k'][1] = 4` where `$c['k'][1]` is `&$c`). php-src likewise releases
+/// it (`garbage`) last.
 pub(crate) fn apply_final(v: &mut php_runtime::Slot, wop: &mut WOp) -> Step {
     match wop {
-        WOp::Assign(val) => {
-            let val = std::mem::take(val);
+        WOp::Assign(held) => {
+            let val = std::mem::take(held);
             match v.kind() {
                 Kind::Reference(r) if crate::typed_refs::has_type_sources(r) => {
                     return Step::TypedRefAssign(r.clone(), val);
@@ -1475,35 +1482,31 @@ pub(crate) fn apply_final(v: &mut php_runtime::Slot, wop: &mut WOp) -> Step {
                             .with(|d| d.borrow_mut().push((r.clone(), val.clone())));
                         return Step::Done(val);
                     }
-                    let old = r.replace(val.clone());
-                    crate::gc::possible_root(&old);
-                    old.release();
+                    *held = r.replace(val.clone());
                 }
                 _ => {
                     // `zval_ptr_dtor` of the value replaced (an element, a
                     // static property): a possible root when it stays
                     // referenced, as when a variable holding it is
                     // overwritten.
-                    let old = v.replace(val.clone());
-                    crate::gc::possible_root(&old);
-                    old.release();
+                    *held = v.replace(val.clone());
                 }
             }
+            crate::gc::possible_root(held);
             Step::Done(val)
         }
         WOp::FetchRw | WOp::AssignOp(..) => Step::Done(v.deref()),
         WOp::MakeRef => Step::Done(Value::Reference(v.make_ref())),
-        WOp::AssignRef(r) => {
-            let r = std::mem::take(r);
-            let old = v.replace(r.clone());
-            crate::gc::possible_root(&old);
-            old.release();
+        WOp::AssignRef(held) => {
+            let r = std::mem::take(held);
+            *held = v.replace(r.clone());
+            crate::gc::possible_root(held);
             Step::Done(r)
         }
         WOp::Unset => {
             let old = v.take();
             crate::gc::possible_root(&old);
-            old.release();
+            *wop = WOp::Assign(old);
             Step::Done(Value::Null)
         }
         WOp::AssignDeref(d) => {
@@ -1512,13 +1515,17 @@ pub(crate) fn apply_final(v: &mut php_runtime::Slot, wop: &mut WOp) -> Step {
                 // containers were fetched for writing.
                 let val = cur.clone();
                 drop(cur);
-                return apply_final(v, &mut WOp::Assign(val));
+                let mut assign = WOp::Assign(val);
+                let step = apply_final(v, &mut assign);
+                if let WOp::Assign(old) = assign {
+                    d.old = old;
+                }
+                return step;
             }
             if let Some(r) = v.as_php_ref() {
                 d.hit = DeferredHit::Ref(r.clone())
             } else {
-                let old = v.take();
-                old.release();
+                d.old = v.take();
                 d.hit = DeferredHit::Slot;
             }
             Step::Done(Value::Null)
@@ -2457,6 +2464,7 @@ impl Vm {
         let mut wop = WOp::AssignDeref(Box::new(DeferredRead {
             src,
             hit: DeferredHit::None,
+            old: Value::Null,
         }));
         let mut diags = Vec::new();
         // SAFETY: the caller's.

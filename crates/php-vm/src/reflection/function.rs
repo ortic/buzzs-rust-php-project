@@ -914,6 +914,9 @@ fn invoke_method(
                     let mut call = vm
                         .closure_call(&o)
                         .unwrap_or_else(|| PendingCall::new(f.func.clone()));
+                    // The method reflected is `Closure::__invoke`, which
+                    // calls the closure.
+                    call.set_invoked(&o);
                     bind_args(vm, &mut call, args, named)?;
                     return Ok(vm.call_pending(call)?.deref());
                 }

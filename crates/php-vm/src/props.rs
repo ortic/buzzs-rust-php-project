@@ -1599,7 +1599,10 @@ impl Vm {
                         return Ok(need_result.then_some(r));
                     }
                     let temps = caller_temps + usize::from(caller_temps > 0 && !fast);
-                    self.check_dynamic_creation(o, name, temps)?;
+                    if let Some(t) = self.check_dynamic_creation(o, name, temps)? {
+                        self.add_dynamic_after_throw(o, key, v);
+                        return Err(t);
+                    }
                 }
                 if let Some(r) = crate::typed_refs::dynamic_typed_ref(o, &key) {
                     let res = self.assign_ref(&r, v)?;
@@ -1625,13 +1628,16 @@ impl Vm {
     /// the object (`GC_ADDREF`); when the error handler released the last
     /// real one, the property cannot be created ("Cannot create dynamic
     /// property"). `temps` counts the handles to `o` this call chain holds
-    /// only as temporaries (0 skips that check: unknown).
+    /// only as temporaries (0 skips that check: unknown). An exception the
+    /// handler throws does not stop the creation: it is `Ok(Some(_))`, the
+    /// caller's to return once the property is there
+    /// ([`Vm::add_dynamic_after_throw`]).
     pub(crate) fn check_dynamic_creation(
         &mut self,
         o: &Obj,
         name: &ZStr,
         temps: usize,
-    ) -> VmResult<()> {
+    ) -> VmResult<Option<crate::Throw>> {
         let cls = object::class_of(o).clone();
         if cls.flags & cflags::READONLY != 0 {
             std::hint::cold_path();
@@ -1657,13 +1663,19 @@ impl Vm {
         }
         if cls.flags & cflags::ALLOW_DYNAMIC == 0 {
             let rc_before = o.refcount();
-            self.deprecated(&format!(
+            let r = self.deprecated(&format!(
                 "Creation of dynamic property {}::${} is deprecated",
                 cls.name,
                 name.to_string_lossy()
-            ))?;
+            ));
             let rc_after = o.refcount();
-            if temps > 0 && rc_after < rc_before && (rc_after as usize) <= temps {
+            let released = temps > 0 && rc_after < rc_before && (rc_after as usize) <= temps;
+            match r {
+                Ok(()) => {}
+                Err(t @ crate::Throw::Exception(_)) if !released => return Ok(Some(t)),
+                Err(t) => return Err(t),
+            }
+            if released {
                 std::hint::cold_path();
                 return Err(self.make_throw(
                     "Error",
@@ -1675,7 +1687,18 @@ impl Vm {
                 ));
             }
         }
-        Ok(())
+        Ok(None)
+    }
+
+    /// The new dynamic property `key` when the error handler threw at its
+    /// deprecation: added all the same (`zend_hash_add_new` after
+    /// `zend_deprecated_dynamic_property`), unless the handler did.
+    pub(crate) fn add_dynamic_after_throw(&mut self, o: &Obj, key: ArrayKey, v: Value) {
+        let mut dynp = object::data(o).dynamic.borrow_mut();
+        let t = dynp.get_or_insert_with(Box::default);
+        if !t.contains_key(&key) {
+            t.insert(key, v);
+        }
     }
 
     /// `zend_std_get_property_ptr_ptr` with `BP_VAR_RW` on a missing
@@ -1719,7 +1742,9 @@ impl Vm {
         if exists {
             return Ok(None);
         }
-        self.check_dynamic_creation(o, name, temps)?;
+        if let Some(t) = self.check_dynamic_creation(o, name, temps)? {
+            return Err(t);
+        }
         self.undefined_property_warning(o, name)?;
         let d = object::data(o);
         let mut dynp = d.dynamic.borrow_mut();
@@ -1914,7 +1939,10 @@ impl Vm {
                     }
                     // The caller's temporaries and `lazy_target`.
                     let temps = caller_temps + usize::from(caller_temps > 0);
-                    self.check_dynamic_creation(o, name, temps)?;
+                    if let Some(t) = self.check_dynamic_creation(o, name, temps)? {
+                        self.add_dynamic_after_throw(o, key, Value::Null);
+                        return Err(t);
+                    }
                     if rw {
                         // `BP_VAR_RW` (`$o->a[0] .= v`); the walk then adds
                         // the property as null unless the handler set it.
@@ -2095,7 +2123,26 @@ impl Vm {
             drop(old);
             return Ok(r);
         }
-        match self.property_container(o, name, false, 0)? {
+        let container = match self.property_container(o, name, false, 0) {
+            Ok(c) => c,
+            Err(t) => {
+                // The new property's deprecation threw, the property is
+                // there as null: bound all the same (an existing dynamic
+                // property gives no error).
+                std::hint::cold_path();
+                let mut dynp = object::data(o).dynamic.borrow_mut();
+                if let Some(v) = dynp
+                    .as_deref_mut()
+                    .and_then(|d| d.get_mut(&ArrayKey::Str(name.clone())))
+                {
+                    if v.is_null() {
+                        v.set(r);
+                    }
+                }
+                return Err(t);
+            }
+        };
+        match container {
             PropContainer::Declared(idx) => {
                 self.bind_slot_ref(o, idx, &r)?;
                 let d = object::data(o);
@@ -2405,8 +2452,11 @@ impl Vm {
                         // `zend_std_get_property_ptr_ptr` (BP_VAR_UNSET)
                         // adds the missing dynamic property as null
                         // (bug78644).
-                        self.check_dynamic_creation(o, name, 0)?;
+                        let threw = self.check_dynamic_creation(o, name, 0)?;
                         self.write_dynamic_prop(o, name.clone(), Value::Null);
+                        if let Some(t) = threw {
+                            return Err(t);
+                        }
                         Ok(Some(Value::Null))
                     }
                 }

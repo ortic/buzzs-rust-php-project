@@ -49,6 +49,7 @@ mod php_cli_tests {
     mod dimension_exceptions;
     mod dom_read_only_nodes;
     mod dom_register_node_class;
+    mod exception_leftovers;
     mod fast_value_builtins;
     mod fastcgi;
     mod filter_default_jit_globals;

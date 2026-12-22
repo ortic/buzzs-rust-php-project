@@ -525,7 +525,7 @@ impl Vm {
     /// `Closure::__invoke`'s trampoline its object; any other call a new
     /// fake closure of its function, bound to the call's `$this`, scope
     /// and called scope.
-    pub(crate) fn closure_from_call(&mut self, call: PendingCall) -> Value {
+    pub(crate) fn closure_from_call(&mut self, mut call: PendingCall) -> Value {
         if let Some(c) = &call.closure {
             return Value::Object(c.clone());
         }
@@ -533,6 +533,11 @@ impl Vm {
             if is_invoke_trampoline(&call) && object::has_internal::<ClosureData>(t) {
                 return Value::Object(t.clone());
             }
+        }
+        // `$closure->__invoke(...)` of a fake closure is one of its
+        // function, not of `Closure::__invoke`.
+        if call.extra.is_some() && !call.is_magic_trampoline() {
+            call.set_magic_name(None);
         }
         self.fake_closure(call)
     }
@@ -607,6 +612,14 @@ impl Vm {
             Ok(call) => call,
             Err(reason) => return Ok(Err(reason)),
         };
+        // `[$closure, '__invoke']` needs no scope: kept, so that the call is
+        // made through `Closure::__invoke`.
+        if let Some(c) = call.invoked() {
+            return Ok(Ok(Value::Array(php_runtime::ZArray::from_values([
+                Value::Object(c.clone()),
+                Value::Str(ZStr::from("__invoke")),
+            ]))));
+        }
         Ok(Ok(match v.deref().into_owned() {
             Owned::Str(s) if !s.as_bytes().windows(2).any(|w| w == b"::") => v.deref(),
             Owned::Object(o) if object::has_internal::<ClosureData>(&o) => Value::Object(o),
@@ -753,7 +766,7 @@ impl Vm {
             return None;
         }
         if let Some(mut c) = self.closure_user_call(o) {
-            c.set_magic_name(Some(ZStr::from("__invoke")));
+            c.set_invoked(o);
             return Some(c);
         }
         let d = self.closure_data(o)?;

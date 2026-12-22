@@ -6107,6 +6107,10 @@ unsafe fn cleanup_unfinished_calls(vm: &mut Vm, ex: *mut ExecuteData, op_num: u3
                         level += 1;
                     } else if is_init(o) {
                         if level == 0 {
+                            // This call's own init op is passed too: the
+                            // scan for the next call's arguments would take
+                            // it for that call's.
+                            at = at.saturating_sub(1);
                             break;
                         }
                         level -= 1;
@@ -8642,12 +8646,49 @@ unsafe fn init_method_frame(
     }
 }
 
+/// `ZEND_DO_FCALL` giving up its user function call when a notice of
+/// [`zend_call_notices`] threw: the closure, the arguments, the object and
+/// the frame released and the result undefined. The op has made the call its
+/// own (`EX(call) = call->prev_execute_data`), so the unwinding, which looks
+/// for calls begun before the op and not made, must not find it.
+///
+/// # Safety
+/// `(*ex).call` is the user function call `opline` makes.
+#[cold]
+#[inline(never)]
+unsafe fn abandon_noticed_call(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) {
+    use crate::vm_stack::call_info::{CLOSURE, RELEASE_THIS};
+    // SAFETY: the caller's; the function is not read once a closure, which
+    // may own it, is released.
+    unsafe {
+        let call = (*ex).call;
+        (*ex).call = (*call).prev_execute_data;
+        let info = (*call).call_info();
+        if info & CLOSURE != 0 {
+            release_closure(call);
+        }
+        // `UNDEF_RESULT()`: nothing for the unwinding to free there.
+        if (*opline).result_type != IS_UNUSED {
+            ptr::write(ex_var(ex, (*opline).result), Value::Null);
+        }
+        // `zend_vm_stack_free_args`.
+        for i in 0..(*call).num_args() as usize {
+            ptr::drop_in_place(ExecuteData::var_num(call, i));
+        }
+        free_extra_named_params(call);
+        if info & RELEASE_THIS != 0 {
+            release_this(call);
+        }
+        (*vm.vm_stack).free_call_frame(call);
+    }
+}
+
 /// `zend_deprecated_function` and `zend_nodiscard_function` for the user
 /// function `ZEND_DO_FCALL` is about to call: "Function f() is
 /// deprecated", and, with the call's result unused, "The return value of
 /// function f() should either be used or intentionally ignored by casting
-/// it as (void)". A throw (an error handler's) leaves the call unfinished,
-/// for the unwinding to release.
+/// it as (void)". A throw (an error handler's) leaves the call for the
+/// caller to release.
 #[cold]
 #[inline(never)]
 unsafe fn zend_call_notices(
@@ -9150,7 +9191,10 @@ unsafe fn zend_do_fcall_handler<const OBS: bool>(
             let flags = (*(*call).func.cast::<OpArray>()).fn_flags;
             if flags & (crate::func::flags::DEPRECATED | crate::func::flags::NODISCARD) != 0 {
                 std::hint::cold_path();
-                zend_call_notices(vm, ex, opline, flags)?;
+                if let Err(t) = zend_call_notices(vm, ex, opline, flags) {
+                    abandon_noticed_call(vm, ex, opline);
+                    return Err(t);
+                }
             }
             return zend_do_ucall_handler::<OBS>(vm, ex, opline);
         }
@@ -9210,12 +9254,22 @@ unsafe fn zend_do_fcall_prepared(
                 }
                 // The caller's `strict_types` (`ZEND_ARG_USES_STRICT_TYPES()`).
                 pending.strict = frame_strict(ex);
+                let closure_invoke = matches!(&pending.func, crate::func::Func::User(_))
+                    && pending
+                        .magic_name()
+                        .is_some_and(|m| m.eq_ignore_ascii_case(b"__invoke"))
+                    && !pending.is_magic_trampoline();
                 // `#[\NoDiscard]` with the result unused: the warning
-                // before the call (`zend_nodiscard_function`).
+                // before the call (`zend_nodiscard_function`); not for
+                // `$closure->__invoke()`, whose function does not keep the
+                // flag (`zend_get_closure_invoke_method`'s `keep_flags`).
                 if (*opline).result_type == IS_UNUSED
                     && pending.func.flags() & crate::func::flags::NODISCARD != 0
+                    && !closure_invoke
                 {
-                    vm.check_nodiscard_call(&pending)?;
+                    if let Err(t) = vm.check_nodiscard_call(&pending) {
+                        break 'call Err(t);
+                    }
                 }
                 // `$closure->__invoke()` (`zend_get_closure_invoke_method`):
                 // `Closure::__invoke` is an internal function whose frame
@@ -9224,19 +9278,14 @@ unsafe fn zend_do_fcall_prepared(
                 // frame, named as itself with the closure its object, and
                 // its arguments are an internal caller's (no
                 // `strict_types`, no "called in" in their errors).
-                if matches!(&pending.func, crate::func::Func::User(_))
-                    && pending
-                        .magic_name()
-                        .is_some_and(|m| m.eq_ignore_ascii_case(b"__invoke"))
-                    && !pending.is_magic_trampoline()
-                {
+                if closure_invoke {
                     rec.name = ZStr::from("__invoke");
                     rec.class = Some(ZStr::from("Closure"));
                     rec.has_this = true;
                     rec.via_handler = true;
                     pending.strict = false;
                     vm.current_execute_data = call;
-                    if let Some(c) = &pending.closure {
+                    if let Some(c) = pending.invoked() {
                         set_frame_this(call, c.clone());
                         (*call).add_call_flag(crate::vm_stack::call_info::RELEASE_THIS);
                     }
@@ -29880,10 +29929,18 @@ unsafe fn zend_yield_handler<const T1: u8, const T2: u8>(
         (*ex).opline = opline.cast();
         let g = running_generator(ex).clone();
         if crate::generator::is_forced_close(&g) {
-            return Err(vm.throw_error(
+            // `zend_yield_in_closed_generator_helper`: the operands freed.
+            let t = vm.throw_error(
                 "Error",
                 "Cannot yield from finally in a force-closed generator",
-            ));
+            );
+            if T2 != IS_UNUSED {
+                free_op::<T2>(operand::<T2>(ex, opline, (*opline).op2));
+            }
+            if T1 != IS_UNUSED {
+                free_op::<T1>(operand::<T1>(ex, opline, (*opline).op1));
+            }
+            return Err(t);
         }
         let value = if T1 == IS_UNUSED {
             Value::Null
@@ -30114,6 +30171,98 @@ pub(crate) fn zend_internal_caller(vm: &Vm, name: &[u8]) -> Option<*mut ExecuteD
             _ => return None,
         }
         (!prev.is_null()).then_some(prev)
+    }
+}
+
+/// Whether `call`, made by an internal function (`array_map([$f,
+/// '__invoke'], ...)`, `ReflectionMethod::invoke()`), is a closure's called
+/// through `Closure::__invoke`, whose own frame is not there yet
+/// (`ZEND_DO_FCALL` has pushed it for `$f->__invoke()`).
+pub(crate) fn calls_closure_invoke(vm: &Vm, call: &crate::vm::PendingCall) -> bool {
+    let cur = vm.current_execute_data;
+    if call.is_magic_trampoline()
+        || !call
+            .magic_name()
+            .is_some_and(|m| m.eq_ignore_ascii_case(b"__invoke"))
+    {
+        return false;
+    }
+    // SAFETY: `EG(current_execute_data)` is a live frame, or null with none
+    // running (a shutdown function); its `func` one of the records, whose
+    // first byte is its type.
+    unsafe {
+        cur.is_null()
+            || *(*cur).func.cast::<u8>() != PREPARED_CALL
+            || !(&*(*cur).func.cast::<PreparedCall>()).via_handler
+    }
+}
+
+/// Makes `call` from a frame of the internal method `Closure::__invoke`
+/// (`zend_get_closure_invoke_method`, `ZEND_METHOD(Closure, __invoke)`),
+/// which backtraces show.
+pub(crate) fn in_closure_invoke_frame(
+    vm: &mut Vm,
+    call: crate::vm::PendingCall,
+    run: impl FnOnce(&mut Vm, crate::vm::PendingCall) -> VmResult<Value>,
+) -> VmResult<Value> {
+    use crate::vm_stack::{call_info, CALL_FRAME_SLOT};
+    let mut rec = PreparedCall {
+        via_handler: true,
+        ty: PREPARED_CALL,
+        params: call.func.params().to_vec(),
+        name: ZStr::from("__invoke"),
+        class: Some(ZStr::from("Closure")),
+        has_this: true,
+        call: None,
+        trampoline: false,
+    };
+    let n = call.args.len();
+    let mut named = php_runtime::ZArray::new();
+    for (name, v) in call.named() {
+        named
+            .make_mut()
+            .insert(php_runtime::ArrayKey::Str(name.clone()), v.clone());
+    }
+    // SAFETY: the frame has room for the `n` arguments, holds its own
+    // references, and is popped before `rec` goes.
+    unsafe {
+        let stack = crate::vm_stack::current();
+        #[allow(clippy::cast_possible_truncation)]
+        let frame = (*stack).push_call_frame(
+            CALL_FRAME_SLOT + n,
+            call_info::TOP | call_info::FUNCTION,
+            (&raw mut rec).cast_const().cast(),
+            n as u32,
+            0,
+        );
+        for (i, v) in call.args.iter().enumerate() {
+            ptr::write(ExecuteData::var_num(frame, i), v.clone());
+        }
+        if !named.is_empty() {
+            ptr::write(
+                ptr::addr_of_mut!((*frame).extra_named_params).cast::<php_runtime::ZArray>(),
+                named,
+            );
+            (*frame).add_call_flag(call_info::HAS_EXTRA_NAMED_PARAMS);
+        }
+        if let Some(c) = call.invoked() {
+            set_frame_this(frame, c.clone());
+            (*frame).add_call_flag(call_info::RELEASE_THIS);
+        }
+        let caller = vm.current_execute_data;
+        (*frame).prev_execute_data = caller;
+        vm.current_execute_data = frame;
+        let saved_stack = std::mem::replace(&mut vm.vm_stack, stack);
+        let r = run(vm, call);
+        vm.vm_stack = saved_stack;
+        vm.current_execute_data = caller;
+        for i in 0..n {
+            ptr::drop_in_place(ExecuteData::var_num(frame, i));
+        }
+        free_extra_named_params(frame);
+        release_this(frame);
+        (*stack).free_call_frame(frame);
+        r
     }
 }
 
