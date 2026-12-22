@@ -3739,13 +3739,59 @@ fn build_class(
 /// two buffers (the lower-case copy and the string made of it) for a
 /// key the table is searched by as bytes.
 pub(crate) fn with_lc<R>(name: &[u8], f: impl FnOnce(&[u8]) -> R) -> R {
-    let mut buf = [0u8; 128];
-    if let Some(lc) = buf.get_mut(..name.len()) {
-        lc.copy_from_slice(name);
-        lc.make_ascii_lowercase();
-        f(lc)
-    } else {
-        f(&name.to_ascii_lowercase())
+    let mut buf = [std::mem::MaybeUninit::<u8>::uninit(); 128];
+    match buf.get_mut(..name.len()) {
+        Some(lc) => f(lower_into(name, lc)),
+        None => f(&name.to_ascii_lowercase()),
+    }
+}
+
+/// `name` lower-cased (ASCII) into `out`, eight bytes at a time.
+#[inline]
+fn lower_into<'b>(name: &[u8], out: &'b mut [std::mem::MaybeUninit<u8>]) -> &'b [u8] {
+    /// The letters `A` to `Z` of a word's bytes with bit 5 set.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // the loop's body
+    fn lower_word(w: u64) -> u64 {
+        const ONES: u64 = 0x0101_0101_0101_0101;
+        let low = w & (0x7f * ONES);
+        // Bit 7 of each byte: at or above `A`, and not above `Z`.
+        let from_a = low + (0x80 - 0x41) * ONES;
+        let past_z = low + (0x80 - 0x5b) * ONES;
+        w | (((from_a & !past_z & !w) & (0x80 * ONES)) >> 2)
+    }
+    assert_eq!(name.len(), out.len());
+    let (words, rest) = name.as_chunks::<8>();
+    let (out_words, out_rest) = out.as_chunks_mut::<8>();
+    for (w, o) in words.iter().zip(out_words) {
+        *o = lower_word(u64::from_ne_bytes(*w))
+            .to_ne_bytes()
+            .map(std::mem::MaybeUninit::new);
+    }
+    for (c, o) in rest.iter().zip(out_rest) {
+        o.write(c.to_ascii_lowercase());
+    }
+    // SAFETY: every byte of `out` was written: it is as long as `name`.
+    unsafe { &*(std::ptr::from_ref::<[std::mem::MaybeUninit<u8>]>(out) as *const [u8]) }
+}
+
+#[cfg(test)]
+mod with_lc_tests {
+    /// Every byte value at every place of a word and of its rest, and names
+    /// at the ends of the stack buffer.
+    #[test]
+    fn lowers_as_ascii_lowercase() {
+        for c in 0..=255u8 {
+            for i in 0..11 {
+                let mut name = *b"Ab@[`{Zz\\x9";
+                name[i] = c;
+                super::with_lc(&name, |lc| assert_eq!(lc, name.to_ascii_lowercase()));
+            }
+        }
+        for n in [0, 7, 8, 127, 128, 129, 300] {
+            let name = b"Name\\Space_\xC3X".repeat(30)[..n].to_vec();
+            super::with_lc(&name, |lc| assert_eq!(lc, name.to_ascii_lowercase()));
+        }
     }
 }
 
