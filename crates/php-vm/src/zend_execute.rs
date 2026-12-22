@@ -22395,16 +22395,21 @@ impl OpBody for New {
         // plain user class with pre-resolved defaults and either no constructor
         // or a public user constructor on C's ops): bypasses `Rc<Class>` lookup
         // clone, `RefCell::borrow()` on `cls.defaults`, `vm.instantiate`,
-        // `vm.constructor_call`, and `PendingCall` construction/drop.
+        // `vm.constructor_call`, and `PendingCall` construction/drop. The
+        // same for `new $class(...)` (`Z_CE_P(EX_VAR(op1))`, the class
+        // `ZEND_FETCH_CLASS` found: see `class_of_var`).
         // SAFETY: the trait's contract.
         unsafe {
-            if (*opline).op1_type == IS_CONST {
-                let cache = (*ex)
-                    .run_time_cache
-                    .cast::<u8>()
-                    .add((*opline).op2 as usize)
-                    .cast::<usize>();
-                let raw = *cache;
+            if (*opline).op1_type != IS_UNUSED {
+                let raw = if (*opline).op1_type == IS_CONST {
+                    *(*ex)
+                        .run_time_cache
+                        .cast::<u8>()
+                        .add((*opline).op2 as usize)
+                        .cast::<usize>()
+                } else {
+                    *ex_var(ex, (*opline).op1).cast::<usize>()
+                };
                 if php_runtime::hint::expected(raw != 0) {
                     let cls_ptr = raw as *const crate::class::Class;
                     let cls = &*cls_ptr;
