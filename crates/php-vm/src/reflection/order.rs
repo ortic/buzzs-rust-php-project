@@ -111,7 +111,7 @@ fn static_decl_attrs(vm: &Vm, class: &ZStr, name: &ZStr) -> Vec<AttributeInfo> {
 pub(crate) fn find_prop(vm: &Vm, c: &Rc<Class>, name: &[u8]) -> Option<PropMeta> {
     let key = ZStr::from(name);
     let internal = |pi: &PropInfo| {
-        vm.find_class(pi.class.as_bytes())
+        vm.find_class_named(&pi.class)
             .is_some_and(|d| d.flags & crate::class::cflags::INTERNAL != 0 || d.is_enum())
     };
     if let Some(pi) = c.prop_map.get(&key) {
@@ -299,7 +299,7 @@ pub(crate) fn consts(c: &Rc<Class>) -> Vec<Rc<ClassConst>> {
     }
     order
         .iter()
-        .filter_map(|n| c.find_const(n.as_bytes()).cloned())
+        .filter_map(|n| c.find_const(&n).cloned())
         .collect()
 }
 

@@ -461,7 +461,7 @@ impl RuntimeContext for Vm {
                 None => {
                     if let Some(pi) = pi {
                         if let Some(ty) = &pi.ty {
-                            let decl = self.find_class(pi.class.as_bytes());
+                            let decl = self.find_class_named(&pi.class);
                             let s = ty.display(
                                 decl.as_ref().map(|c| &c.name),
                                 decl.as_ref().and_then(|c| c.parent_name()),
@@ -789,7 +789,7 @@ impl Vm {
         if !cls.is_enum() {
             return Ok(EnumCaseLookup::NotAnEnum);
         }
-        let Some(c) = cls.find_const(case.as_bytes()).cloned() else {
+        let Some(c) = cls.find_const(&case).cloned() else {
             return Ok(EnumCaseLookup::UndefinedCase);
         };
         if !c.is_case {

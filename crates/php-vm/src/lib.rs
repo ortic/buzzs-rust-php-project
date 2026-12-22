@@ -29,6 +29,7 @@ pub mod bytecode_cache;
 mod call;
 mod callstats;
 pub mod class;
+pub mod class_table;
 mod classlink;
 mod closure;
 pub mod compiler;

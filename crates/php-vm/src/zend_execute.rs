@@ -6434,7 +6434,7 @@ unsafe fn zend_fetch_class_handler<const T2: u8>(
                 // (`instanceof`'s, with `ZEND_FETCH_CLASS_SILENT`: a missing
                 // class is `NULL`, no error).
                 php_runtime::Kind::Str(s) if (*opline).op1 & FETCH_CLASS_NO_AUTOLOAD != 0 => {
-                    match vm.find_class(s.as_bytes()) {
+                    match vm.find_class_named(s) {
                         Some(c) => Ok(c),
                         None if (*opline).op1 & FETCH_CLASS_SILENT != 0 => {
                             free_op::<T2>(p);
@@ -10345,7 +10345,7 @@ unsafe fn prop_cache_fill_at(
                 // "Accessing static property %s::$%s as non static", then
                 // `ZEND_DYNAMIC_PROPERTY_OFFSET` without the cache): every
                 // access is the slow path's, which gives the notice.
-                if cls.find_static(name.as_bytes()).is_some() {
+                if cls.find_static(&name).is_some() {
                     return None;
                 }
                 if write && cls.magic.set.is_some() {
@@ -11077,7 +11077,7 @@ unsafe fn zend_instanceof_handler<const T1: u8, const SB: u8>(
                 let mut ce = *cache as *const crate::class::Class;
                 if ce.is_null() {
                     let lc = rt_constant(opline, (*opline).op2).add(1);
-                    if let Some(c) = (*lc).as_str().and_then(|n| vm.find_class(n.as_bytes())) {
+                    if let Some(c) = (*lc).as_str().and_then(|n| vm.find_class_named(n)) {
                         ce = std::rc::Rc::as_ptr(&c);
                         *cache = ce as usize;
                     }
@@ -12105,10 +12105,7 @@ unsafe fn zend_fetch_class_constant_handler(
             && !v.is_reference()
             && !v.is_undef()
             && (cfg!(target_pointer_width = "64") || !matches!(v.ty(), ty::LONG | ty::DOUBLE))
-            && (plain
-                || cls
-                    .find_const(name.as_bytes())
-                    .is_some_and(|c| !c.is_deprecated()))
+            && (plain || cls.find_const(&name).is_some_and(|c| !c.is_deprecated()))
         {
             *cache = ptr::read(std::ptr::from_ref(&v).cast::<u8>().add(8).cast::<u32>()) as usize;
             *cache.add(1) = ptr::read(std::ptr::from_ref(&v).cast::<u64>()) as usize;
@@ -12159,7 +12156,7 @@ unsafe fn plain_class_constant(
     if cls.is_trait() || name.as_bytes() == b"class" {
         return None;
     }
-    let c = cls.find_const(name.as_bytes())?;
+    let c = cls.find_const(&name)?;
     if c.is_case || !c.attributes.is_empty() || c.flags & flags::DEPRECATED != 0 {
         return None;
     }
@@ -12207,7 +12204,7 @@ unsafe fn class_constant_of(
     unsafe {
         if cls.is_trait() {
             // An accessible constant of a trait: only through a using class.
-            if let Some(c) = cls.find_const(name.as_bytes()) {
+            if let Some(c) = cls.find_const(&name) {
                 let accessible = c.flags & crate::func::flags::VISIBILITY
                     == crate::func::flags::PUBLIC
                     || frame_scope(vm, ex).is_some_and(|s| std::rc::Rc::ptr_eq(&s, cls));
@@ -12243,7 +12240,7 @@ unsafe fn class_constant_of(
         // `zend_update_class_constant`: an unevaluated constant evaluated
         // without marking it visited (a nested read names the inner one).
         if cls
-            .find_const(name.as_bytes())
+            .find_const(&name)
             .is_some_and(|c| !c.is_case && c.value.borrow().is_none())
         {
             vm.update_class_constant(cls, name)?;
@@ -12302,10 +12299,7 @@ unsafe fn zend_fetch_class_constant_scope_handler<const T1: u8>(
         }
         let v = class_constant_of(vm, ex, &cls, &name)?;
         if !cls.is_trait() && !v.is_reference() && !v.is_undef() {
-            if let Some(c) = cls
-                .find_const(name.as_bytes())
-                .filter(|c| !c.is_deprecated())
-            {
+            if let Some(c) = cls.find_const(&name).filter(|c| !c.is_deprecated()) {
                 if c.value.try_borrow().is_ok_and(|b| b.is_some()) {
                     *cache = std::rc::Rc::as_ptr(&cls) as usize;
                     *cache.add(1) = std::rc::Rc::as_ptr(c) as usize;
@@ -15040,7 +15034,7 @@ unsafe fn zend_init_fcall_miss(vm: &mut Vm, ex: *mut ExecuteData, opline: *const
             unreachable!("INIT_FCALL names its function");
         };
         if *slot == 0 {
-            let fbc: *const u8 = match user_function(vm, name.as_bytes()) {
+            let fbc: *const u8 = match user_function(vm, name) {
                 Some(f) => f.cast(),
                 None => internal_function(vm, name).cast(),
             };
@@ -15107,7 +15101,7 @@ unsafe fn zend_init_fcall_by_name_handler<const NS: bool>(
             let php_runtime::Kind::Str(name) = (*lc).kind() else {
                 unreachable!("INIT_FCALL_BY_NAME names its function");
             };
-            fbc = match user_function(vm, name.as_bytes()) {
+            fbc = match user_function(vm, name) {
                 Some(f) => f,
                 None => {
                     // A function without C's ops, or an internal one: its
@@ -15406,7 +15400,7 @@ unsafe fn zend_type_check_handler<const T1: u8, const SB: u8>(
 
 /// The op array on C's ops of user function `lc` (`EG(function_table)`'s
 /// entry), if it has one.
-fn user_function(vm: &Vm, lc: &[u8]) -> Option<*const OpArray> {
+fn user_function(vm: &Vm, lc: &ZStr) -> Option<*const OpArray> {
     match vm.functions.get(lc) {
         Some(crate::func::Func::User(u)) => u
             .code

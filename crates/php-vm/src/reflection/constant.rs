@@ -18,8 +18,7 @@ use std::rc::Rc;
 
 /// The declaring class of a constant.
 fn decl_of(vm: &Vm, cls: &Rc<Class>, c: &ClassConst) -> Rc<Class> {
-    vm.find_class(c.class.as_bytes())
-        .unwrap_or_else(|| cls.clone())
+    vm.find_class_named(&c.class).unwrap_or_else(|| cls.clone())
 }
 
 /// Evaluates a class constant (`zend_update_class_constant`).
@@ -106,7 +105,7 @@ fn rcc_construct(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         }
     };
     let n = str_arg(a, 1);
-    let Some(cc) = c.find_const(n.as_bytes()).cloned() else {
+    let Some(cc) = c.find_const(&n).cloned() else {
         return Err(rexc(
             vm,
             &format!(

@@ -324,7 +324,7 @@ fn constant_class(vm: &mut Vm, name: &[u8], silent: bool) -> VmResult<Option<Rc<
 fn const_accessible(vm: &Vm, c: &crate::class::ClassConst) -> bool {
     match c.flags & flags::VISIBILITY {
         flags::PUBLIC => true,
-        vis => match (vm.scope(), vm.find_class(c.class.as_bytes())) {
+        vis => match (vm.scope(), vm.find_class_named(&c.class)) {
             (Some(s), Some(d)) if vis == flags::PRIVATE => Rc::ptr_eq(&s, &d),
             (Some(s), Some(d)) => s.is_subclass_of(&d) || d.is_subclass_of(&s),
             _ => false,
@@ -367,10 +367,7 @@ fn constant_fn(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         };
         // Trait constants are only reachable through a using class; the
         // undefined/visibility errors come first.
-        if c.is_trait()
-            && c.find_const(cn.as_bytes())
-                .is_some_and(|k| const_accessible(vm, k))
-        {
+        if c.is_trait() && c.find_const(&cn).is_some_and(|k| const_accessible(vm, k)) {
             return Err(vm.make_throw(
                 "Error",
                 &format!(
@@ -472,7 +469,7 @@ fn class_arg(vm: &mut Vm, v: &Value, autoload: bool) -> VmResult<Option<Rc<Class
             if autoload {
                 vm.lookup_class(s)
             } else {
-                Ok(vm.find_class(s.as_bytes()))
+                Ok(vm.find_class_named(s))
             }
         }
         _ => Ok(None),
@@ -1088,7 +1085,7 @@ fn class_exists_kind(vm: &mut Vm, a: &Args, pred: fn(&Class) -> bool) -> VmResul
     let c = if autoload {
         vm.lookup_class(&name)?
     } else {
-        vm.find_class(name.as_bytes())
+        vm.find_class_named(&name)
     };
     Ok(Value::Bool(c.is_some_and(|c| pred(&c))))
 }

@@ -128,6 +128,20 @@ impl NameQuery for [u8] {
     }
 }
 
+impl<Q: NameQuery + ?Sized> NameQuery for &Q {
+    #[inline]
+    fn get_in<'m, V>(&self, m: &'m Table<V>) -> Option<(&'m NameKey, &'m V)> {
+        (**self).get_in(m)
+    }
+    #[inline]
+    fn get_mut_in<'m, V>(&self, m: &'m mut Table<V>) -> Option<&'m mut V> {
+        (**self).get_mut_in(m)
+    }
+    fn remove_in<V>(&self, m: &mut Table<V>) -> Option<V> {
+        (**self).remove_in(m)
+    }
+}
+
 impl<const N: usize> NameQuery for [u8; N] {
     fn get_in<'m, V>(&self, m: &'m Table<V>) -> Option<(&'m NameKey, &'m V)> {
         self.as_slice().get_in(m)

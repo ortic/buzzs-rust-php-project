@@ -273,7 +273,7 @@ fn const_eval(vm: &Vm, e: &php_parser::ast::Expr, scope: Option<&Rc<Class>>) -> 
                 b"parent" => scope?.parent.clone()?,
                 _ => vm.find_class(&cn.name)?,
             };
-            let cc = cls.find_const(&id.name)?;
+            let cc = cls.find_const(&*id.name)?;
             let v = cc.value.borrow().clone();
             match v {
                 Some(v) => Some(v),

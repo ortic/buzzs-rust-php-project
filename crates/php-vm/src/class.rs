@@ -3,7 +3,7 @@
 //! Classes: compiled declarations and linked runtime class entries.
 
 use crate::func::{Func, Method, UserFunction};
-pub use crate::name_map::NameMap;
+pub use crate::name_map::{NameMap, NameQuery};
 use crate::opcode::Code;
 pub use crate::resetcell::ResetCell;
 use crate::types::TypeDecl;
@@ -837,12 +837,12 @@ impl Class {
         self.magic.destruct.is_some() || self.hooks.as_ref().is_some_and(|h| h.destruct.is_some())
     }
 
-    pub fn find_const(&self, name: &[u8]) -> Option<&Rc<ClassConst>> {
+    pub fn find_const<Q: NameQuery + ?Sized>(&self, name: &Q) -> Option<&Rc<ClassConst>> {
         self.const_map.get(name).map(|&i| &self.consts[i])
     }
 
     /// Finds a static property.
-    pub fn find_static(&self, name: &[u8]) -> Option<&StaticProp> {
+    pub fn find_static<Q: NameQuery + ?Sized>(&self, name: &Q) -> Option<&StaticProp> {
         self.static_map.get(name).map(|&i| &self.static_props[i])
     }
 

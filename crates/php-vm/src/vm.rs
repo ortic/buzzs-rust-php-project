@@ -4575,7 +4575,7 @@ pub struct Vm {
     pub functions: NameMap<Func>,
     /// Classes by lower-case name (`EG(class_table)`, a [`NameMap`]).
     /// Every change to it is counted ([`Versioned`]).
-    pub classes: Versioned<NameMap<Rc<Class>>>,
+    pub classes: Versioned<crate::class_table::ClassTable>,
     /// Class declaration order (lower-case names) for `get_declared_classes`.
     /// Every change to it is counted ([`Versioned`]).
     pub class_order: Versioned<Vec<ZStr>>,

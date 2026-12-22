@@ -76,7 +76,12 @@ impl Vm {
     fn class_by_name(&self, name: &ZStr) -> Option<Rc<Class>> {
         // (Lower-cased on the stack: a protected property's access check
         // looks its declaring class up on every miss of the cache.)
-        crate::classlink::with_lc(name.as_bytes(), |lc| self.classes.get(lc).cloned())
+        if let Some(c) = self.classes.known(name) {
+            return Some(c.clone());
+        }
+        let c = crate::classlink::with_lc(name.as_bytes(), |lc| self.classes.get(lc).cloned())?;
+        self.classes.remember(name, &c);
+        Some(c)
     }
 
     /// Borrowed property visibility lookup (`zend_get_property_info` order):
@@ -760,7 +765,7 @@ impl Vm {
                 if std::ptr::eq(s, cls) || !cls.is_subclass_of(s) {
                     return None;
                 }
-                s.find_static(name.as_bytes())
+                s.find_static(&name)
                     .filter(|p| {
                         p.flags & flags::PRIVATE != 0
                             && p.class.eq_ignore_ascii_case(s.name.as_bytes())
@@ -770,10 +775,9 @@ impl Vm {
         } else {
             None
         };
-        let Some((sflags, sclass)) = parent_private.or_else(|| {
-            cls.find_static(name.as_bytes())
-                .map(|p| (p.flags, p.class.clone()))
-        }) else {
+        let Some((sflags, sclass)) =
+            parent_private.or_else(|| cls.find_static(&name).map(|p| (p.flags, p.class.clone())))
+        else {
             return Ok(false);
         };
         let in_scope = scope
@@ -938,7 +942,7 @@ impl Vm {
         cell: &Rc<std::cell::RefCell<Value>>,
         sw: StaticWrite,
     ) -> VmResult<bool> {
-        let Some(sp) = cls.find_static(name.as_bytes()) else {
+        let Some(sp) = cls.find_static(&name) else {
             return Ok(false);
         };
         if sp.flags & flags::SET_MASK == 0 || self.static_has_set_access(sp) {
@@ -982,7 +986,7 @@ impl Vm {
             return true;
         }
         if sp.flags & flags::SET_PROTECTED != 0 {
-            if let Some(d) = self.find_class(sp.class.as_bytes()) {
+            if let Some(d) = self.find_class_named(&sp.class) {
                 return s.is_subclass_of(&d) || d.is_subclass_of(&s);
             }
         }
@@ -1693,7 +1697,7 @@ impl Vm {
         if cls.hooks.is_some()
             || cls.prop_map.contains_key(name)
             || name.as_bytes().first() == Some(&0)
-            || cls.find_static(name.as_bytes()).is_some()
+            || cls.find_static(&name).is_some()
             || self.has_magic(o, name, G_GET)
             || !object::data(o).not_lazy()
         {

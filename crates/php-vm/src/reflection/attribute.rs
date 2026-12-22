@@ -102,7 +102,7 @@ pub(crate) fn attributes_array_decl(
         let found = if cached.is_some() {
             cached
         } else if frameless {
-            match vm.find_class(n.as_bytes()) {
+            match vm.find_class_named(n) {
                 Some(c) => Some(c),
                 None => return decline(),
             }

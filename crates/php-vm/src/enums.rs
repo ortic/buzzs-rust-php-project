@@ -26,7 +26,7 @@ impl Vm {
     /// php-src, the case constant's value is the only owner of the object
     /// (so `debug_zval_dump(Foo::Bar)` shows refcount 2).
     pub(crate) fn enum_case(&mut self, cls: &Rc<Class>, name: &ZStr) -> VmResult<Value> {
-        let Some(c) = cls.find_const(name.as_bytes()) else {
+        let Some(c) = cls.find_const(&name) else {
             return Err(self.make_throw(
                 "Error",
                 &format!(

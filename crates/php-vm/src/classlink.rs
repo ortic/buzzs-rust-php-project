@@ -76,6 +76,9 @@ pub(crate) fn build_magic(methods: &NameMap<Rc<Method>>) -> Magic {
 impl Vm {
     /// Looks up a class, autoloading it if needed.
     pub fn lookup_class(&mut self, name: &ZStr) -> VmResult<Option<Rc<Class>>> {
+        if let Some(c) = self.known_class(name) {
+            return Ok(Some(c));
+        }
         let bytes = name
             .as_bytes()
             .strip_prefix(b"\\")
@@ -85,6 +88,7 @@ impl Vm {
             note_lookup(lc, c.as_ref());
             c
         }) {
+            self.classes.remember(name, &c);
             return Ok(Some(c));
         }
         // `zend_lookup_class_ex`: a class being linked sits unlinked in the
@@ -112,6 +116,29 @@ impl Vm {
         let c = self.classes.get(lc)?;
         note_lookup(lc.as_bytes(), Some(c));
         Some(c.clone())
+    }
+
+    /// The class the table remembers for `name` ([`ClassTable::known`]):
+    /// not asked while the lookups of a link are recorded.
+    ///
+    /// [`ClassTable::known`]: crate::class_table::ClassTable::known
+    #[inline]
+    fn known_class(&self, name: &ZStr) -> Option<Rc<Class>> {
+        self.classes
+            .known(name)
+            .filter(|_| !logging_enabled())
+            .cloned()
+    }
+
+    /// [`Vm::find_class`] of a string: a class asked for again by the name
+    /// it was declared with is found without lower-casing it.
+    pub fn find_class_named(&self, name: &ZStr) -> Option<Rc<Class>> {
+        if let Some(c) = self.known_class(name) {
+            return Some(c);
+        }
+        let c = self.find_class(name.as_bytes())?;
+        self.classes.remember(name, &c);
+        Some(c)
     }
 
     /// Looks up a class without autoloading.
@@ -351,7 +378,7 @@ impl Vm {
         if name.as_bytes() == b"class" {
             return Ok(Value::Str(cls.name.clone()));
         }
-        let Some(c) = cls.find_const(name.as_bytes()).cloned() else {
+        let Some(c) = cls.find_const(&name).cloned() else {
             return Err(self.make_throw(
                 "Error",
                 &format!(
@@ -364,7 +391,7 @@ impl Vm {
         // Visibility.
         if c.flags & flags::VISIBILITY != flags::PUBLIC {
             let scope = self.scope();
-            let decl = self.find_class(c.class.as_bytes());
+            let decl = self.find_class_named(&c.class);
             let ok = match (c.flags & flags::VISIBILITY, &scope, &decl) {
                 (flags::PRIVATE, Some(s), Some(d)) => Rc::ptr_eq(s, d),
                 (flags::PROTECTED, Some(s), Some(d)) => s.is_subclass_of(d) || d.is_subclass_of(s),
@@ -406,7 +433,7 @@ impl Vm {
             c.evaluating.set(true);
         }
         let decl = self
-            .find_class(c.class.as_bytes())
+            .find_class_named(&c.class)
             .unwrap_or_else(|| cls.clone());
         let r = self.eval_const_expr(&c.expr, Some(&decl));
         if mark {
@@ -547,7 +574,7 @@ impl Vm {
     fn static_prop_miss(&mut self, cls: &Rc<Class>, name: &ZStr) -> VmResult<StaticProp> {
         if let Some(pi) = cls.prop_map.get(name) {
             let scope = self.scope();
-            let mut decl = self.find_class(pi.class.as_bytes());
+            let mut decl = self.find_class_named(&pi.class);
             if pi.flags & flags::PROTECTED != 0 {
                 while let Some(parent) = decl.as_ref().and_then(|d| d.parent.clone()) {
                     if parent.prop_map.get(name).is_some_and(|p| {
@@ -602,7 +629,7 @@ impl Vm {
         cls: &Rc<Class>,
         name: &ZStr,
     ) -> VmResult<Option<Rc<RefCell<Value>>>> {
-        if let Some(sp) = cls.find_static(name.as_bytes()) {
+        if let Some(sp) = cls.find_static(&name) {
             if sp.flags & flags::VISIBILITY == flags::PUBLIC {
                 return self.static_prop_slot(cls, name, sp).map(Some);
             }
@@ -618,7 +645,7 @@ impl Vm {
         name: &ZStr,
     ) -> VmResult<Option<Rc<RefCell<Value>>>> {
         let Some(sp) = cls
-            .find_static(name.as_bytes())
+            .find_static(&name)
             .cloned()
             .or_else(|| inherited_private_static(cls, name.as_bytes()))
         else {
@@ -671,7 +698,7 @@ impl Vm {
         // caller, not the VM); misses (instance-property visibility errors,
         // ancestors' private statics, undeclared) are cold.
         let missed;
-        let sp = if let Some(sp) = cls.find_static(name.as_bytes()) {
+        let sp = if let Some(sp) = cls.find_static(&name) {
             sp
         } else {
             missed = self.static_prop_miss(cls, name)?;
@@ -728,7 +755,7 @@ impl Vm {
             sp.initialized.set(true);
             if let Some(d) = &sp.default {
                 let decl = self
-                    .find_class(sp.class.as_bytes())
+                    .find_class_named(&sp.class)
                     .unwrap_or_else(|| cls.clone());
                 let v = self.eval_const_expr(d, Some(&decl))?;
                 *sp.cell.borrow_mut() = v;
@@ -903,7 +930,7 @@ impl Vm {
     /// Whether all dependencies of a declaration are available (for early
     /// binding).
     pub(crate) fn can_early_bind(&self, decl: &ClassDecl) -> bool {
-        let has = |n: &ZStr| self.find_class(n.as_bytes()).is_some();
+        let has = |n: &ZStr| self.find_class_named(n).is_some();
         decl.parent.as_ref().is_none_or(has)
             && decl.interfaces.iter().all(has)
             && decl.traits.iter().all(has)
@@ -917,9 +944,9 @@ impl Vm {
                 .iter()
                 .chain(decl.interfaces.iter())
                 .any(|base| {
-                    self.find_class(base.as_bytes()).is_some_and(|class| {
+                    self.find_class_named(base).is_some_and(|class| {
                         class
-                            .find_const(constant.name.as_bytes())
+                            .find_const(&constant.name)
                             .is_some_and(|proto| proto.ty.is_some())
                     })
                 });
@@ -932,7 +959,7 @@ impl Vm {
                         .any(|name| {
                             !matches!(name.as_bytes(), b"self" | b"parent" | b"static")
                                 && !name.eq_ignore_ascii_case(own)
-                                && self.find_class(name.as_bytes()).is_none()
+                                && self.find_class_named(name).is_none()
                         })
                     {
                         return true;
@@ -1003,11 +1030,7 @@ impl Vm {
                 }
             }
         }
-        let Some(parent) = decl
-            .parent
-            .as_ref()
-            .and_then(|p| self.find_class(p.as_bytes()))
-        else {
+        let Some(parent) = decl.parent.as_ref().and_then(|p| self.find_class_named(p)) else {
             return false;
         };
         for prop in &decl.props {
@@ -1028,7 +1051,7 @@ impl Vm {
                     !matches!(name.as_bytes(), b"self" | b"parent" | b"static")
                         && !name.eq_ignore_ascii_case(&own)
                 })
-                .any(|name| self.find_class(name.as_bytes()).is_none())
+                .any(|name| self.find_class_named(name).is_none())
             {
                 return true;
             }
@@ -1063,7 +1086,7 @@ impl Vm {
                 !other
                     && !special(n.as_bytes())
                     && !n.as_bytes().eq_ignore_ascii_case(&own)
-                    && self.find_class(n.as_bytes()).is_none()
+                    && self.find_class_named(n).is_none()
             };
             a.clone().any(|n| missing(n, names_ci(b.clone(), n)))
                 || b.clone().any(|n| missing(n, names_ci(a.clone(), n)))
@@ -1079,7 +1102,7 @@ impl Vm {
         traits: &[Rc<Class>],
     ) -> Result<TraitRules, String> {
         let find = |n: &ZStr| -> Result<usize, String> {
-            let Some(t) = self.find_class(n.as_bytes()).filter(|c| c.linked.get()) else {
+            let Some(t) = self.find_class_named(n).filter(|c| c.linked.get()) else {
                 return Err(format!("Could not find trait {n}"));
             };
             // `zend_check_trait_usage`.
@@ -1252,7 +1275,7 @@ impl Vm {
             let Some(n) = next else {
                 return Ok(());
             };
-            if self.find_class(n.as_bytes()).is_none() && unlinked_decl(n.as_bytes()).is_none() {
+            if self.find_class_named(&n).is_none() && unlinked_decl(n.as_bytes()).is_none() {
                 match self.lookup_class(&n) {
                     Ok(_) => {}
                     Err(Throw::Exception(e)) => {
@@ -1367,7 +1390,7 @@ impl Vm {
     /// Whether the parent, traits and interfaces a declaration names are
     /// all loaded: its dependency fetch then autoloads nothing.
     fn link_dependencies_loaded(&self, decl: &ClassDecl) -> bool {
-        let has = |n: &ZStr| self.find_class(n.as_bytes()).is_some();
+        let has = |n: &ZStr| self.find_class_named(n).is_some();
         decl.parent.as_ref().is_none_or(has)
             && decl.traits.iter().all(has)
             && decl.interfaces.iter().all(has)
@@ -1884,10 +1907,7 @@ impl Vm {
                             .as_ref()
                             .and_then(|g| g.class_name.as_ref())
                             .unwrap_or(&h.class);
-                        if self
-                            .find_class(name.as_bytes())
-                            .is_some_and(|c| c.is_trait())
-                        {
+                        if self.find_class_named(name).is_some_and(|c| c.is_trait()) {
                             pi.class.to_string_lossy()
                         } else {
                             name.to_string_lossy()

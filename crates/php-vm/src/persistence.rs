@@ -457,7 +457,7 @@ impl Vm {
     /// The first dependency of `decl` that is not declared
     /// (`preload_resolve_deps`): its kind and name.
     fn preload_missing_dependency(&self, decl: &ClassDecl) -> Option<(&'static str, ZStr)> {
-        let missing = |n: &ZStr| self.find_class(n.as_bytes()).is_none();
+        let missing = |n: &ZStr| self.find_class_named(n).is_none();
         if let Some(parent) = decl.parent.as_ref().filter(|&p| missing(p)) {
             return Some(("Unknown parent ", parent.clone()));
         }
@@ -901,7 +901,7 @@ impl Vm {
                     if class.flags & crate::class::cflags::INTERNAL != 0 {
                         self.internal_class_gen += 1;
                     }
-                    self.classes.entry(alias.clone()).or_insert(class);
+                    self.classes.insert(alias.clone(), class);
                     // Listed by `get_declared_classes()` under its key,
                     // after the preloaded classes (as php-src's table).
                     self.class_order.push(alias.clone());

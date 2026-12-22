@@ -150,7 +150,7 @@ impl Vm {
     /// `#[\Deprecated]` notice (`zend_deprecated_class_constant`).
     pub(crate) fn fetch_class_constant(&mut self, cls: &Rc<Class>, name: &ZStr) -> VmResult<Value> {
         let v = self.class_constant(cls, name)?;
-        let Some(c) = cls.find_const(name.as_bytes()).cloned() else {
+        let Some(c) = cls.find_const(&name).cloned() else {
             return Ok(v);
         };
         if !c
@@ -166,7 +166,7 @@ impl Vm {
             return Ok(v);
         }
         let decl = self
-            .find_class(c.class.as_bytes())
+            .find_class_named(&c.class)
             .unwrap_or_else(|| cls.clone());
         let r = self.deprecation_suffix(&c.attributes, Some(&decl));
         self.const_deprecation_guard.remove(&key);
@@ -365,12 +365,12 @@ pub(crate) fn check_override(cls: &Rc<Class>) -> Option<(String, u32)> {
             continue;
         }
         let in_parent = parent
-            .and_then(|p| p.find_const(c.name.as_bytes()))
+            .and_then(|p| p.find_const(&c.name))
             .is_some_and(|pc| pc.flags & flags::PRIVATE == 0);
         let in_iface = cls
             .interfaces
             .iter()
-            .any(|i| i.find_const(c.name.as_bytes()).is_some());
+            .any(|i| i.find_const(&c.name).is_some());
         if !in_parent && !in_iface {
             return Some((
                 format!(

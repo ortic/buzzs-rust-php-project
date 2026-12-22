@@ -60,7 +60,7 @@ pub(crate) fn interfaces_order(vm: &Vm, c: &Rc<Class>) -> Vec<Rc<Class>> {
     let mut direct: Vec<Rc<Class>> = decl
         .interfaces
         .iter()
-        .filter_map(|n| vm.find_class(n.as_bytes()))
+        .filter_map(|n| vm.find_class_named(n))
         .collect();
     if c.is_enum() {
         if let Some(u) = vm.find_class(b"UnitEnum") {
@@ -550,7 +550,7 @@ pub(crate) fn prop_value(
     let decl = meta.as_ref().map_or_else(
         || class.name.clone(),
         |p| {
-            vm.find_class(p.class.as_bytes())
+            vm.find_class_named(&p.class)
                 .map_or_else(|| p.class.clone(), |c| c.name.clone())
         },
     );
@@ -731,7 +731,7 @@ fn rc_get_constant(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 fn rc_has_constant(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let c = this_class(vm, a)?;
     let n = str_arg(a, 0);
-    Ok(Value::Bool(c.find_const(n.as_bytes()).is_some()))
+    Ok(Value::Bool(c.find_const(&n).is_some()))
 }
 
 fn rc_get_reflection_constants(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
@@ -749,7 +749,7 @@ fn rc_get_reflection_constants(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 fn rc_get_reflection_constant(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let c = this_class(vm, a)?;
     let n = str_arg(a, 0);
-    match c.find_const(n.as_bytes()).cloned() {
+    match c.find_const(&n).cloned() {
         Some(cc) => super::constant::class_constant_value(vm, &c, &cc, false),
         None => Ok(Value::Bool(false)),
     }
@@ -982,7 +982,7 @@ fn rc_get_static_property_value(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let c = this_class(vm, a)?;
     let n = str_arg(a, 0);
     update_class_constants(vm, &c)?;
-    let sp = c.find_static(n.as_bytes()).cloned();
+    let sp = c.find_static(&n).cloned();
     let visible = sp.as_ref().is_some_and(|s| {
         s.flags & flags::PRIVATE == 0 || s.class.eq_ignore_ascii_case(c.name.as_bytes())
     });
@@ -1021,7 +1021,7 @@ fn rc_set_static_property_value(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let c = this_class(vm, a)?;
     let n = str_arg(a, 0);
     update_class_constants(vm, &c)?;
-    let Some(sp) = c.find_static(n.as_bytes()).cloned() else {
+    let Some(sp) = c.find_static(&n).cloned() else {
         return Err(rexc(
             vm,
             &format!(
@@ -1155,7 +1155,7 @@ fn re_get_cases(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 fn re_get_case(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let c = this_class(vm, a)?;
     let n = str_arg(a, 0);
-    match c.find_const(n.as_bytes()).cloned() {
+    match c.find_const(&n).cloned() {
         Some(cc) if cc.is_case => super::constant::class_constant_value(vm, &c, &cc, true),
         Some(_) => Err(rexc(
             vm,
@@ -1171,9 +1171,7 @@ fn re_get_case(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 fn re_has_case(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let c = this_class(vm, a)?;
     let n = str_arg(a, 0);
-    Ok(Value::Bool(
-        c.find_const(n.as_bytes()).is_some_and(|cc| cc.is_case),
-    ))
+    Ok(Value::Bool(c.find_const(&n).is_some_and(|cc| cc.is_case)))
 }
 
 fn re_is_backed(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {

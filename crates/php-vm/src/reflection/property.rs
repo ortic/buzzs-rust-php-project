@@ -126,7 +126,7 @@ fn rp_construct(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     }
     let decl = match &meta {
         Some(p) => vm
-            .find_class(p.class.as_bytes())
+            .find_class_named(&p.class)
             .map_or_else(|| p.class.clone(), |x| x.name.clone()),
         None => c.name.clone(),
     };
@@ -312,7 +312,7 @@ fn rp_set_value(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         };
         let cell = static_cell(vm, &p)?;
         let c = p.class.clone();
-        let sp = c.find_static(p.name.as_bytes()).cloned();
+        let sp = c.find_static(&p.name).cloned();
         let v = match (&sp, sp.as_ref().and_then(|s| s.ty.clone())) {
             (Some(sp), Some(ty)) => coerce_static(vm, sp, &ty, v)?,
             _ => v,

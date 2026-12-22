@@ -1507,7 +1507,7 @@ impl Unserializer<'_> {
                     } else if let Some(ty) = pi.ty.clone() {
                         let mut inner = v.deref();
                         let was_int = inner.ty_in(php_runtime::tymask::LONG);
-                        let decl = vm.find_class(pi.class.as_bytes());
+                        let decl = vm.find_class_named(&pi.class);
                         let ctx = TypeCtx {
                             scope: decl.as_ref(),
                             called: Some(&cls),
@@ -1795,7 +1795,7 @@ impl Unserializer<'_> {
             return Ok(None);
         }
         self.cur.pos = end + 2;
-        let Some(c) = cls.find_const(case.as_bytes()).cloned() else {
+        let Some(c) = cls.find_const(&case).cloned() else {
             vm.docref(
                 E_WARNING,
                 &format!(

@@ -622,7 +622,7 @@ fn is_a_object(vm: &Vm, args: &[&Value], subclass_only: bool) -> Option<Value> {
     let cls = match first {
         Kind::Object(o) => crate::object::class_of(o),
         Kind::Str(name) if allow_string => {
-            let Some(c) = vm.find_class(name.as_bytes()) else {
+            let Some(c) = vm.find_class_named(name) else {
                 let bytes = name.as_bytes();
                 let bytes = bytes.strip_prefix(b"\\").unwrap_or(bytes);
                 if vm.autoloaders.is_empty()
