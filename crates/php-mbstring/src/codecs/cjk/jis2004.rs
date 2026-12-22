@@ -1052,15 +1052,17 @@ pub fn filt_wchar_jis2004(c: i32, filter: &mut Filter, out: &mut dyn Sink) {
     wchar_jis2004(c, filter, out, Variant::Iso2022Jp2004);
 }
 
-/// Emit an `ESC $ ( <f>` designation unless already in a JIS X 0213 plane.
+/// Emit the `ESC $ (` designation of a JIS X 0213 plane unless already in
+/// it: `Q` is plane 1 (status `0x200`), `P` plane 2 (`0x300`).
 fn designate_x0213(filter: &mut Filter, out: &mut dyn Sink, f: u8) {
-    if filter.status & 0xFF00 != 0x200 {
+    let plane = if f == b'P' { 0x300 } else { 0x200 };
+    if filter.status & 0xFF00 != plane {
         out.put(0x1B);
         out.put(i32::from(b'$'));
         out.put(i32::from(b'('));
         out.put(i32::from(f));
     }
-    filter.status = 0x200;
+    filter.status = plane;
 }
 
 /// Convert a JIS X 0213 plane 1 code (`0x2121..0x7EFF`) to the two output
@@ -1209,9 +1211,7 @@ fn wchar_jis2004_flush(filter: &mut Filter, out: &mut dyn Sink, to: Variant) {
     let k = filter.cache;
     filter.cache = 0;
 
-    // Note: like libmbfl, this only fires when no charset switch has been
-    // emitted yet (`status == 1` exactly), and its bound is `<=`.
-    if filter.status == 1 && k >= 0 && (k as usize) <= U2_LEN {
+    if filter.status & 0xF == 1 && k >= 0 && (k as usize) < U2_LEN {
         let s = i32::from(t::JISX0213_U2_FB_TBL[k as usize]);
         let (b1, b2) = match to {
             Variant::Sjis2004 => sjis_encode((s >> 8) & 0xFF, s & 0xFF),

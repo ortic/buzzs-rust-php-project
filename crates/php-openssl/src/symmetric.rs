@@ -18,6 +18,7 @@ struct CipherMode {
     set_tag_length_always: bool,
     set_tag_length_when_encrypting: bool,
     aad_supports_vector: bool,
+    aead_fixed_iv_len: bool,
 }
 
 impl CipherMode {
@@ -26,12 +27,19 @@ impl CipherMode {
         let mode = cipher.mode();
         let mut m = CipherMode::default();
         match mode {
-            cipher_mode::GCM | cipher_mode::CCM | cipher_mode::SIV | cipher_mode::OCB => {
+            cipher_mode::GCM
+            | cipher_mode::CCM
+            | cipher_mode::SIV
+            | cipher_mode::GCM_SIV
+            | cipher_mode::OCB => {
                 m.set_tag_length_always = mode == cipher_mode::OCB;
                 m.is_aead = true;
                 m.set_tag_length_when_encrypting = mode == cipher_mode::CCM;
                 m.is_single_run_aead = mode == cipher_mode::CCM;
                 m.aad_supports_vector = mode == cipher_mode::SIV;
+                // GCM-SIV takes only a nonce of 96 bits, but OpenSSL accepts
+                // any length and reads 12 bytes.
+                m.aead_fixed_iv_len = mode == cipher_mode::GCM_SIV;
             }
             _ => {
                 if cipher.nid() == ffi::NID_CHACHA20_POLY1305 {
@@ -113,6 +121,13 @@ impl OpenSsl {
         mode: CipherMode,
     ) -> Option<Vec<u8>> {
         if mode.is_aead {
+            if mode.aead_fixed_iv_len && iv.len() != required {
+                self.warn(format!(
+                    "IV passed is {} bytes long, cipher expects an IV of precisely {required} bytes",
+                    iv.len()
+                ));
+                return None;
+            }
             if ctx.ctrl(
                 ffi::EVP_CTRL_AEAD_SET_IVLEN,
                 i32::try_from(iv.len()).unwrap_or(i32::MAX),

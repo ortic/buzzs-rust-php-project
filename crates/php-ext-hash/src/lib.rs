@@ -209,6 +209,7 @@ fn hash_file(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         files::default_context().as_ref(),
         |chunk| {
             let _ = ctx.update(chunk);
+            true
         },
     )?;
     emit(vm, ctx.take_diagnostics())?;
@@ -245,6 +246,7 @@ fn hash_hmac_file(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         files::default_context().as_ref(),
         |chunk| {
             let _ = ctx.update(chunk);
+            true
         },
     )?;
     if read.is_none_or(|r| r.error) {
@@ -281,7 +283,7 @@ fn hash_update_stream(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     php_ext_streams::res::stream_arg(vm, a, 1)?;
     context::with_live(vm, a, 0, |_| ())?;
     let length = if a.has(2) { a.int(2) } else { -1 };
-    let data = files::read_stream(vm, a, 1, length)?;
+    let data = files::read_stream(vm, a, 1, length, || context::is_live(a, 0))?;
     context::with_live(vm, a, 0, |c| c.update(&data))?.map_err(|e| fail(vm, a, &e))?;
     Ok(Value::Int(i64::try_from(data.len()).unwrap_or(i64::MAX)))
 }
@@ -307,6 +309,7 @@ fn hash_update_file(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let mut data = Vec::new();
     let read = files::read_path(vm, path.as_bytes(), stream_context.as_ref(), |chunk| {
         data.extend_from_slice(chunk);
+        context::is_live(a, 0)
     })?;
     let Some(end) = read else {
         return Ok(Value::Bool(false));
@@ -472,6 +475,7 @@ fn file_digest(vm: &mut Vm, a: &Args, algo: &str) -> VmResult<Value> {
         files::default_context().as_ref(),
         |chunk| {
             let _ = ctx.update(chunk);
+            true
         },
     )?;
     // md5_file()/sha1_file() (unlike hash_file()) also fail when the

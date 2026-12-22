@@ -387,6 +387,8 @@ pub mod cipher_mode {
     pub const OCB: i32 = 0x10003;
     /// SIV.
     pub const SIV: i32 = 0x10004;
+    /// GCM-SIV (OpenSSL 3.2).
+    pub const GCM_SIV: i32 = 0x10005;
 }
 /// `NID_chacha20_poly1305`.
 pub const NID_CHACHA20_POLY1305: i32 = 1018;

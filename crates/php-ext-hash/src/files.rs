@@ -56,7 +56,7 @@ pub(crate) fn read_path(
     vm: &mut Vm,
     path: &[u8],
     context: Option<&ContextRef>,
-    mut sink: impl FnMut(&[u8]),
+    mut sink: impl FnMut(&[u8]) -> bool,
 ) -> VmResult<Option<ReadEnd>> {
     if path.is_empty() {
         return Err(vm.throw("ValueError", php_streams::open::EMPTY_PATH_ERROR));
@@ -69,7 +69,11 @@ pub(crate) fn read_path(
         let error = loop {
             match stream.read(&mut buf) {
                 Ok(0) => break false,
-                Ok(n) => sink(&buf[..n]),
+                Ok(n) => {
+                    if !sink(&buf[..n]) {
+                        break false;
+                    }
+                }
                 Err(_) => break true,
             }
         };
@@ -81,7 +85,15 @@ pub(crate) fn read_path(
 
 /// `hash_update_stream()`'s loop: reads up to `length` bytes (negative:
 /// until EOF) from the stream resource argument `n` in 1 KiB requests.
-pub(crate) fn read_stream(vm: &mut Vm, a: &Args, n: usize, length: i64) -> VmResult<Vec<u8>> {
+/// Stops once `live` says that the context of the hash is gone (a user
+/// wrapper or filter can finalize it).
+pub(crate) fn read_stream(
+    vm: &mut Vm,
+    a: &Args,
+    n: usize,
+    length: i64,
+    live: impl Fn() -> bool,
+) -> VmResult<Vec<u8>> {
     let cell = res::stream_arg(vm, a, n)?;
     let data = res::with_stream(vm, &cell, |s| {
         let mut out = Vec::new();
@@ -94,7 +106,7 @@ pub(crate) fn read_stream(vm: &mut Vm, a: &Args, n: usize, length: i64) -> VmRes
                 CHUNK
             };
             match s.read(&mut buf[..want]) {
-                Ok(got) if got > 0 => {
+                Ok(got) if got > 0 && live() => {
                     out.extend_from_slice(&buf[..got]);
                     if left > 0 {
                         left -= i64::try_from(got).unwrap_or(left);

@@ -57,8 +57,19 @@ pub(crate) fn new_object(vm: &mut Vm, ctx: HashContext) -> VmResult<Value> {
     Ok(Value::Object(o))
 }
 
-/// Runs `f` on the live (initialised, non-finalized) context of argument
-/// `n`, or throws `PHP_HASHCONTEXT_VERIFY`'s `TypeError`.
+/// Whether the context of argument `index` is initialised and not finalized.
+pub(crate) fn is_live(args: &Args, index: usize) -> bool {
+    let Owned::Object(obj) = args.at(index).into_owned() else {
+        return false;
+    };
+    object::internal::<HashObj, _>(&obj, |state| {
+        state.ctx.as_ref().is_some_and(|c| !c.is_finalized())
+    })
+    .unwrap_or(false)
+}
+
+/// Runs `op` on the live (initialised, non-finalized) context of argument
+/// `index`, or throws `PHP_HASHCONTEXT_VERIFY`'s `TypeError`.
 pub(crate) fn with_live<R>(
     vm: &mut Vm,
     args: &Args,
