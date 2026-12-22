@@ -10659,7 +10659,11 @@ unsafe fn prop_cache_write(
             return Ok(Err(value));
         };
         if (*cur).is_undef() {
-            if data.class.magic.set.is_some() || !data.not_lazy() {
+            // (`IS_PROP_UNINIT`: a typed property not set yet is written
+            // whatever `__set` the class has; one that was unset is not.)
+            let set =
+                data.class.magic.set.is_some() && (accept == u32::MAX || data.slot_unset(slot));
+            if set || !data.not_lazy() {
                 return Ok(Err(value));
             }
             let r = if used { Some(value.clone()) } else { None };
