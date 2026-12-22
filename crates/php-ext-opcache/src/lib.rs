@@ -2393,12 +2393,9 @@ fn store_shm_payload(vm: &mut Vm, shm: &Shm, script: &SharedScript, unit: &Compi
     let Some(fingerprint) = vm.compile_fingerprint() else {
         return;
     };
-    let Ok(image) = php_vm::bytecode_cache::encode(unit) else {
+    let Ok(payload) = php_vm::bytecode_cache::encode_after(&fingerprint.to_le_bytes(), unit) else {
         return;
     };
-    let mut payload = Vec::with_capacity(8 + image.len());
-    payload.extend_from_slice(&fingerprint.to_le_bytes());
-    payload.extend_from_slice(&image);
     shm.set_payload(script, &payload);
 }
 

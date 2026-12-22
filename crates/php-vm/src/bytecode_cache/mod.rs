@@ -36,17 +36,7 @@ pub fn format_id() -> String {
     )
 }
 
-/// Frames an encoded graph: the string table, the body.
-fn frame(w: Writer) -> Vec<u8> {
-    let (table, body) = w.finish();
-    let mut out = Vec::with_capacity(8 + table.len() + body.len());
-    out.extend_from_slice(&(table.len() as u64).to_le_bytes());
-    out.extend_from_slice(&table);
-    out.extend_from_slice(&body);
-    out
-}
-
-/// Splits an image made by [`frame`] into its string table and body.
+/// Splits an image made by [`Writer::finish`] into its string table and body.
 fn unframe(image: &[u8]) -> DResult<(&[u8], &[u8])> {
     let (table_len, rest) = image
         .split_first_chunk::<8>()
@@ -65,9 +55,17 @@ fn unframe(image: &[u8]) -> DResult<(&[u8], &[u8])> {
 /// When the unit holds a value without a compile-time form (an object,
 /// a resource or a reference); such a unit is not cached.
 pub fn encode(unit: &CompiledUnit) -> EResult<Vec<u8>> {
+    encode_after(&[], unit)
+}
+
+/// [`encode`]'s image after the bytes of `prefix`.
+///
+/// # Errors
+/// As [`encode`].
+pub fn encode_after(prefix: &[u8], unit: &CompiledUnit) -> EResult<Vec<u8>> {
     let mut w = Writer::new();
     graph::encode_unit(unit, &mut w)?;
-    Ok(frame(w))
+    Ok(w.finish(prefix))
 }
 
 /// Reads a unit written by [`encode`]. The result shares nothing with
@@ -93,7 +91,7 @@ pub fn decode(image: &[u8]) -> DResult<CompiledUnit> {
 pub fn encode_declarations(declarations: &PersistentDeclarations) -> EResult<Vec<u8>> {
     let mut w = Writer::new();
     graph::encode_declarations(declarations, &mut w)?;
-    Ok(frame(w))
+    Ok(w.finish(&[]))
 }
 
 /// Reads a preload image written by [`encode_declarations`]. The result

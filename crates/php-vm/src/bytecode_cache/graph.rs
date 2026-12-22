@@ -50,7 +50,7 @@ use std::rc::Rc;
 /// the id they were given.
 #[derive(Default)]
 struct Ids {
-    map: HashMap<usize, u32>,
+    map: rustc_hash::FxHashMap<usize, u32>,
     next: u32,
 }
 
@@ -567,7 +567,7 @@ struct Decoder<'r, 'a> {
     /// C's op arrays whose static variables are their function's, by the
     /// address of the code that holds them: each attached when the
     /// function whose code it is has been read (`static_variables_ptr`).
-    zend_pending: HashMap<usize, Box<ZendOpArray>>,
+    zend_pending: rustc_hash::FxHashMap<usize, Box<ZendOpArray>>,
 }
 
 impl<'r, 'a> Decoder<'r, 'a> {
@@ -581,7 +581,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
             attr_lists: Slots::default(),
             tables: Vec::new(),
             filled: Vec::new(),
-            zend_pending: HashMap::new(),
+            zend_pending: rustc_hash::FxHashMap::default(),
         }
     }
 

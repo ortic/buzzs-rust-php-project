@@ -17,7 +17,7 @@
 
 use php_runtime::{ArrayKey, BinaryOp, Value, ZArray, ZStr};
 use php_runtime::{KeyOwned, KeyRef, Kind};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::fmt;
 
 /// Why a cached image could not be decoded. Any decode error makes the
@@ -54,20 +54,28 @@ const STR_INTERNED: u8 = 1;
 /// String flag: the string carries `IS_STR_VALID_UTF8`.
 const STR_VALID_UTF8: u8 = 2;
 
+/// Not in the string table with these flags.
+const NO_ID: u32 = u32::MAX;
+
 /// Appends the encoded form of a compiled graph.
 #[derive(Debug, Default)]
 pub struct Writer {
     buf: Vec<u8>,
-    /// `(bytes, flags)` of every distinct string, in first-use order.
-    strings: Vec<(Vec<u8>, u8)>,
-    string_ids: HashMap<(Vec<u8>, u8), u32>,
+    /// `(string, flags)` of every distinct string, in first-use order.
+    strings: Vec<(ZStr, u8)>,
+    /// By string, its id with each value of the flags ([`NO_ID`]: none).
+    string_ids: FxHashMap<ZStr, [u32; 4]>,
 }
 
 impl Writer {
     /// A new, empty writer.
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Writer {
+            // (A script's image is often this long.)
+            buf: Vec::with_capacity(1 << 14),
+            ..Self::default()
+        }
     }
 
     /// The body written so far.
@@ -76,16 +84,26 @@ impl Writer {
         &self.buf
     }
 
-    /// Splits the writer into its string table (encoded) and its body.
+    /// The image: `prefix`, the length of the encoded string table, the
+    /// table, the body.
     #[must_use]
-    pub fn finish(self) -> (Vec<u8>, Vec<u8>) {
-        let mut table = Writer::new();
-        table.count(self.strings.len());
-        for (bytes, flags) in &self.strings {
-            table.u8(*flags);
-            table.bytes(bytes);
+    pub fn finish(self, prefix: &[u8]) -> Vec<u8> {
+        let strings: usize = self.strings.iter().map(|(s, _)| s.len() + 9).sum();
+        let table_len = 8 + strings;
+        let mut out = Writer {
+            buf: Vec::with_capacity(prefix.len() + 8 + table_len + self.buf.len()),
+            ..Writer::default()
+        };
+        out.buf.extend_from_slice(prefix);
+        out.count(table_len);
+        out.count(self.strings.len());
+        for (s, flags) in &self.strings {
+            out.u8(*flags);
+            out.bytes(s.as_bytes());
         }
-        (table.buf, self.buf)
+        debug_assert_eq!(out.buf.len(), prefix.len() + 8 + table_len);
+        out.buf.extend_from_slice(&self.buf);
+        out.buf
     }
 
     /// One byte.
@@ -144,12 +162,15 @@ impl Writer {
         if s.is_valid_utf8() {
             flags |= STR_VALID_UTF8;
         }
-        let key = (s.as_bytes().to_vec(), flags);
-        let next = u32::try_from(self.strings.len()).unwrap_or(u32::MAX);
-        let id = *self.string_ids.entry(key).or_insert_with_key(|k| {
-            self.strings.push(k.clone());
-            next
-        });
+        let known = self.string_ids.get(s).copied().unwrap_or([NO_ID; 4]);
+        let mut id = known[usize::from(flags)];
+        if id == NO_ID {
+            id = u32::try_from(self.strings.len()).unwrap_or(NO_ID);
+            self.strings.push((s.clone(), flags));
+            let mut ids = known;
+            ids[usize::from(flags)] = id;
+            self.string_ids.insert(s.clone(), ids);
+        }
         self.u32(id);
     }
 }
@@ -710,8 +731,9 @@ mod tests {
     fn roundtrip<T: Codec>(v: &T) -> T {
         let mut w = Writer::new();
         v.encode(&mut w).expect("encode");
-        let (table, body) = w.finish();
-        let mut r = Reader::new(&table, &body).expect("table");
+        let image = w.finish(&[]);
+        let (table, body) = crate::bytecode_cache::unframe(&image).unwrap();
+        let mut r = Reader::new(table, body).expect("table");
         let out = T::decode(&mut r).expect("decode");
         r.expect_end().expect("consumed");
         out
@@ -739,8 +761,9 @@ mod tests {
         plain.encode(&mut w).expect("encode");
         interned.encode(&mut w).expect("encode");
         interned.encode(&mut w).expect("encode");
-        let (table, body) = w.finish();
-        let mut r = Reader::new(&table, &body).expect("table");
+        let image = w.finish(&[]);
+        let (table, body) = crate::bytecode_cache::unframe(&image).unwrap();
+        let mut r = Reader::new(table, body).expect("table");
         let p = r.zstr().expect("plain");
         let i1 = r.zstr().expect("interned");
         let i2 = r.zstr().expect("interned again");
@@ -791,7 +814,8 @@ mod tests {
     fn objects_cannot_be_encoded_and_garbage_cannot_be_decoded() {
         let mut w = Writer::new();
         assert!(Value::Int(1).encode(&mut w).is_ok());
-        let (table, body) = w.finish();
+        let image = w.finish(&[]);
+        let (table, body) = crate::bytecode_cache::unframe(&image).unwrap();
         let truncated = &body[..body.len() - 1];
         let mut r = Reader::new(&table, truncated).expect("table");
         assert!(Value::decode(&mut r).is_err());
