@@ -16,7 +16,7 @@
 //! (or `$NGINX`) or curl is missing.
 
 use std::io::Read;
-use std::net::{TcpListener, TcpStream};
+use std::net::{TcpStream, UdpSocket};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -57,12 +57,20 @@ impl Drop for Proc {
     }
 }
 
+/// A port nothing listens on right now. Asked of UDP: a TCP listener
+/// closed again lives on in a process another test starts meanwhile, until
+/// its `exec`, and would answer the `wait_for` of the server on this port.
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    loop {
+        let port = UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        if TcpStream::connect(("127.0.0.1", port)).is_err() {
+            return port;
+        }
+    }
 }
 
 /// Polls `ready()` for up to 15 seconds; fails early if `child` exits.

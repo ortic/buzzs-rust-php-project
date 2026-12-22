@@ -6,7 +6,7 @@
 //! `/usr/bin/php8.5 -d memory_limit=1G`.
 
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
@@ -344,10 +344,13 @@ echo "scripts={$st['num_cached_scripts']} hits={$st['hits']} misses={$st['misses
     )
     .unwrap();
 
-    let port = {
-        let l = TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
+    // (Asked of UDP: a TCP listener closed again lives on in a process
+    // another test starts meanwhile, until its `exec`, and would answer
+    // the wait below.)
+    let port = std::net::UdpSocket::bind("127.0.0.1:0")
+        .and_then(|s| s.local_addr())
+        .unwrap()
+        .port();
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_php"))
         .current_dir(&d)
