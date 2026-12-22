@@ -170,7 +170,13 @@ fn bcrypt_get_cost(h: &[u8]) -> Option<i64> {
         return None;
     }
     let cost = i64::from(h[4] - b'0') * 10 + i64::from(h[5] - b'0');
-    (4..=31).contains(&cost).then_some(cost)
+    // The salt's and the hash's last character carry only a few bits.
+    let encoded = h[7..]
+        .iter()
+        .all(|c| matches!(c, b'.'..=b'9' | b'A'..=b'Z' | b'a'..=b'z'))
+        && matches!(h[28], b'.' | b'O' | b'e' | b'u')
+        && b".CGKOSWaeimquy26".contains(&h[59]);
+    (encoded && (4..=31).contains(&cost)).then_some(cost)
 }
 
 /// `extract_argon2_parameters()` (an `sscanf` that stops at the first

@@ -538,10 +538,9 @@ fn handle_jpc<R: Read + Seek>(
     }
     let mut highest = 0i32;
     for _ in 0..channels {
-        let depth = getc_int(s) + 1;
-        highest = highest.max(depth);
-        getc_int(s);
-        getc_int(s);
+        // Ssiz[i], XRsiz[i], YRsiz[i]
+        let component = read_n::<R, 3>(s)?;
+        highest = highest.max(i32::from(component[0]) + 1);
     }
     Some(GfxInfo {
         width,
@@ -849,6 +848,14 @@ fn handle_ico<R: Read + Seek>(s: &mut PhpStream<R>) -> Option<GfxInfo> {
 fn handle_webp<R: Read + Seek>(s: &mut PhpStream<R>) -> Option<GfxInfo> {
     let b = read_n::<R, 18>(s)?;
     if &b[..3] != b"VP8" {
+        return None;
+    }
+    let signed = match b[3] {
+        0x20 => b[11..14] == [0x9d, 0x01, 0x2a],
+        0x4C => b[8] == 0x2f,
+        _ => true,
+    };
+    if !signed {
         return None;
     }
     let b = b.map(u32::from);

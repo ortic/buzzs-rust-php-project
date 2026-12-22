@@ -58,11 +58,25 @@ fn live_processes(out: &mut Vec<(i64, &'static str, Value)>) {
 }
 
 impl ProcRes {
-    /// Closes the parent ends of the pipes (`zend_list_close` of each).
+    /// Whether a pipe is in use by one of its own callbacks
+    /// (`proc_open_pipe_must_not_close`).
+    fn pipe_in_use(&self) -> bool {
+        self.pipes.borrow().iter().any(|v| match v.kind() {
+            Kind::Resource(r) => php_ext_streams::res::cell_of(r)
+                .is_some_and(|c| php_ext_streams::res::must_not_close(&c)),
+            _ => false,
+        })
+    }
+
+    /// Closes the parent ends of the pipes (`zend_list_close` of each); one
+    /// in use by its own callback only loses this reference.
     fn close_pipes(&self) {
         for v in std::mem::take(&mut *self.pipes.borrow_mut()) {
             if let Kind::Resource(r) = v.kind() {
                 if let Some(cell) = php_ext_streams::res::cell_of(r) {
+                    if php_ext_streams::res::must_not_close(&cell) {
+                        continue;
+                    }
                     if let Some(mut s) = cell.take() {
                         s.close();
                     }
@@ -318,6 +332,12 @@ fn with_proc<R>(r: &Resource, f: impl FnOnce(&ProcRes) -> R) -> Option<R> {
 
 fn proc_close(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let r = process_arg(vm, a)?;
+    if with_proc(&r, ProcRes::pipe_in_use) == Some(true) {
+        vm.php_warning(
+            "Cannot close the process, as one of its pipes must not be manually closed",
+        )?;
+        return Ok(Value::Int(-1));
+    }
     with_proc(&r, ProcRes::close_pipes);
     vm.flush_stdout();
     let code = with_proc(&r, |p| {

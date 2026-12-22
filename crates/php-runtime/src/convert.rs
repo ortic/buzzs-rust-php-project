@@ -567,6 +567,47 @@ pub fn try_get_long(v: &Value, ctx: &mut (impl RuntimeContext + ?Sized)) -> RtRe
     })
 }
 
+/// `zval_try_get_double`: as [`try_get_long`], to a float.
+pub fn try_get_double(
+    v: &Value,
+    ctx: &mut (impl RuntimeContext + ?Sized),
+) -> RtResult<Option<f64>> {
+    Ok(match v.kind() {
+        Kind::Undef | Kind::Null | Kind::Bool(false) => Some(0.0),
+        Kind::Bool(true) => Some(1.0),
+        #[allow(clippy::cast_precision_loss)]
+        Kind::Int(i) => Some(*i as f64),
+        Kind::Float(d) => Some(*d),
+        Kind::Str(s) => match is_numeric_string_ex(s.as_bytes(), true) {
+            None => None,
+            Some(n) => {
+                if n.trailing_data {
+                    ctx.diagnostic(ErrorLevel::Warning, "A non-numeric value encountered")?;
+                }
+                Some(match n.value {
+                    // `zend_strtod()`, for the sign of a zero.
+                    Number::Int(0) if s.as_bytes().trim_ascii_start().starts_with(b"-") => -0.0,
+                    #[allow(clippy::cast_precision_loss)]
+                    Number::Int(i) => i as f64,
+                    Number::Float(d) => d,
+                })
+            }
+        },
+        Kind::Object(o) => match ctx
+            .cast_object(o, CastTarget::Float)?
+            .map(Value::into_owned)
+        {
+            Some(Owned::Float(d)) => Some(d),
+            _ => None,
+        },
+        Kind::Resource(_) | Kind::Array(_) => None,
+        Kind::Reference(r) => {
+            let inner = r.get();
+            return try_get_double(&inner, ctx);
+        }
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {

@@ -50,11 +50,11 @@ const INT_MAX: i64 = i32::MAX as i64;
 ///
 /// For a string code each argument is converted to a string at most once.
 pub trait PackValue {
-    /// `zval_get_long()`; a float that is not representable as an int
-    /// warns (`zend_dval_to_lval`), pushed to `notices`.
-    fn to_long(&self, notices: &mut Notices) -> i64;
-    /// `zval_get_double()`.
-    fn to_double(&self) -> f64;
+    /// `zval_try_get_long()` for the format code; a float that is not
+    /// representable as an int warns, pushed to `notices`.
+    fn to_long(&self, code: u8, notices: &mut Notices) -> i64;
+    /// `zval_try_get_double()` for the format code.
+    fn to_double(&self, code: u8) -> f64;
     /// `zval_get_string()`.
     fn to_bytes(&self) -> StdResult<Vec<u8>>;
 }
@@ -242,7 +242,7 @@ fn php_gcvt(d: f64, precision: usize) -> String {
 }
 
 impl PackValue for PackArg {
-    fn to_long(&self, notices: &mut Notices) -> i64 {
+    fn to_long(&self, _code: u8, notices: &mut Notices) -> i64 {
         match self {
             Self::Null => 0,
             Self::Bool(b) => i64::from(*b),
@@ -281,7 +281,7 @@ impl PackValue for PackArg {
         }
     }
 
-    fn to_double(&self) -> f64 {
+    fn to_double(&self, _code: u8) -> f64 {
         match self {
             Self::Null => 0.0,
             Self::Bool(b) => f64::from(u8::from(*b)),
@@ -615,7 +615,7 @@ pub fn pack<V: PackValue>(format: &[u8], args: &[V], notices: &mut Notices) -> S
                     _ => endian == Endian::Big,
                 };
                 for _ in 0..arg {
-                    let v = args[cur].to_long(notices);
+                    let v = args[cur].to_long(code, notices);
                     cur += 1;
                     put_int(&mut out, pos as usize, v, size, big);
                     pos += size as i64;
@@ -623,7 +623,7 @@ pub fn pack<V: PackValue>(format: &[u8], args: &[V], notices: &mut Notices) -> S
             }
             b'f' | b'g' | b'G' => {
                 for _ in 0..arg {
-                    let v = args[cur].to_double() as f32;
+                    let v = args[cur].to_double(code) as f32;
                     cur += 1;
                     let big = code == b'G' || (code == b'f' && endian == Endian::Big);
                     let b = if big {
@@ -638,7 +638,7 @@ pub fn pack<V: PackValue>(format: &[u8], args: &[V], notices: &mut Notices) -> S
             }
             b'd' | b'e' | b'E' => {
                 for _ in 0..arg {
-                    let v = args[cur].to_double();
+                    let v = args[cur].to_double(code);
                     cur += 1;
                     let big = code == b'E' || (code == b'd' && endian == Endian::Big);
                     let b = if big {

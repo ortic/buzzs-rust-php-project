@@ -1781,6 +1781,16 @@ impl Vm {
         self.to_double(v)
     }
 
+    /// `zval_try_get_long`: `None` for a value that is no number.
+    pub fn value_try_to_int(&mut self, v: &Value) -> VmResult<Option<i64>> {
+        php_runtime::convert::try_get_long(v, self).map_err(|e| self.rt_throw(e))
+    }
+
+    /// `zval_try_get_double`.
+    pub fn value_try_to_float(&mut self, v: &Value) -> VmResult<Option<f64>> {
+        php_runtime::convert::try_get_double(v, self).map_err(|e| self.rt_throw(e))
+    }
+
     /// `zend_is_true`.
     pub fn value_to_bool(&mut self, v: &Value) -> VmResult<bool> {
         self.to_bool(v)

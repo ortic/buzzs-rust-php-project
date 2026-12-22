@@ -1,19 +1,10 @@
 // buzzs-rust-php-project - Copyright (c) 2025-2026 David Buzz <davidbuzz@gmail.com>
 // Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
 //! `version_compare()` — port of `ext/standard/versioning.c`.
-//!
-//! The C implementation works on NUL-terminated strings, so a version
-//! containing a NUL byte is compared only up to that byte; the functions
-//! here reproduce that.
 
 use std::cmp::Ordering;
 
 use crate::error::{StdError, StdResult};
-
-/// Truncates at the first NUL byte (C string semantics).
-fn c_str(s: &[u8]) -> &[u8] {
-    s.iter().position(|&b| b == 0).map_or(s, |n| &s[..n])
-}
 
 fn is_dig(c: u8) -> bool {
     c.is_ascii_digit()
@@ -24,19 +15,18 @@ fn is_ndig(c: u8) -> bool {
 }
 
 /// `php_canonicalize_version()`: inserts `.` between digit/non-digit
-/// transitions, turns `-`, `_`, `+` and other non-alphanumerics into `.`
+/// transitions, turns `-`, `_`, `+`, NUL and other non-alphanumerics into `.`
 /// (collapsing runs) and drops one trailing `.`.
 pub fn canonicalize_version(version: &[u8]) -> Vec<u8> {
-    let version = c_str(version);
     let Some((&first, rest)) = version.split_first() else {
         return Vec::new();
     };
     let mut q = Vec::with_capacity(version.len() * 2);
-    q.push(first);
+    q.push(if first == 0 { b'.' } else { first });
     let mut lp = first;
     for &p in rest {
         let lq = q.last().copied().unwrap_or(0);
-        if matches!(p, b'-' | b'_' | b'+') {
+        if matches!(p, 0 | b'-' | b'_' | b'+') {
             if lq != b'.' {
                 q.push(b'.');
             }
@@ -109,30 +99,41 @@ pub fn compare_numeric_version_forms(num1: &[u8], num2: &[u8]) -> i32 {
     }
 }
 
-/// `php_version_compare()`: returns -1, 0 or 1.
+/// `php_prepare_version_for_compare()`: the canonical form; a version
+/// starting with `#` keeps its components as they are, a NUL separating
+/// them.
+fn prepare_version(version: &[u8]) -> Vec<u8> {
+    if version[0] != b'#' {
+        return canonicalize_version(version);
+    }
+    let mut out = vec![b'#'];
+    for w in version.windows(2) {
+        let (before, c) = (w[0], w[1]);
+        if c == 0 {
+            continue;
+        }
+        if before == 0 && out.last() != Some(&b'.') && c != b'.' {
+            out.push(b'.');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `php_version_compare_ex()`: returns -1, 0 or 1.
 ///
 /// Backs `version_compare($version1, $version2)` (no operator).  The VM
 /// passes both arguments as strings (`zpp` string coercion).
 pub fn version_compare(v1: &[u8], v2: &[u8]) -> i32 {
-    let v1 = c_str(v1);
-    let v2 = c_str(v2);
+    let by_emptiness = |a: &[u8], b: &[u8]| i32::from(!a.is_empty()) - i32::from(!b.is_empty());
     if v1.is_empty() || v2.is_empty() {
-        return match (v1.is_empty(), v2.is_empty()) {
-            (true, true) => 0,
-            (false, _) => 1,
-            _ => -1,
-        };
+        return by_emptiness(v1, v2);
     }
-    let ver1 = if v1[0] == b'#' {
-        v1.to_vec()
-    } else {
-        canonicalize_version(v1)
-    };
-    let ver2 = if v2[0] == b'#' {
-        v2.to_vec()
-    } else {
-        canonicalize_version(v2)
-    };
+    let ver1 = prepare_version(v1);
+    let ver2 = prepare_version(v2);
+    if ver1.is_empty() || ver2.is_empty() {
+        return by_emptiness(&ver1, &ver2);
+    }
     let at = |v: &[u8], i: usize| v.get(i).copied().unwrap_or(0);
     let (mut p1, mut p2) = (0usize, 0usize);
     // `n1`/`n2` mirror the C pointers: `Some` while a `.` was found
@@ -247,7 +248,8 @@ mod tests {
         assert_eq!(version_compare(b"1.0", b"1.0.0"), -1);
         assert_eq!(version_compare(b"1.0-dev", b"1.0"), -1);
         assert_eq!(version_compare(b"1.0pl1", b"1.0"), 1);
-        assert_eq!(version_compare(b"5.2", b"5.2\0x"), 0);
+        assert_eq!(version_compare(b"5.2", b"5.2\0x"), 1);
+        assert_eq!(version_compare(b"5.2.x", b"5.2\0x"), 0);
         assert_eq!(version_compare_op(b"1", b"2", b"lt"), Ok(true));
         assert!(version_compare_op(b"1", b"2", b"l").is_err());
     }

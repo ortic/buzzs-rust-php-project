@@ -370,7 +370,7 @@ fn similar_text(_vm: &Vm, args: &[&Value]) -> Option<Value> {
 }
 
 /// `version_compare(string $version1, string $version2, ?string $operator =
-/// null)` of strings without a null byte (ref: `ext/standard/versioning.c`).
+/// null)` of strings (ref: `ext/standard/versioning.c`).
 fn version_compare(_vm: &Vm, args: &[&Value]) -> Option<Value> {
     let (a, b, op) = match php_runtime::Kinds::of(args).as_slice() {
         &[Kind::Str(a), Kind::Str(b)] | &[Kind::Str(a), Kind::Str(b), Kind::Undef | Kind::Null] => {
@@ -379,9 +379,6 @@ fn version_compare(_vm: &Vm, args: &[&Value]) -> Option<Value> {
         &[Kind::Str(a), Kind::Str(b), Kind::Str(op)] => (a, b, Some(op)),
         _ => return None,
     };
-    if a.as_bytes().contains(&0) || b.as_bytes().contains(&0) {
-        return None;
-    }
     match op {
         None => Some(Value::Int(i64::from(versioning::version_compare(
             a.as_bytes(),

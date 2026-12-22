@@ -347,6 +347,16 @@ pub fn new_persistent(stream: Stream, pid: Option<String>) -> Value {
     v
 }
 
+/// Whether a stream is marked `PHP_STREAM_FLAG_NO_FCLOSE`: in use by one of
+/// its own callbacks (a user filter, a user wrapper method), or flagged.
+#[must_use]
+pub fn must_not_close(cell: &StreamCell) -> bool {
+    match cell.get() {
+        Some(s) => s.has_flag(php_streams::stream::flags::NO_FCLOSE),
+        None => php_streams::user::in_guarded_call(cell.id()),
+    }
+}
+
 /// Closes the stream of resource `v`, which failed to come up (a
 /// connection whose TLS handshake failed: `php_stream_close()` in
 /// `php_stream_xport_create()` once the stream had its resource).

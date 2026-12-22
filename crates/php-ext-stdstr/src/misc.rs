@@ -3,14 +3,14 @@
 //! `pack.c`, `scanf.c`, `uuencode.c`, `quot_print.c`, `versioning.c`,
 //! `soundex.c`, `metaphone.c` and `levenshtein.c`.
 
-use php_runtime::{Value, ZArray, ZStr};
+use php_runtime::{Kind, Value, ZArray, ZStr};
 use std::cell::RefCell;
 
 use php_stdstr::error::{Notices, StdResult};
 use php_stdstr::pack::{self, PackValue, UnpackValue};
 use php_stdstr::scanf::{self, ScanValue, SscanfResult};
 use php_stdstr::{analysis, quoted_printable, uuencode, versioning};
-use php_vm::ext::{Args, ModuleBuilder, VmResult};
+use php_vm::ext::{Args, ModuleBuilder, Throw, VmResult};
 use php_vm::Vm;
 
 use crate::{bytes, check, emit, mem, opt_bytes, to_str};
@@ -18,8 +18,8 @@ use crate::{bytes, check, emit, mem, opt_bytes, to_str};
 /// The conversion `pack()` applies to an argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Conv {
-    Long,
-    Double,
+    Long(u8),
+    Double(u8),
     Bytes,
 }
 
@@ -32,12 +32,12 @@ struct PackRecorder<'a> {
 }
 
 impl PackValue for PackRecorder<'_> {
-    fn to_long(&self, _notices: &mut Notices) -> i64 {
-        self.log.borrow_mut().push((self.idx, Conv::Long));
+    fn to_long(&self, code: u8, _notices: &mut Notices) -> i64 {
+        self.log.borrow_mut().push((self.idx, Conv::Long(code)));
         0
     }
-    fn to_double(&self) -> f64 {
-        self.log.borrow_mut().push((self.idx, Conv::Double));
+    fn to_double(&self, code: u8) -> f64 {
+        self.log.borrow_mut().push((self.idx, Conv::Double(code)));
         0.0
     }
     fn to_bytes(&self) -> StdResult<Vec<u8>> {
@@ -56,15 +56,48 @@ struct PackConverted {
 
 impl PackValue for PackConverted {
     // The VM converted the value, with its diagnostics, in the first pass.
-    fn to_long(&self, _notices: &mut Notices) -> i64 {
+    fn to_long(&self, _code: u8, _notices: &mut Notices) -> i64 {
         self.long
     }
-    fn to_double(&self) -> f64 {
+    fn to_double(&self, _code: u8) -> f64 {
         self.double
     }
     fn to_bytes(&self) -> StdResult<Vec<u8>> {
         Ok(self.bytes.clone())
     }
+}
+
+/// `php_pack()`'s value: the int for a format code, or the `TypeError` of
+/// argument `arg` (counted from 0).
+fn pack_long(vm: &mut Vm, a: &Args, v: &Value, code: u8, arg: usize) -> VmResult<i64> {
+    if let Kind::Int(i) = v.kind() {
+        return Ok(*i);
+    }
+    match vm.value_try_to_int(v)? {
+        Some(i) => Ok(i),
+        None => Err(pack_type_error(vm, a, v, "int", code, arg)),
+    }
+}
+
+/// `php_pack_try_get_double()`.
+fn pack_double(vm: &mut Vm, a: &Args, v: &Value, code: u8, arg: usize) -> VmResult<f64> {
+    if let Kind::Float(d) = v.kind() {
+        return Ok(*d);
+    }
+    match vm.value_try_to_float(v)? {
+        Some(d) => Ok(d),
+        None => Err(pack_type_error(vm, a, v, "float", code, arg)),
+    }
+}
+
+#[cold]
+fn pack_type_error(vm: &mut Vm, a: &Args, v: &Value, ty: &str, code: u8, arg: usize) -> Throw {
+    let msg = format!(
+        "must be of type {ty} for format code '{}', {} given",
+        char::from(code),
+        v.value_name()
+    );
+    a.type_error(vm, arg + 1, &msg)
 }
 
 fn pack_fn(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
@@ -75,55 +108,55 @@ fn pack_fn(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         match fmt[0] {
             b'c' | b'C' => {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let b = [vm.value_to_int(&v)? as u8];
+                let b = [pack_long(vm, a, &v, fmt[0], 1)? as u8];
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'n' => {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let b = (vm.value_to_int(&v)? as u16).to_be_bytes();
+                let b = (pack_long(vm, a, &v, fmt[0], 1)? as u16).to_be_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b's' | b'S' | b'v' => {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let b = (vm.value_to_int(&v)? as u16).to_le_bytes();
+                let b = (pack_long(vm, a, &v, fmt[0], 1)? as u16).to_le_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'N' => {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let b = (vm.value_to_int(&v)? as u32).to_be_bytes();
+                let b = (pack_long(vm, a, &v, fmt[0], 1)? as u32).to_be_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'i' | b'I' | b'l' | b'L' | b'V' => {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let b = (vm.value_to_int(&v)? as u32).to_le_bytes();
+                let b = (pack_long(vm, a, &v, fmt[0], 1)? as u32).to_le_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'J' => {
                 #[allow(clippy::cast_sign_loss)]
-                let b = (vm.value_to_int(&v)? as u64).to_be_bytes();
+                let b = (pack_long(vm, a, &v, fmt[0], 1)? as u64).to_be_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'q' | b'Q' | b'P' => {
                 #[allow(clippy::cast_sign_loss)]
-                let b = (vm.value_to_int(&v)? as u64).to_le_bytes();
+                let b = (pack_long(vm, a, &v, fmt[0], 1)? as u64).to_le_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'G' => {
                 #[allow(clippy::cast_possible_truncation)]
-                let b = (vm.value_to_float(&v)? as f32).to_be_bytes();
+                let b = (pack_double(vm, a, &v, fmt[0], 1)? as f32).to_be_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'f' | b'g' => {
                 #[allow(clippy::cast_possible_truncation)]
-                let b = (vm.value_to_float(&v)? as f32).to_le_bytes();
+                let b = (pack_double(vm, a, &v, fmt[0], 1)? as f32).to_le_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'E' => {
-                let b = vm.value_to_float(&v)?.to_be_bytes();
+                let b = pack_double(vm, a, &v, fmt[0], 1)?.to_be_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             b'd' | b'e' => {
-                let b = vm.value_to_float(&v)?.to_le_bytes();
+                let b = pack_double(vm, a, &v, fmt[0], 1)?.to_le_bytes();
                 return Ok(Value::Str(ZStr::from(&b[..])));
             }
             _ => {}
@@ -143,8 +176,8 @@ fn pack_fn(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     for (idx, kind) in log.into_inner() {
         let v = &values[idx];
         match kind {
-            Conv::Long => conv[idx].long = vm.value_to_int(v)?,
-            Conv::Double => conv[idx].double = vm.value_to_float(v)?,
+            Conv::Long(code) => conv[idx].long = pack_long(vm, a, v, code, idx + 1)?,
+            Conv::Double(code) => conv[idx].double = pack_double(vm, a, v, code, idx + 1)?,
             Conv::Bytes => conv[idx].bytes = to_str(vm, v)?.as_bytes().to_vec(),
         }
     }
@@ -314,12 +347,6 @@ fn quoted_printable_encode(_vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 
 fn version_compare(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let (v1, v2) = (a.str(0), a.str(1));
-    // `Z_PARAM_PATH` (php-src master).
-    for (i, v) in [&v1, &v2].into_iter().enumerate() {
-        if v.as_bytes().contains(&0) {
-            return Err(a.value_error(vm, i + 1, "must not contain any null bytes"));
-        }
-    }
     match a.opt(2) {
         None => Ok(Value::Int(i64::from(versioning::version_compare(
             v1.as_bytes(),

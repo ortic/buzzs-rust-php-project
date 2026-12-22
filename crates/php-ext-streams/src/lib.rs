@@ -104,6 +104,8 @@ fn shutdown(vm: &mut Vm) {
     // `PHP_RSHUTDOWN(basic)` (user_filter_map) runs before
     // `zend_close_rsrc_list()` closes the remaining streams.
     userfilter::shutdown();
+    // `BG(last_http_headers)` goes in the same `RSHUTDOWN`.
+    http::shutdown();
     // Streams whose last reference went in an `RSHUTDOWN` that ran before
     // this one (the session's data at its shutdown): C closes each right
     // then, inside that `RSHUTDOWN`, where a fatal error ends the process
@@ -112,7 +114,6 @@ fn shutdown(vm: &mut Vm) {
     // `zend_close_rsrc_list()`: a fatal error in a destructor ends only it.
     vm.closing_resources(res::shutdown);
     userwrap::shutdown();
-    http::shutdown();
     dirs::shutdown();
     files::restore_umask();
     // `php_request_shutdown()` step 15, `php_shutdown_stream_hashes()`: the

@@ -154,8 +154,6 @@ pub struct FilterEnv {
     pub position: i64,
     /// The chain being run.
     pub chain: ChainKind,
-    /// A seek the filter asks for (`php_stream_seek(stream, pos, SEEK_SET)`).
-    pub seek_request: Option<i64>,
     /// The stream's EOF flag when the chain runs (what `feof()` on the
     /// stream reports from inside a user filter).
     pub eof: bool,
@@ -169,7 +167,6 @@ impl FilterEnv {
             stream_id: 0,
             position: 0,
             chain,
-            seek_request: None,
             eof: false,
         }
     }

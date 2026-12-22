@@ -143,15 +143,18 @@ pub(crate) fn value_error(vm: &mut Vm, a: &Args, n: usize, msg: &str) -> crate::
     let pname = pname_of(a, n);
     vm.make_throw(
         "ValueError",
-        &format!("{fname}(): Argument #{n} (${pname}) {msg}"),
+        &format!("{fname}(): Argument #{n}{pname} {msg}"),
     )
 }
 
-/// Parameter name for a 1-based argument position, if available.
+/// ` ($name)` for a 1-based argument position; nothing for a variadic
+/// argument (`get_function_arg_name()` knows only the counted ones).
 fn pname_of(a: &Args, n: usize) -> std::string::String {
     a.func
         .as_ref()
-        .and_then(|f| f.params.get(n.checked_sub(1)?).map(|p| p.name.to_string()))
+        .and_then(|f| f.params.get(n.checked_sub(1)?))
+        .filter(|p| !p.variadic)
+        .map(|p| format!(" (${})", p.name))
         .unwrap_or_default()
 }
 
@@ -162,7 +165,7 @@ pub(crate) fn type_error(vm: &mut Vm, a: &Args, n: usize, msg: &str) -> crate::v
     let pname = pname_of(a, n);
     vm.make_throw(
         "TypeError",
-        &format!("{fname}(): Argument #{n} (${pname}) {msg}"),
+        &format!("{fname}(): Argument #{n}{pname} {msg}"),
     )
 }
 

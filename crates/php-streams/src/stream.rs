@@ -551,14 +551,7 @@ impl Stream {
             stream_id: self.state.id,
             position: self.position,
             chain,
-            seek_request: None,
             eof: self.state.eof,
-        }
-    }
-
-    fn apply_filter_requests(&mut self, env: &FilterEnv) {
-        if let Some(pos) = env.seek_request {
-            self.seek(pos, SEEK_SET);
         }
     }
 
@@ -634,7 +627,6 @@ impl Stream {
                         return Err(OpFailed);
                     }
                 }
-                self.apply_filter_requests(&env);
                 if !matches!(justread, Ok(n) if n > 0) {
                     break;
                 }
@@ -1000,7 +992,6 @@ impl Stream {
             FilterStatus::ErrFatal => result = Err(OpFailed),
             FilterStatus::FeedMe => {}
         }
-        self.apply_filter_requests(&env);
         result
     }
 
@@ -1635,7 +1626,6 @@ impl Stream {
                 }
             }
         }
-        self.apply_filter_requests(&env);
         true
     }
 
