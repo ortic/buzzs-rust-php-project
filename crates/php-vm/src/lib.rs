@@ -56,6 +56,7 @@ pub mod include;
 pub mod interrupt;
 mod iter;
 mod lazy;
+pub mod name_map;
 pub mod object;
 mod observer;
 pub mod opcode;
