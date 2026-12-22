@@ -1158,8 +1158,11 @@ impl Stream {
                     offset = self.position.saturating_add(offset);
                     whence = SEEK_SET;
                 }
-                SEEK_SET if offset < 0 => return -1,
                 _ => {}
+            }
+            // (Also what `SEEK_CUR` came to.)
+            if whence == SEEK_SET && offset < 0 {
+                return -1;
             }
             let mut pos = self.position;
             let ok = self.ops.seek(&mut self.state, offset, whence, &mut pos);

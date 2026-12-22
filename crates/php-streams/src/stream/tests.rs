@@ -25,9 +25,10 @@ fn memory_stream_sequence() {
     assert_eq!(m.get_line(None).unwrap(), b"line3");
     assert!(m.eof());
     assert_eq!(m.get_line(None), None);
-    // seeking before the start fails and ftell() then reports false
+    // seeking before the start fails and leaves the position (php-src
+    // master, gh20964; 8.5's ftell() reports false then)
     assert_eq!(m.seek(-100, SEEK_CUR), -1);
-    assert_eq!(m.tell(), -1);
+    assert_eq!(m.tell(), 18);
     assert_eq!(m.seek(2, SEEK_SET), 0);
     assert_eq!(m.tell(), 2);
     assert_eq!(m.read_vec(3).unwrap(), b"ne1");
