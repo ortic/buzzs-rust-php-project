@@ -425,10 +425,13 @@ impl Sockets {
         let source_op = !matches!(option, MCAST_JOIN_GROUP | MCAST_LEAVE_GROUP);
         let (Value::Array(t) | Value::Object { props: t, .. }) = value else {
             {
-                let name = if source_op {
-                    "MCAST_LEAVE_SOURCE_GROUP"
-                } else {
-                    "MCAST_LEAVE_GROUP"
+                let name = match option {
+                    MCAST_JOIN_GROUP => "MCAST_JOIN_GROUP",
+                    MCAST_LEAVE_GROUP => "MCAST_LEAVE_GROUP",
+                    MCAST_BLOCK_SOURCE => "MCAST_BLOCK_SOURCE",
+                    MCAST_UNBLOCK_SOURCE => "MCAST_UNBLOCK_SOURCE",
+                    MCAST_JOIN_SOURCE_GROUP => "MCAST_JOIN_SOURCE_GROUP",
+                    _ => "MCAST_LEAVE_SOURCE_GROUP",
                 };
                 return Err(arg_type_error(
                     func,

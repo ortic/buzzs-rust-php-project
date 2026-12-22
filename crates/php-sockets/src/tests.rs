@@ -194,7 +194,7 @@ fn tcp_loopback_roundtrip() {
         ve("socket_connect(): Argument #3 ($port) cannot be null when the socket type is AF_INET")
     );
     st.connect(&mut c, b"127.0.0.1", Some(port)).unwrap();
-    let mut a = st.accept(&l).unwrap();
+    let mut a = st.accept(&mut l).unwrap();
     assert_eq!(a.family(), libc::AF_INET);
     let peer = st.getpeername(&mut a).unwrap();
     assert_eq!(peer.address, b"127.0.0.1");
@@ -332,7 +332,7 @@ fn tcp_errors_match_php() {
         st.take_warnings(),
         ["unable to listen on socket [95]: Operation not supported"]
     );
-    assert_eq!(st.accept(&d).unwrap_err(), SocketError::Failed);
+    assert_eq!(st.accept(&mut d).unwrap_err(), SocketError::Failed);
     assert_eq!(
         st.take_warnings(),
         ["unable to accept incoming connection [95]: Operation not supported"]
@@ -357,7 +357,7 @@ fn ipv6_loopback() {
         ve("socket_connect(): Argument #3 ($port) cannot be null when the socket type is AF_INET6")
     );
     st.connect(&mut c, b"::1", name.port).unwrap();
-    let mut a = st.accept(&l).unwrap();
+    let mut a = st.accept(&mut l).unwrap();
     assert_eq!(st.getpeername(&mut a).unwrap().address, b"::1");
     // UDP over IPv6 with recvfrom.
     let mut u1 = st.create(AF_INET6, DGRAM, 0).unwrap();
@@ -472,7 +472,7 @@ fn unix_sockets() {
     st.listen(&mut a, 1).unwrap();
     let mut b = st.create(AF_UNIX, STREAM, 0).unwrap();
     st.connect(&mut b, &abs, None).unwrap();
-    let mut conn = st.accept(&a).unwrap();
+    let mut conn = st.accept(&mut a).unwrap();
     assert_eq!(st.write(&mut b, b"abs", None).unwrap(), 3);
     assert_eq!(st.read(&mut conn, 10, PHP_BINARY_READ).unwrap(), b"abs");
     // C-string view of the abstract name is empty.
@@ -982,6 +982,16 @@ fn multicast_options() {
             .unwrap_err(),
         ve("No key \"group\" passed in optval")
     );
+    for (option, name) in [
+        (libc::MCAST_JOIN_GROUP, "MCAST_JOIN_GROUP"),
+        (libc::MCAST_BLOCK_SOURCE, "MCAST_BLOCK_SOURCE"),
+        (libc::MCAST_JOIN_SOURCE_GROUP, "MCAST_JOIN_SOURCE_GROUP"),
+    ] {
+        assert_eq!(
+            st.set_option(F, &mut s, ip, i64::from(option), &Value::Int(1)).unwrap_err(),
+            te(&format!("socket_set_option(): Argument #4 ($value) must be of type array when argument #3 ($option) is {name}, int given"))
+        );
+    }
     // Joining and leaving a group on loopback (mcast_ipv4_recv.phpt).
     let req = Value::assoc(vec![
         ("group", Value::str("224.0.0.23")),

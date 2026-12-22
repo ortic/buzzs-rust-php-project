@@ -92,6 +92,19 @@ pub(crate) fn arg_type_error(func: &str, n: u32, name: &str, msg: &str) -> Socke
     SocketError::TypeError(format!("{func}(): Argument #{n} (${name}) {msg}"))
 }
 
+/// `zend_str_has_nul_byte()` on the address argument `n` of `func`.
+fn no_null_bytes(func: &str, n: u32, address: &[u8]) -> SocketResult<()> {
+    if address.contains(&0) {
+        return Err(arg_value_error(
+            func,
+            n,
+            "address",
+            "must not contain any null bytes",
+        ));
+    }
+    Ok(())
+}
+
 /// `sockets_strerror()`: `hstrerror()` for host-lookup codes (below
 /// `-10000`), `strerror()` otherwise.
 pub fn sockets_strerror(error: i32) -> String {
@@ -464,17 +477,20 @@ impl Sockets {
     }
 
     /// `socket_accept(Socket $socket)`.
-    pub fn accept(&mut self, socket: &Socket) -> SocketResult<Socket> {
+    pub fn accept(&mut self, socket: &mut Socket) -> SocketResult<Socket> {
         ensure_open("socket_accept", socket)?;
         let mut flags = libc::SOCK_CLOEXEC;
         if !socket.blocking {
             flags |= libc::SOCK_NONBLOCK;
         }
         match sys::accept4(socket.fd, flags) {
-            Ok((fd, addr)) => Ok(Socket::new(fd, addr.family())),
+            Ok((fd, addr)) => {
+                let mut out = Socket::new(fd, addr.family());
+                out.blocking = socket.blocking;
+                Ok(out)
+            }
             Err(e) => {
-                let mut out = Socket::new(-1, 0);
-                self.sock_error(&mut out, "unable to accept incoming connection", e);
+                self.sock_error(socket, "unable to accept incoming connection", e);
                 Err(SocketError::Failed)
             }
         }
@@ -719,6 +735,7 @@ impl Sockets {
                         "cannot be null when the socket type is AF_INET6",
                     )
                 })?;
+                no_null_bytes(F, 2, address)?;
                 let Some((ip, scope)) = self.inet6_addr(socket, address) else {
                     return Err(SocketError::Failed);
                 };
@@ -733,6 +750,7 @@ impl Sockets {
                         "cannot be null when the socket type is AF_INET",
                     )
                 })?;
+                no_null_bytes(F, 2, address)?;
                 let Some(ip) = self.inet_addr(socket, address) else {
                     return Err(SocketError::Failed);
                 };
@@ -763,12 +781,14 @@ impl Sockets {
         let addr = match socket.family {
             libc::AF_UNIX => Self::unix_addr(F, 2, address)?,
             libc::AF_INET => {
+                no_null_bytes(F, 2, address)?;
                 let Some(ip) = self.inet_addr(socket, address) else {
                     return Err(SocketError::Failed);
                 };
                 sys::SockAddr::inet(ip, port)
             }
             libc::AF_INET6 => {
+                no_null_bytes(F, 2, address)?;
                 let Some((ip, scope)) = self.inet6_addr(socket, address) else {
                     return Err(SocketError::Failed);
                 };
@@ -1157,6 +1177,7 @@ impl Sockets {
                         "cannot be null when the socket type is AF_INET",
                     )
                 })?;
+                no_null_bytes(F, 5, address)?;
                 let Some(ip) = self.inet_addr(socket, address) else {
                     return Err(SocketError::Failed);
                 };
@@ -1171,6 +1192,7 @@ impl Sockets {
                         "cannot be null when the socket type is AF_INET6",
                     )
                 })?;
+                no_null_bytes(F, 5, address)?;
                 let Some((ip, scope)) = self.inet6_addr(socket, address) else {
                     return Err(SocketError::Failed);
                 };

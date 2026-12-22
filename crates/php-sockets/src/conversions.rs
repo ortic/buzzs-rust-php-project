@@ -217,6 +217,10 @@ impl Ser<'_> {
         if self.thrown.is_some() {
             return [0; 4];
         }
+        if s.contains(&0) {
+            self.error("must not contain any null bytes");
+            return [0; 4];
+        }
         if let Some(ip) = self.st.inet_addr(self.sock, &s) {
             ip
         } else {
@@ -231,6 +235,10 @@ impl Ser<'_> {
     fn sin6_addr(&mut self, v: &Value) -> [u8; 16] {
         let s = self.string(v);
         if self.thrown.is_some() {
+            return [0; 16];
+        }
+        if s.contains(&0) {
+            self.error("must not contain any null bytes");
             return [0; 16];
         }
         if let Some((ip, _)) = self.st.inet6_addr(self.sock, &s) {
@@ -924,11 +932,7 @@ impl Sockets {
         ) {
             Ok(r) => r,
             Err(e) => {
-                self.last_error = e;
-                self.warn(format!(
-                    "Error in recvmsg [{e}]: {}",
-                    crate::sockets_strerror(e)
-                ));
+                self.sock_error(socket, "Error in recvmsg", e);
                 return Err(SocketError::Failed);
             }
         };

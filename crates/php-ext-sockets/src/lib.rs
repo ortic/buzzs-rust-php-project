@@ -169,7 +169,7 @@ fn socket_create_pair(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 }
 
 fn socket_accept(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
-    let r = with_sock(a, 0, |s| with(|st| st.accept(&s.sock))).unwrap_or(Err(SocketError::Failed));
+    let r = on_sock(a, 0, |st, s| st.accept(s));
     done(vm, r, ok_socket)
 }
 

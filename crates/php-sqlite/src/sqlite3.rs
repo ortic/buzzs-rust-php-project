@@ -923,7 +923,7 @@ impl Sqlite3 {
         let msg = match rc {
             SQLITE_BUSY => "Backup failed: source database is busy".to_string(),
             SQLITE_LOCKED => "Backup failed: source database is locked".to_string(),
-            _ => format!("Backup failed: {}", lossy(&src.errmsg())),
+            _ => format!("Backup failed: {}", lossy(&dst.errmsg())),
         };
         sqlite_error(&mut cx, shared, rc, &msg);
         cx.finish(false)

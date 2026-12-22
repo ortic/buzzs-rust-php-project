@@ -742,7 +742,7 @@ impl Connection {
         unsafe {
             let b = sys::sqlite3_backup_init(dst, dn.as_ptr(), src, sn.as_ptr());
             if b.is_null() {
-                return sys::sqlite3_errcode(src);
+                return sys::sqlite3_errcode(dst);
             }
             let mut rc;
             loop {
