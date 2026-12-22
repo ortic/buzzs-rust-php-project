@@ -6131,11 +6131,7 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
                     .add((*opline).op2 as usize)
                     .cast::<usize>();
                 if *cache == 0 {
-                    let name = (*rt_constant(opline, (*opline).op1))
-                        .as_str()
-                        .cloned()
-                        .unwrap_or_else(ZStr::empty);
-                    let c = vm.lookup_class_or_error(&name)?;
+                    let c = lookup_class_literal(vm, opline, (*opline).op1)?;
                     *cache = std::rc::Rc::as_ptr(&c) as usize;
                     c
                 } else {
@@ -6955,6 +6951,59 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
     }
 }
 
+/// The method on C's ops that a call of `lc` (in lower case) on an object
+/// of class `cls` from the running scope gets, when its class's entry
+/// settles it (`zend_std_get_method`): public, or called from the class
+/// declaring it, with no private method of the calling scope before it.
+/// `None` for all else (static, builtin and hooked methods, `__call()`,
+/// the errors): resolved the long way.
+#[inline]
+fn own_plain_method(
+    vm: &Vm,
+    cls: &std::rc::Rc<crate::class::Class>,
+    lc: &ZStr,
+) -> Option<*const OpArray> {
+    use crate::func::flags;
+    if cls.hooks.as_ref().is_some_and(|h| h.get_method.is_some()) || lc.as_bytes() == b"__invoke" {
+        return None;
+    }
+    let m = cls.methods.get(lc)?;
+    let crate::func::Func::User(u) = &m.func else {
+        return None;
+    };
+    if m.is_static() || u.flags & flags::STATIC != 0 {
+        return None;
+    }
+    let oa = u.zend_op_array()?;
+    let declaring = m.scope.as_ptr();
+    let public = m.visibility() == flags::PUBLIC;
+    match vm.scope_ptr() {
+        None if !public => return None,
+        None => {}
+        Some(scope) if std::ptr::eq(scope, declaring) => {}
+        Some(scope) => {
+            // SAFETY: the running scope, a class of the class table.
+            let scope = unsafe { &*scope };
+            if !public
+                || (!std::ptr::eq(scope, std::rc::Rc::as_ptr(cls))
+                    && cls.is_subclass_of(scope)
+                    && scope
+                        .methods
+                        .get(lc)
+                        .is_some_and(|p| p.visibility() == flags::PRIVATE))
+            {
+                return None;
+            }
+        }
+    }
+    // (`init_func_run_time_cache`, with the scope, which is known here.)
+    fresh_run_time_cache(oa);
+    if oa.scope_ptr.get() == 0 {
+        oa.scope_ptr.set(declaring as usize);
+    }
+    Some(std::ptr::from_ref(oa))
+}
+
 /// `ZEND_INIT_METHOD_CALL` with a literal name: the object (dereferenced;
 /// an undefined variable warned about) checked, its method resolved
 /// (`get_method`: visibility, `__call`, the errors), the call begun.
@@ -7076,6 +7125,18 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
                 }
             } else {
                 let oa = w1 as *const OpArray;
+                return init_method_frame(vm, ex, opline, o, oa, argc);
+            }
+        }
+        // A site's first call in the request: the class's own method table
+        // asked, as `zend_std_get_method` does.
+        if literal && *cache == 0 {
+            let lc = (*rt_constant(opline, (*opline).op2).add(1)).as_str();
+            if let Some(oa) =
+                lc.and_then(|lc| own_plain_method(vm, crate::object::class_of(&o), lc))
+            {
+                *cache = ce;
+                *cache.add(1) = oa as usize;
                 return init_method_frame(vm, ex, opline, o, oa, argc);
             }
         }
@@ -11784,24 +11845,24 @@ unsafe fn zend_fetch_class_constant_handler(
             return next(opline);
         }
         (*ex).opline = opline.cast();
-        let cname = (*rt_constant(opline, (*opline).op1))
-            .as_str()
-            .cloned()
-            .unwrap_or_else(ZStr::empty);
         let name = (*rt_constant(opline, (*opline).op2))
             .as_str()
             .cloned()
             .unwrap_or_else(ZStr::empty);
-        let cls = vm.lookup_class_or_error(&cname)?;
-        let v = class_constant_of(vm, ex, &cls, &name)?;
+        let cls = lookup_class_literal(vm, opline, (*opline).op1)?;
+        let (v, plain) = match plain_class_constant(vm, ex, &cls, &name) {
+            Some((_, v)) => (v, true),
+            None => (class_constant_of(vm, ex, &cls, &name)?, false),
+        };
         // (A deprecated one is not cached: each fetch reports it.)
         if !cls.is_trait()
             && !v.is_reference()
             && !v.is_undef()
             && (cfg!(target_pointer_width = "64") || !matches!(v.ty(), ty::LONG | ty::DOUBLE))
-            && cls
-                .find_const(name.as_bytes())
-                .is_some_and(|c| !c.is_deprecated())
+            && (plain
+                || cls
+                    .find_const(name.as_bytes())
+                    .is_some_and(|c| !c.is_deprecated()))
         {
             *cache = ptr::read(std::ptr::from_ref(&v).cast::<u8>().add(8).cast::<u32>()) as usize;
             *cache.add(1) = ptr::read(std::ptr::from_ref(&v).cast::<u64>()) as usize;
@@ -11809,6 +11870,79 @@ unsafe fn zend_fetch_class_constant_handler(
         ptr::write(ex_var(ex, (*opline).result), v);
         next(opline)
     }
+}
+
+/// The class a class name literal names (`zend_fetch_class_by_name` with
+/// the literal's key): looked up by its second literal, the name in lower
+/// case (`zend_add_class_name_literal`), else autoloaded or an error.
+///
+/// # Safety
+/// `at` is the class name operand of `opline`, a literal.
+#[inline(always)]
+unsafe fn lookup_class_literal(
+    vm: &mut Vm,
+    opline: *const ZendOp,
+    at: u32,
+) -> VmResult<std::rc::Rc<crate::class::Class>> {
+    // SAFETY: the caller's; a class name literal has its key after it.
+    unsafe {
+        let lit = rt_constant(opline, at);
+        if let Some(c) = (*lit.add(1)).as_str().and_then(|lc| vm.class_by_key(lc)) {
+            return Ok(c);
+        }
+        let name = (*lit).as_str().cloned().unwrap_or_else(ZStr::empty);
+        vm.lookup_class_or_error(&name)
+    }
+}
+
+/// Class `cls`'s constant `name` and its value, when fetching it is one
+/// look at its entry: evaluated already or a literal, accessible at a
+/// glance (public, or declared by the running scope), without attributes.
+/// `None` for every other one ([`class_constant_of`]).
+///
+/// # Safety
+/// `ex` is a live frame on C's ops.
+#[inline]
+unsafe fn plain_class_constant(
+    vm: &Vm,
+    ex: *mut ExecuteData,
+    cls: &std::rc::Rc<crate::class::Class>,
+    name: &ZStr,
+) -> Option<(*const crate::class::ClassConst, Value)> {
+    use crate::func::flags;
+    if cls.is_trait() || name.as_bytes() == b"class" {
+        return None;
+    }
+    let c = cls.find_const(name.as_bytes())?;
+    if c.is_case || !c.attributes.is_empty() || c.flags & flags::DEPRECATED != 0 {
+        return None;
+    }
+    // SAFETY: the caller's.
+    unsafe {
+        if is_const_expr_frame(ex) {
+            return None;
+        }
+        if c.flags & flags::VISIBILITY != flags::PUBLIC
+            && (vm.fake_scope.is_some()
+                || frame_scope_ptr(vm, ex)
+                    .is_none_or(|s| (*s).name.as_bytes() != c.class.as_bytes()))
+        {
+            return None;
+        }
+    }
+    if let Some(v) = c.value.borrow().as_ref() {
+        return Some((std::rc::Rc::as_ptr(c), v.clone()));
+    }
+    // `zend_update_class_constant` of a literal.
+    let crate::class::ConstExpr::Value(v) = &c.expr else {
+        return None;
+    };
+    if c.ty.is_some() || c.evaluating.get() {
+        return None;
+    }
+    let v = v.clone();
+    *c.value.borrow_mut() = Some(v.clone());
+    Some((std::rc::Rc::as_ptr(c), v))
 }
 
 /// The value of class `cls`'s constant `name` for `ZEND_FETCH_CLASS_CONSTANT`
@@ -11914,6 +12048,12 @@ unsafe fn zend_fetch_class_constant_scope_handler<const T1: u8>(
             .as_str()
             .cloned()
             .unwrap_or_else(ZStr::empty);
+        if let Some((c, v)) = plain_class_constant(vm, ex, &cls, &name) {
+            *cache = std::rc::Rc::as_ptr(&cls) as usize;
+            *cache.add(1) = c as usize;
+            ptr::write(ex_var(ex, (*opline).result), v);
+            return next(opline);
+        }
         let v = class_constant_of(vm, ex, &cls, &name)?;
         if !cls.is_trait() && !v.is_reference() && !v.is_undef() {
             if let Some(c) = cls
@@ -12007,11 +12147,7 @@ unsafe fn zend_fetch_class_constant_dyn_handler<const T1: u8>(
     unsafe {
         (*ex).opline = opline.cast();
         let cls = if T1 == IS_CONST {
-            let cname = (*rt_constant(opline, (*opline).op1))
-                .as_str()
-                .cloned()
-                .unwrap_or_else(ZStr::empty);
-            vm.lookup_class_or_error(&cname)
+            lookup_class_literal(vm, opline, (*opline).op1)
         } else if T1 == IS_VAR {
             Ok(class_of_var(ex_var(ex, (*opline).op1)))
         } else {
@@ -12129,11 +12265,7 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
             ZStr::from(&b"__construct"[..])
         };
         let cls = if T1 == IS_CONST {
-            let cname = (*rt_constant(opline, (*opline).op1))
-                .as_str()
-                .cloned()
-                .unwrap_or_else(ZStr::empty);
-            vm.lookup_class_or_error(&cname)?
+            lookup_class_literal(vm, opline, (*opline).op1)?
         } else if T1 == IS_VAR {
             // `Z_CE_P(EX_VAR(opline->op1.var))`: a `ZEND_FETCH_CLASS`
             // result (`$cls::method()`); `CACHED_PTR(opline->result.num) ==
@@ -19400,6 +19532,59 @@ unsafe fn zend_jmp_frameless_handler(
     }
 }
 
+/// The key, when the `$GLOBALS` that `opline` fetches is only the array of
+/// an `array_key_exists($name, $GLOBALS)`, by its op or by a call of the
+/// function: the one entry it asks for stands for the copy of the whole
+/// table. `None` for a key that is no string, or that is an integer in the
+/// copy.
+///
+/// # Safety
+/// `ex` is the running frame and `opline` its `ZEND_FETCH_GLOBALS`.
+unsafe fn globals_key_asked<'a>(ex: *mut ExecuteData, opline: *const ZendOp) -> Option<&'a ZStr> {
+    // SAFETY: an op array ends with a return, so an op follows this one,
+    // and one follows a send; a call being prepared has its first
+    // argument in its first slot once its second is sent.
+    unsafe {
+        let user = opline.add(1);
+        let key: *const Value = match (*user).opcode {
+            op::ARRAY_KEY_EXISTS
+                if (*user).op2_type == IS_TMP_VAR && (*user).op2 == (*opline).result =>
+            {
+                get_zval_ptr(ex, user, (*user).op1_type, (*user).op1)
+            }
+            op::SEND_VAL | op::SEND_VAL_EX
+                if (*user).op1_type == IS_TMP_VAR
+                    && (*user).op1 == (*opline).result
+                    && (*user).op2_type == IS_UNUSED
+                    && (*user).op2 == 2
+                    && matches!(
+                        (*user.add(1)).opcode,
+                        op::DO_FCALL | op::DO_ICALL | op::DO_FCALL_BY_NAME
+                    ) =>
+            {
+                let call = (*ex).call;
+                if call.is_null() || (*call).func.is_null() || is_user_code((*call).func) {
+                    return None;
+                }
+                let f = &*(*call).func.cast::<InternalFunction>();
+                if f.scope.is_some() || f.builtin.name.as_bytes() != b"array_key_exists" {
+                    return None;
+                }
+                call.add(1).cast()
+            }
+            _ => return None,
+        };
+        match (*key).kind() {
+            php_runtime::Kind::Str(s)
+                if php_runtime::numeric::handle_numeric_str(s.as_bytes()).is_none() =>
+            {
+                Some(&*std::ptr::from_ref(s))
+            }
+            _ => None,
+        }
+    }
+}
+
 /// `ZEND_FETCH_GLOBALS`: `zend_proptable_to_symtable(&EG(symbol_table),
 /// 1)`, a copy of the global symbol table in its order: the variables of
 /// the frame that holds the table's (while it is attached) read through
@@ -19414,7 +19599,17 @@ unsafe fn zend_fetch_globals_handler(
     // SAFETY: the op's result slot; any `IS_INDIRECT` entry in `vm.globals`
     // points to the live attached global frame's CV slot.
     unsafe {
-        let t = vm.globals.symtab_to_array();
+        let t = match globals_key_asked(ex, opline) {
+            // (Nothing but that call sees the array.)
+            Some(name) => {
+                let mut t = php_runtime::HashTable::default();
+                if vm.globals.symtab_get(name.as_bytes()).is_some() {
+                    t.insert(php_runtime::ArrayKey::from_zstr(name), Value::Bool(true));
+                }
+                t
+            }
+            None => vm.globals.symtab_to_array(),
+        };
         ptr::write(
             ex_var(ex, (*opline).result),
             Value::Array(php_runtime::ZArray::from_table(t)),

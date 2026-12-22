@@ -106,6 +106,14 @@ impl Vm {
         Ok(c)
     }
 
+    /// The declared class of key `lc`, its name in lower case.
+    #[inline]
+    pub(crate) fn class_by_key(&self, lc: &ZStr) -> Option<Rc<Class>> {
+        let c = self.classes.get(lc)?;
+        note_lookup(lc.as_bytes(), Some(c));
+        Some(c.clone())
+    }
+
     /// Looks up a class without autoloading.
     pub fn find_class(&self, name: &[u8]) -> Option<Rc<Class>> {
         let bytes = name.strip_prefix(b"\\").unwrap_or(name);

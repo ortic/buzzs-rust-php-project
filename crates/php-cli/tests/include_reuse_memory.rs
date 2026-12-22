@@ -41,3 +41,32 @@ fn many_includes_leave_room_near_the_memory_limit() {
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(String::from_utf8_lossy(&out.stdout), "ok 24\n");
 }
+
+/// A file too large to keep is compiled at every include, and what each
+/// compile made goes with it: its literal arrays were kept for good, as
+/// the script cache's are.
+#[test]
+fn a_file_compiled_again_leaves_nothing_behind() {
+    let dir = std::env::temp_dir().join(format!("php-include-again-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let list = format!("<?php return [{}];", "1,".repeat(60_000));
+    std::fs::write(dir.join("list.php"), list).expect("write the list");
+    let script = dir.join("t.php");
+    std::fs::write(
+        &script,
+        "<?php\n\
+         $f = __DIR__ . '/list.php';\n\
+         for ($i = 0; $i < 3; $i++) { include $f; }\n\
+         $before = memory_get_usage();\n\
+         for ($i = 0; $i < 10; $i++) { include $f; }\n\
+         var_dump(memory_get_usage() - $before < 100000);\n",
+    )
+    .expect("write the script");
+    let out = Command::new(env!("CARGO_BIN_EXE_php"))
+        .args(["-n", "-d", "memory_limit=24M", "-d", "display_errors=1"])
+        .arg(&script)
+        .output()
+        .expect("run the CLI");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "bool(true)\n");
+}

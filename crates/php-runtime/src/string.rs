@@ -2181,6 +2181,11 @@ impl ZStr {
     #[must_use]
     pub fn begin_literal_generation() -> u32 {
         with_interner(|i| {
+            // (The list of a compile whose unit was not registered: nothing
+            // makes its strings permanent any more.)
+            if i.gens.last().is_some_and(|(_, _, registered)| !registered) {
+                i.gens.pop();
+            }
             i.gen += 1;
             i.gens.push((i.gen, Vec::new(), false));
             i.compiling = true;
