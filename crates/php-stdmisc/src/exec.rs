@@ -1,5 +1,7 @@
-// buzzs-rust-php-project - Copyright (c) 2025-2026 David Buzz <davidbuzz@gmail.com>
-// Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
+// Derived from php-src ext/standard/exec.c. Similarity metric to original: 24%
+//   Copyright © The PHP Group and Contributors. Authors: Rasmus Lerdorf <rasmus@php.net>, Ilia Alshanetsky <iliaa@php.net>
+// Rust port: Copyright (c) 2025-2026 David Buzz <davidbuzz@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
 //! Program execution (`ext/standard/exec.c`): `escapeshellarg`,
 //! `escapeshellcmd`, `exec`, `system`, `passthru`, `shell_exec`,
 //! `proc_nice`.
@@ -28,6 +30,63 @@ fn nul_error(func: &str, arg: &str) -> RuntimeError {
     RuntimeError::ValueError(format!(
         "{func}(): Argument #1 (${arg}) must not contain any null bytes"
     ))
+}
+
+/// `php_escape_shell_mb_has_syntax()`: whether a multibyte character has a
+/// byte the shell can read as syntax.
+fn mb_has_syntax(c: &[u8]) -> bool {
+    c.iter().any(|&b| b < 0x80 && !b.is_ascii_digit())
+}
+
+/// `php_escape_shell_mb_is_bogus()`: no multibyte encoding has trail bytes
+/// below 0x30, and characters longer than two bytes have no ASCII bytes
+/// other than digits, but some libcs accept them.
+fn mb_is_bogus(c: &[u8]) -> bool {
+    c[1..]
+        .iter()
+        .any(|&b| b < 0x30 || (c.len() > 2 && b < 0x80 && !b.is_ascii_digit()))
+}
+
+/// `php_escape_shell_split_digit()`: a digit split from a lead byte before
+/// it, as the two can start a GB18030 character.
+fn split_digit(out: &mut Vec<u8>, quote: u8) {
+    if let [.., lead, digit] = out[..] {
+        if digit.is_ascii_digit() && lead >= 0x80 {
+            out.pop();
+            out.extend_from_slice(&[quote, quote, digit]);
+        }
+    }
+}
+
+/// `php_escape_shell_cmd_sync()`: keeps a lead byte before from taking the
+/// next byte as part of its character.
+fn cmd_sync(out: &mut Vec<u8>, quote: u8) {
+    if out.last().is_some_and(|&b| b >= 0x80) {
+        out.extend_from_slice(&[quote, quote]);
+    }
+}
+
+/// The length of the character at `s[x]`, a multibyte one of which every
+/// byte is escaped by itself as 1 (`mb_end` its end); `None` to skip a byte.
+fn char_len(
+    s: &[u8],
+    x: usize,
+    mb_end: &mut usize,
+    mblen: impl Fn(&[u8]) -> isize,
+) -> Option<usize> {
+    if x < *mb_end {
+        return Some(1);
+    }
+    let n = usize::try_from(mblen(&s[x..])).ok()?.min(s.len() - x);
+    if n <= 1 {
+        return Some(1);
+    }
+    let c = &s[x..x + n];
+    if mb_is_bogus(c) {
+        return None;
+    }
+    *mb_end = x + n;
+    Some(if mb_has_syntax(c) { 1 } else { n })
 }
 
 /// `php_escape_shell_cmd()` / `escapeshellcmd($command)`.
@@ -60,37 +119,53 @@ pub fn escape_cmd_with(
     let mut out = Vec::with_capacity(2 * l);
     // Index of the matching closing quote (the `p` pointer of the C code).
     let mut p: Option<usize> = None;
+    // End of the last multibyte character in `s`.
+    let mut mb_end = 0;
     let mut x = 0;
     while x < l {
-        let mb_len = mblen(&s[x..]);
-        if mb_len < 0 {
+        // (An invalid sequence is skipped.)
+        let Some(n) = char_len(s, x, &mut mb_end, &mblen) else {
             x += 1;
             continue;
-        }
-        if mb_len > 1 {
-            #[allow(clippy::cast_sign_loss)]
-            let n = (mb_len as usize).min(l - x);
+        };
+        if n > 1 {
             out.extend_from_slice(&s[x..x + n]);
             x += n;
             continue;
         }
         let c = s[x];
+        let quote = p.map_or(b'\'', |q| s[q]);
+        // (A digit after a lead byte can start a GB18030 character that
+        // takes the next byte.)
+        if c.is_ascii_digit() {
+            cmd_sync(&mut out, quote);
+        }
         match c {
             b'"' | b'\'' => {
                 if p.is_none() {
                     p = s[x + 1..].iter().position(|&d| d == c).map(|i| x + 1 + i);
                     if p.is_none() {
+                        cmd_sync(&mut out, quote);
                         out.push(b'\\');
                     }
                 } else if p.is_some_and(|q| s[q] == c) {
                     p = None;
                 } else {
+                    cmd_sync(&mut out, quote);
                     out.push(b'\\');
                 }
                 out.push(c);
             }
             b'#' | b'&' | b';' | b'`' | b'|' | b'*' | b'?' | b'~' | b'<' | b'>' | b'^' | b'('
             | b')' | b'[' | b']' | b'{' | b'}' | b'$' | b'\\' | b'\n' | 0xff => {
+                if p.is_some() && x < mb_end {
+                    // Leave the quoted string, where the backslash would
+                    // be kept.
+                    out.extend_from_slice(&[quote, b'\\', c, quote]);
+                    x += 1;
+                    continue;
+                }
+                cmd_sync(&mut out, quote);
                 out.push(b'\\');
                 out.push(c);
             }
@@ -129,25 +204,34 @@ pub fn escape_arg_with(
     }
     let mut out = Vec::with_capacity(l + 2);
     out.push(b'\'');
+    // End of the last multibyte character in `s`.
+    let mut mb_end = 0;
+    // End of the last one in the output, which is not split.
+    let mut mb_out = 0;
     let mut x = 0;
     while x < l {
-        let mb_len = mblen(&s[x..]);
-        if mb_len < 0 {
+        // (An invalid sequence is skipped.)
+        let Some(n) = char_len(s, x, &mut mb_end, &mblen) else {
             x += 1;
             continue;
-        }
-        if mb_len > 1 {
-            #[allow(clippy::cast_sign_loss)]
-            let n = (mb_len as usize).min(l - x);
+        };
+        if n > 1 {
             out.extend_from_slice(&s[x..x + n]);
             x += n;
+            mb_out = out.len();
             continue;
         }
         if s[x] == b'\'' {
+            if out.len() != mb_out {
+                split_digit(&mut out, b'\'');
+            }
             out.extend_from_slice(b"'\\'");
         }
         out.push(s[x]);
         x += 1;
+    }
+    if out.len() != mb_out {
+        split_digit(&mut out, b'\'');
     }
     out.push(b'\'');
     if out.len() > max_len + 1 {
