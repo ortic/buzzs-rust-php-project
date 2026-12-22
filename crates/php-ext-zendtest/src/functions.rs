@@ -644,6 +644,26 @@ fn set_local_var(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     Ok(Value::Bool(false))
 }
 
+/// `zend_test_set_request_value(int $value): int`.
+fn set_request_value(_vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    Ok(Value::Int(state::set_request_value(a.int(0))))
+}
+
+/// `zend_test_error_unwind(int $error_type, string $error_msg): void`.
+fn error_unwind(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    /// `E_FATAL_ERRORS`.
+    const FATAL: i64 = 1 | 4 | 16 | 64 | 256 | 4096;
+    let level = a.int(0);
+    if level == 0 || level & !FATAL != 0 {
+        return Err(a.value_error(vm, 1, "must a fatal error type"));
+    }
+    // `"%s"` of `ZSTR_VAL()`: up to the first NUL byte.
+    let msg = a.str(1);
+    let msg = msg.as_bytes().split(|&b| b == 0).next().unwrap_or_default();
+    vm.error_unwind(level, &String::from_utf8_lossy(msg))?;
+    Ok(Value::Null)
+}
+
 /// `zend_test_internal_dnf_arguments(Iterator|(Traversable&Countable) $arg)`.
 fn internal_dnf_arguments(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let v = a.at(0);
@@ -886,6 +906,18 @@ pub(crate) fn register(m: &mut ModuleBuilder<'_>) {
     m.function_static(
         "zend_test_set_local_var(string $name, mixed $value): bool",
         set_local_var,
+    );
+    m.function_static(
+        "zend_test_set_request_value(int $value): int",
+        set_request_value,
+    );
+    m.function_static(
+        "zend_test_error_unwind(int $error_type, string $error_msg): void",
+        error_unwind,
+    );
+    m.function_static(
+        "zend_test_error_unwind_frameless(int $error_type, string $error_msg): void",
+        error_unwind,
     );
     m.function_static("ZendTestNS2\\namespaced_func(): bool", ret_true);
     m.function_static("ZendTestNS2\\namespaced_deprecated_func(): void", none);

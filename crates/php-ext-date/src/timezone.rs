@@ -212,6 +212,8 @@ fn transitions_array(tz: &TzInfo, begin: i64, end: i64) -> ZArray {
             }
             // Sequential keys: the next index is never taken.
             let _ = list.push(Value::Array(ZArray::from_table(el)));
+            // `ZEND_HAS_OOM()`: the VM raises it when the call returns.
+            !php_memlimit::is_pending()
         });
     });
     ZArray::from_table(list)

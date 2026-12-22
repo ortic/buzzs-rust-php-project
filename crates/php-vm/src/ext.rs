@@ -1684,6 +1684,19 @@ impl Vm {
         self.error(level, message)
     }
 
+    /// Emits a fatal error that unwinds the stack (`zend_error_unwind`):
+    /// the frames' variables are released as an exception would release
+    /// them, without running `catch` or `finally`. An error the user's
+    /// handler takes (`E_RECOVERABLE_ERROR`) lets the caller go on.
+    #[cold]
+    pub fn error_unwind(&mut self, level: i64, message: &str) -> VmResult<()> {
+        let r = self.error(level, message);
+        if matches!(r, Err(Throw::Fatal)) {
+            self.oom_unwinds = self.is_executing();
+        }
+        r
+    }
+
     /// Coerces argument `n` in place to its parameter's declared type, as
     /// the generic argument handling does for a checked parameter: the
     /// caller's `strict_types`, the "Passing null to parameter" and

@@ -272,6 +272,9 @@ fn calc_transition(psi: &TransInfo, year: i64) -> i64 {
             // Zeller's congruence, with C's truncating arithmetic on `int`.
             let m1 = (month + 9) % 12 + 1;
             let yy0 = if month <= 2 { year - 1 } else { year };
+            // Far years do not fit C's `int`.
+            #[allow(clippy::cast_possible_truncation)]
+            let yy0 = i64::from(yy0 as i32);
             let yy1 = yy0 / 100;
             let yy2 = yy0 % 100;
             let mut wd = ((26 * m1 - 2) / 10 + 1 + yy2 + yy2 / 4 + yy1 / 4 - 2 * yy1) % 7;
@@ -323,8 +326,12 @@ pub fn transitions_for_year(ps: &PosixStr, year: i64) -> [(i64, usize); 2] {
         return [(i64::MIN, ps.type_index_std), (i64::MIN, ps.type_index_std)];
     };
     let year_begin_ts = ts_at_start_of_year(year);
-    let trans_begin = year_begin_ts + calc_transition(begin, year) + begin.hour - ps.std_offset;
-    let trans_end = year_begin_ts + calc_transition(end, year) + end.hour - ps.dst_offset;
+    let trans_begin = year_begin_ts
+        .wrapping_add(calc_transition(begin, year) + begin.hour)
+        .wrapping_sub(ps.std_offset);
+    let trans_end = year_begin_ts
+        .wrapping_add(calc_transition(end, year) + end.hour)
+        .wrapping_sub(ps.dst_offset);
     if trans_begin < trans_end {
         [
             (trans_begin, ps.type_index_dst),

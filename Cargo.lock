@@ -780,6 +780,7 @@ name = "php-ext-date"
 version = "0.1.0"
 dependencies = [
  "php-date",
+ "php-memlimit",
  "php-runtime",
  "php-support",
  "php-vm",

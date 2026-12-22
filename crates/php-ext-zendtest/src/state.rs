@@ -20,6 +20,8 @@ struct State {
     weakmap: Vec<WeakEntry>,
     /// Values kept alive by `zend_leak_variable()`.
     leaked: Vec<Value>,
+    /// `ZT_G(request_value)`.
+    request_value: i64,
 }
 
 thread_local! {
@@ -38,6 +40,11 @@ pub(crate) fn request_shutdown(vm: &mut Vm) {
     let old = STATE.with(|s| std::mem::take(&mut *s.borrow_mut()));
     php_cli_server::multipart::cleanup(&std::mem::take(&mut vm.rfc1867_uploaded_files));
     drop(old);
+}
+
+/// `zend_test_set_request_value()`: the previous value.
+pub(crate) fn set_request_value(v: i64) -> i64 {
+    STATE.with(|s| std::mem::replace(&mut s.borrow_mut().request_value, v))
 }
 
 fn weak_id(o: &Obj) -> i64 {

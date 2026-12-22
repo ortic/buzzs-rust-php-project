@@ -11,6 +11,7 @@ php-vm = { path = "../php-vm", default-features = false }
 php-runtime = { path = "../php-runtime" }
 php-support = { path = "../php-support", default-features = false }
 php-date = { path = "../php-date" }
+php-memlimit = { path = "../php-memlimit" }
 
 [lints]
 workspace = true

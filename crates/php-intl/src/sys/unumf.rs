@@ -158,8 +158,11 @@ impl SkeletonFormatter {
             if p.is_null() {
                 return Err(UErrorCode::MEMORY_ALLOCATION_ERROR);
             }
+            let mut len = 0;
             // SAFETY: p points to NUL-terminated units owned by text.
-            let len = (0..).take_while(|&i| unsafe { *p.add(i) } != 0).count();
+            while unsafe { *p.add(len) } != 0 {
+                len += 1;
+            }
             // SAFETY: as above.
             Ok(unsafe { std::slice::from_raw_parts(p, len) }.to_vec())
         });
