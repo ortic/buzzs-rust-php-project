@@ -15,7 +15,6 @@ use php_sqlite::{ExceptionClass, PhpError};
 use php_vm::class::{cflags, Class};
 use php_vm::func::flags;
 use php_vm::object::{class_of, data};
-use php_vm::vm::FrameKind;
 use php_vm::{Throw, Vm, VmResult};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -147,20 +146,7 @@ pub fn set_previous(exc: &Obj, prev: &Obj) {
 
 /// `get_active_function_or_method_name()`: the innermost native frame.
 pub fn active_function_name(vm: &Vm) -> String {
-    vm.frames
-        .iter()
-        .rev()
-        .find(|f| f.kind() == FrameKind::Builtin)
-        .and_then(|f| {
-            let n = f.builtin_name().cloned()?;
-            Some(match f.scope_ref() {
-                Some(c) if f.this().is_some() || f.called().is_some() => {
-                    format!("{}::{}", c.name.to_string_lossy(), n.to_string_lossy())
-                }
-                _ => n.to_string_lossy(),
-            })
-        })
-        .unwrap_or_default()
+    vm.docref_function_name().unwrap_or_default()
 }
 
 /// `zend_argument_value_error()` for native methods:

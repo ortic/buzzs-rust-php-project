@@ -4609,8 +4609,7 @@ pub struct Vm {
     pub(crate) zend_include_value: Option<Value>,
     /// The internal functions called on C's ops, their `zend_function`
     /// records by lower-case name.
-    pub(crate) zend_internal_functions:
-        rustc_hash::FxHashMap<Vec<u8>, Box<crate::zend_execute::InternalFunction>>,
+    pub(crate) zend_internal_functions: NameMap<Box<crate::zend_execute::InternalFunction>>,
     /// Pointer-keyed cache of [`InternalFunction`] records (`Rc::as_ptr(b)` ->
     /// `Box<InternalFunction>`) for O(1), zero-allocation lookup from
     /// `call_prepared_builtin`, `INIT_USER_CALL`, `INIT_DYNAMIC_CALL`, and

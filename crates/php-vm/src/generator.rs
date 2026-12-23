@@ -250,9 +250,7 @@ pub(crate) fn close_on_release(g: &Obj) -> bool {
         return false;
     };
     // The state is being worked on (a release from inside the generator).
-    if d.extra()
-        .is_some_and(|e| e.internal.try_borrow_mut().is_err())
-    {
+    if object::inline_state_busy::<GenData>(d) {
         return false;
     }
     let simple = with(g, |d| {
@@ -351,9 +349,9 @@ impl Vm {
             None => oa.function_name.clone(),
         };
         let cls = self.find_class(b"Generator").expect("Generator class");
-        let g = object::new_object(cls, Vec::new());
-        object::set_internal(
-            &g,
+        // In the object's own block, as `zend_generator` is.
+        object::new_native_object(
+            cls,
             GenData {
                 frame: None,
                 state: GenState::Created,
@@ -377,8 +375,8 @@ impl Vm {
                 spare: None,
                 zf: Some(zf),
             },
-        );
-        g
+            true,
+        )
     }
 
     /// `ZEND_GENERATOR_RETURN` on C's ops: the return value stored, the
@@ -485,15 +483,27 @@ impl Vm {
     /// `zend_generator_get_current`: the generator whose key/value `g`
     /// currently exposes (the root of its delegation tree).
     pub(crate) fn gen_get_current(&mut self, g: &Obj) -> VmResult<Obj> {
-        let Some(parent) = parent_of(g) else {
+        let now = epoch();
+        let (parent, cached) = with(g, |d| {
+            let cached = match (&d.parent, &d.root) {
+                (Some(_), Some((w, e))) if *e == now => w.upgrade(),
+                _ => None,
+            };
+            (d.parent.clone(), cached)
+        })
+        .unwrap_or_default();
+        let Some(parent) = parent else {
             return Ok(g.clone());
         };
-        let now = epoch();
-        let cached = with(g, |d| match &d.root {
-            Some((w, e)) if *e == now => w.upgrade(),
-            _ => None,
-        })
-        .flatten();
+        // The root found last, still running its own code: the answer.
+        if let Some(root) = &cached {
+            if with(root, |d| {
+                d.parent.is_none() && d.state != GenState::Finished
+            }) == Some(true)
+            {
+                return Ok(cached.unwrap_or(parent));
+            }
+        }
         let mut root = cached.unwrap_or(parent);
         while let Some(p) = parent_of(&root) {
             root = p;
@@ -1166,6 +1176,13 @@ impl Vm {
 
     /// Whether a generator has a current element (starting it if needed).
     pub(crate) fn gen_valid(&mut self, g: &Obj) -> VmResult<bool> {
+        // Started and delegating to nothing: its own state says.
+        if let Some(Some(v)) = with(g, |d| {
+            (d.parent.is_none() && (d.value.is_some() || d.state == GenState::Finished))
+                .then_some(d.state != GenState::Finished)
+        }) {
+            return Ok(v);
+        }
         self.gen_ensure_initialized(g)?;
         self.gen_get_current(g)?;
         Ok(!finished(g))
@@ -1173,6 +1190,17 @@ impl Vm {
 
     /// Current key and value (the value keeps a yielded reference).
     pub(crate) fn gen_current(&mut self, g: &Obj) -> VmResult<(Value, Value)> {
+        // As in `gen_valid`.
+        if let Some(Some(r)) = with(g, |d| {
+            (d.parent.is_none() && d.state != GenState::Finished && d.value.is_some()).then(|| {
+                (
+                    d.key.clone().unwrap_or_default().deref(),
+                    d.value.clone().unwrap_or_default(),
+                )
+            })
+        }) {
+            return Ok(r);
+        }
         self.gen_ensure_initialized(g)?;
         let root = self.gen_get_current(g)?;
         if finished(g) {

@@ -240,14 +240,18 @@ impl Vm {
             // empty, the move starts at the next live one), and to the same
             // loader again when one was prepended. Only loaders removed
             // before it leave its slot where it was.
-            pos = self
-                .autoloaders
-                .iter()
-                .position(|l| {
-                    php_runtime::ops::is_identical(&l.callable, &callable).unwrap_or(false)
-                })
-                .map_or(pos, |i| i.min(pos))
-                + 1;
+            // (No two are the same: one still in its place is not looked for.)
+            let is_it = |l: &crate::vm::ClassLoader| {
+                php_runtime::ops::is_identical(&l.callable, &callable).unwrap_or(false)
+            };
+            if !self.autoloaders.get(pos).is_some_and(is_it) {
+                pos = self
+                    .autoloaders
+                    .iter()
+                    .position(is_it)
+                    .map_or(pos, |i| i.min(pos));
+            }
+            pos += 1;
         }
         Ok(None)
     }
@@ -4054,6 +4058,9 @@ struct LinkLog {
     /// in that order: the name asked for, which a loader is given, and the
     /// class's own in lower case.
     deps: Vec<(ZStr, ZStr)>,
+    /// Whether `lookups` has every class of `deps` (set when the link is
+    /// kept).
+    deps_looked_up: bool,
 }
 
 /// What [`LINKED`] has for a declaration.
@@ -4489,27 +4496,26 @@ impl Vm {
             }
             // (A class it only looked at may be missing now: like C, the
             // link asks for those it relied on.)
-            let same = e
-                .log
-                .lookups
-                .iter()
-                .all(|(lc, was)| match (self.classes.get(lc), was) {
-                    (Some(c), Some(w)) => std::ptr::eq(w.as_ptr(), Rc::as_ptr(c)),
-                    (Some(_), None) => false,
-                    (None, _) => true,
-                });
-            if !same {
-                return KeptLink::Miss;
+            let mut all_there = e.log.deps_looked_up;
+            for (lc, was) in &e.log.lookups {
+                match (self.classes.get(lc), was) {
+                    (Some(c), Some(w)) if std::ptr::eq(w.as_ptr(), Rc::as_ptr(c)) => {}
+                    (Some(_), _) => return KeptLink::Miss,
+                    (None, Some(_)) => all_there = false,
+                    (None, None) => {}
+                }
             }
-            let needs: Vec<ZStr> = e
-                .log
-                .deps
-                .iter()
-                .filter(|(_, lc)| !self.classes.contains_key(lc))
-                .map(|(n, _)| n.clone())
-                .collect();
-            if !needs.is_empty() {
-                return KeptLink::Needs(needs);
+            if !all_there {
+                let needs: Vec<ZStr> = e
+                    .log
+                    .deps
+                    .iter()
+                    .filter(|(_, lc)| !self.classes.contains_key(lc))
+                    .map(|(n, _)| n.clone())
+                    .collect();
+                if !needs.is_empty() {
+                    return KeptLink::Needs(needs);
+                }
             }
             e.epoch = epoch;
             e.fresh.restore(&e.cls);
@@ -4549,6 +4555,16 @@ impl Vm {
             && cls.decl.as_ref().is_some_and(|d| Rc::ptr_eq(d, decl));
         // (Found or not, its own name is no dependency.)
         log.lookups.retain(|(lc, _)| *lc != cls.lc_name);
+        log.deps_looked_up = log
+            .deps
+            .iter()
+            .all(|(_, dep)| log.lookups.iter().any(|(lc, c)| lc == dep && c.is_some()));
+        // (An internal class is there in every request, the same one.)
+        log.lookups.retain(|(_, c)| {
+            c.as_ref()
+                .and_then(Weak::upgrade)
+                .is_none_or(|c| c.flags & cflags::INTERNAL == 0)
+        });
         if keep {
             if let Some(fresh) = FreshState::take(&cls) {
                 let entry = LinkedEntry {

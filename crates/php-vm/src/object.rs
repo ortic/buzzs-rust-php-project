@@ -2339,6 +2339,22 @@ pub fn internal_ref<T: 'static, R>(o: &Obj, f: impl FnOnce(&T) -> R) -> Option<R
     b.as_ref().and_then(|x| x.downcast_ref::<T>()).map(f)
 }
 
+/// Whether the inline native state `T` of `d` is borrowed right now.
+pub(crate) fn inline_state_busy<T: 'static>(d: &ObjectData) -> bool {
+    if d.flags.get() & oflags::INLINE_NATIVE == 0 {
+        return false;
+    }
+    // SAFETY: as in `internal_ref`.
+    unsafe {
+        let ops = &*d.slots.first.get().as_ptr().cast::<InlineNativeOps>();
+        ops.type_id == TypeId::of::<T>()
+            && (*ptr::from_ref(d).cast::<NativeBlock<T>>())
+                .state
+                .try_borrow_mut()
+                .is_err()
+    }
+}
+
 /// The inline native state `T` of `o` (an object made with it inline),
 /// read without a borrow guard: `None` for another kind of object, or
 /// while the state is borrowed mutably.

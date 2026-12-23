@@ -275,7 +275,7 @@ impl Vm {
             display_errors_off: false,
             eg_exception: None,
             vm_stack: std::ptr::null_mut(),
-            zend_internal_functions: rustc_hash::FxHashMap::default(),
+            zend_internal_functions: name_map::NameMap::default(),
             zend_internal_by_ptr: rustc_hash::FxHashMap::default(),
             callable_cache: Box::new(std::array::from_fn(|_| {
                 zend_execute::CallableByName::default()

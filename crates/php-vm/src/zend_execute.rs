@@ -6254,6 +6254,8 @@ unsafe fn cleanup_unfinished_calls(vm: &mut Vm, ex: *mut ExecuteData, op_num: u3
                         }
                     }
                 }
+            } else if (*call).call_info() & crate::vm_stack::call_info::NEW_CTOR != 0 {
+                mark_ctor_failed(call);
             } else if *(*call).func == MAGIC_CALL {
                 // An abandoned trampoline's record, back to the pool.
                 // (`else`: a prepared call's `func` is freed above.)
@@ -6518,6 +6520,15 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
                     if let Some(oa) = u.zend_op_array() {
                         let oa = ptr::from_ref(oa);
                         return init_method_frame::<false>(vm, ex, opline, o, oa, argc);
+                    }
+                }
+                // An internal one: its record's frame, as a method call's.
+                // (Generators and fibers switch stacks inside the handler.)
+                if let crate::func::Func::Builtin(b) = &ctor.func {
+                    if !matches!(ctor.scope().name.as_bytes(), b"Generator" | b"Fiber") {
+                        push_method_rec_frame(vm, ex, o, method_rec(ctor, b), argc);
+                        (*(*ex).call).add_call_flag(call_info::NEW_CTOR);
+                        return next(opline);
                     }
                 }
             }
@@ -7787,8 +7798,8 @@ thread_local! {
     /// holds its method. Cleared at request end ([`clear_method_recs`]),
     /// when no frame points at one and the run-time caches that do are
     /// cleared before their next use (`reset_run_time_cache`).
-    static METHOD_RECS: std::cell::RefCell<std::collections::HashMap<usize, MethodRec>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
+    static METHOD_RECS: std::cell::RefCell<rustc_hash::FxHashMap<usize, MethodRec>> =
+        std::cell::RefCell::new(rustc_hash::FxHashMap::default());
 }
 
 thread_local! {
@@ -7853,6 +7864,21 @@ fn method_rec(
     })
 }
 
+/// `zend_object_store_ctor_failed`: the object of `call`, a constructor's
+/// frame, is never destructed.
+///
+/// # Safety
+/// `call` is a frame.
+#[cold]
+unsafe fn mark_ctor_failed(call: *mut ExecuteData) {
+    // SAFETY: the caller's.
+    if let Some(o) = unsafe { frame_this(call) } {
+        let d = crate::object::data(o);
+        d.flags
+            .set(d.flags.get() | crate::object::oflags::DESTRUCTED);
+    }
+}
+
 /// The frame of a builtin method a call site pushed from its cache made
 /// the [`PreparedCall`] `vm.method_call` would have given, for the paths
 /// that know only that shape (named arguments, coercion, observers,
@@ -7872,6 +7898,7 @@ unsafe fn method_frame_to_prepared(call: *mut ExecuteData) {
             return;
         };
         let b = std::rc::Rc::clone(&f.builtin);
+        let is_ctor = (*call).call_info() & crate::vm_stack::call_info::NEW_CTOR != 0;
         let this = if (*call).this.type_info & 0xff == u32::from(ty::OBJECT) {
             (*call).this.type_info &= 0xffff_0000;
             Some(u64_to_obj((*call).this.word))
@@ -7893,6 +7920,7 @@ unsafe fn method_frame_to_prepared(call: *mut ExecuteData) {
                 this,
                 scope: Some(scope),
                 called,
+                is_ctor,
                 ..crate::vm::PendingCall::new(crate::func::Func::Builtin(b))
             }),
         });
@@ -7955,6 +7983,9 @@ unsafe fn zend_do_fcall_method(
             let o: &php_runtime::Obj = o;
             if let Some(r) = vm.zend_mcall_direct(&f.builtin, ExecuteData::var_num(call, 0), n, o) {
                 vm.current_execute_data = ex;
+                if r.is_err() && (*call).call_info() & call_info::NEW_CTOR != 0 {
+                    mark_ctor_failed(call);
+                }
                 for i in 0..n {
                     ptr::drop_in_place(ExecuteData::var_num(call, i));
                 }
@@ -7996,6 +8027,9 @@ unsafe fn zend_do_fcall_method(
             match vm.call_builtin_method_framed(&o, scope, called, &b, sent, false) {
                 Ok(r) => {
                     vm.current_execute_data = ex;
+                    if r.is_err() && (*call).call_info() & call_info::NEW_CTOR != 0 {
+                        mark_ctor_failed(call);
+                    }
                     drop(o);
                     for i in 0..(*call).num_args() as usize {
                         ptr::drop_in_place(ExecuteData::var_num(call, i));
@@ -15704,7 +15738,7 @@ unsafe fn zend_init_fcall_by_name_handler<const NS: bool>(
             if NS
                 && (*lc)
                     .as_str()
-                    .is_some_and(|n| !vm.functions.contains_key(n.as_bytes()))
+                    .is_some_and(|n| !vm.functions.contains_key(n))
             {
                 lc = lc.add(1);
             }
@@ -15718,7 +15752,7 @@ unsafe fn zend_init_fcall_by_name_handler<const NS: bool>(
                     // call begun as any other (not cached).
                     (*ex).opline = opline.cast();
                     let num_args = (*opline).extended_value;
-                    let rec: *const u8 = match vm.functions.get(name.as_bytes()).cloned() {
+                    let rec: *const u8 = match vm.functions.get(name).cloned() {
                         // (Cached: `CACHE_PTR(opline->result.num, fbc)`, the
                         // record lives as long as the function.)
                         Some(crate::func::Func::Builtin(_)) => {
@@ -16061,10 +16095,10 @@ fn user_function(vm: &Vm, lc: &ZStr) -> Option<*const OpArray> {
 /// The [`InternalFunction`] record of internal function `lc` (its
 /// `EG(function_table)` entry), made on first use.
 fn internal_function(vm: &mut Vm, lc: &ZStr) -> *const InternalFunction {
-    if let Some(f) = vm.zend_internal_functions.get(lc.as_bytes()) {
+    if let Some(f) = vm.zend_internal_functions.get(lc) {
         return std::ptr::from_ref::<InternalFunction>(f);
     }
-    let Some(crate::func::Func::Builtin(b)) = vm.functions.get(lc.as_bytes()).cloned() else {
+    let Some(crate::func::Func::Builtin(b)) = vm.functions.get(lc).cloned() else {
         unreachable!("the compiler checked the internal function exists");
     };
     // C's function table is persistent memory: not the request's
@@ -16078,7 +16112,8 @@ fn internal_function(vm: &mut Vm, lc: &ZStr) -> *const InternalFunction {
             builtin: b,
         });
         let p = std::ptr::from_ref::<InternalFunction>(&*f);
-        vm.zend_internal_functions.insert(lc.as_bytes().to_vec(), f);
+        vm.zend_internal_functions
+            .insert(ZStr::new(lc.as_bytes()), f);
         p
     })
 }
@@ -16189,7 +16224,7 @@ pub(crate) fn zend_fiber_function(vm: &mut Vm) -> *const InternalFunction {
             builtin: b,
         });
         let p = std::ptr::from_ref::<InternalFunction>(&*f);
-        vm.zend_internal_functions.insert(KEY.to_vec(), f);
+        vm.zend_internal_functions.insert(ZStr::new(KEY), f);
         p
     })
 }
@@ -18315,10 +18350,12 @@ unsafe fn zend_icall_function_exists(
             if let Some(s) = (*slots).as_str() {
                 let raw = s.as_bytes();
                 let bytes = raw.strip_prefix(b"\\").unwrap_or(raw);
-                let found = if s.is_known_ascii_lowercase() {
-                    vm.functions.contains_key(bytes)
-                } else {
+                let found = if !s.is_known_ascii_lowercase() {
                     crate::classlink::with_lc(bytes, |lc| vm.functions.contains_key(lc))
+                } else if bytes.len() == raw.len() {
+                    vm.functions.contains_key(s)
+                } else {
+                    vm.functions.contains_key(bytes)
                 };
                 return icall_done_free1(vm, Value::Bool(found), ret, slots);
             }
@@ -18563,6 +18600,9 @@ pub(crate) fn registered_fast_call(
             }
             Some(obj_word(o))
         }
+        // `$this->load(...)` (or an object with `__invoke()`): what it is
+        // called on is held by the object the caller keeps.
+        (php_runtime::Kind::Object(_), Some(this)) => Some(obj_word(this)),
         _ => return None,
     };
     if uf.call_shape() <= crate::func::CallShape::NOT_PLAIN

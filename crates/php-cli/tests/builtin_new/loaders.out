@@ -1,0 +1,61 @@
+a load Nope
+#0 [internal function]: L->load('Nope')
+#1 loaders.php(23): class_exists('Nope')
+M st Nope
+#0 [internal function]: L::st('Nope')
+#1 loaders.php(23): class_exists('Nope')
+inv invoke Nope
+#0 [internal function]: L->__invoke('Nope')
+#1 loaders.php(23): class_exists('Nope')
+magic __call nope Nope
+#0 [internal function]: L->__call('nope', Array)
+#1 [internal function]: L->nope('Nope')
+#2 loaders.php(23): class_exists('Nope')
+__callStatic nope Nope
+b bound Nope
+#0 [internal function]: L->{closure:L::bound():11}('Nope')
+#1 loaders.php(23): class_exists('Nope')
+static Nope
+arr load Nope
+#0 [internal function]: L->load('Nope')
+#1 loaders.php(23): class_exists('Nope')
+a load Made
+#0 [internal function]: L->load('Made')
+#1 loaders.php(23): class_exists('Made')
+bool(false)
+bool(true)
+a load Nope
+#0 [internal function]: L->load('Nope')
+#1 loaders.php(23): class_exists('Nope')
+M st Nope
+#0 [internal function]: L::st('Nope')
+#1 loaders.php(23): class_exists('Nope')
+inv invoke Nope
+#0 [internal function]: L->__invoke('Nope')
+#1 loaders.php(23): class_exists('Nope')
+magic __call nope Nope
+#0 [internal function]: L->__call('nope', Array)
+#1 [internal function]: L->nope('Nope')
+#2 loaders.php(23): class_exists('Nope')
+__callStatic nope Nope
+b bound Nope
+#0 [internal function]: L->{closure:L::bound():11}('Nope')
+#1 loaders.php(23): class_exists('Nope')
+static Nope
+arr load Nope
+#0 [internal function]: L->load('Nope')
+#1 loaders.php(23): class_exists('Nope')
+bool(false)
+bool(true)
+array(0) {
+}
+once A1
+#0 [internal function]: Once->load('A1')
+#1 loaders.php(30): class_exists('A1')
+Once
+~Once
+bool(false)
+bool(false)
+no Zed
+#0 loaders.php(32): class@anonymous->load('Zed')
+#1 {main}

@@ -596,9 +596,8 @@ fn check_stack(vm: &mut Vm) -> VmResult<()> {
 fn resolve_target(vm: &Vm, a: &Args, f: &php_vm::func::Builtin) -> Option<Target> {
     let method_name = std::str::from_utf8(f.name.as_bytes()).ok()?;
     let scope = vm
-        .frames
-        .last()
-        .and_then(|fr| fr.scope().cloned())
+        .top_zend_builtin_scope()
+        .or_else(|| vm.frames.last().and_then(|fr| fr.scope().cloned()))
         .or_else(|| a.called.clone())
         .or_else(|| a.this.as_ref().map(|o| php_vm::object::class_of(o).clone()))?;
     let mut cur = Some(scope);

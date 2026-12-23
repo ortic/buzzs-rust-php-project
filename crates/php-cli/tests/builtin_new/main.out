@@ -1,0 +1,354 @@
+-- fine
+string(13) "Europe/Zurich"
+-- coerced
+[str]string(13) "Europe/Zurich"
+-- coercion throws
+RuntimeException: no string @22
+#0 [internal function]: BadStr->__toString()
+#1 main.php(27): DateTimeZone->__construct(Object(BadStr))
+#2 main.php(6): {closure:main.php:27}()
+#3 main.php(27): t('coercion throws', Object(Closure))
+#4 {main}
+-- fails
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (Nowhere/None) @28
+#0 main.php(28): DateTimeZone->__construct('Nowhere/None')
+#1 main.php(6): {closure:main.php:28}()
+#2 main.php(28): t('fails', Object(Closure))
+#3 {main}
+-- subclass fails
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (Nowhere/None) @29
+#0 main.php(29): DateTimeZone->__construct('Nowhere/None')
+#1 main.php(6): {closure:main.php:29}()
+#2 main.php(29): t('subclass fails', Object(Closure))
+#3 {main}
+-- subclass fine
+~LoudZone
+string(3) "UTC"
+-- parent fails
+in
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (Nowhere/None) @16
+#0 main.php(16): DateTimeZone->__construct('Nowhere/None')
+#1 main.php(31): Calls->__construct('Nowhere/None')
+#2 main.php(6): {closure:main.php:31}()
+#3 main.php(31): t('parent fails', Object(Closure))
+#4 {main}
+-- parent caught
+in
+out
+in
+DateInvalidTimeZoneException
+~Calls
+string(3) "UTC"
+-- explicit call fails
+DateInvalidTimeZoneException
+~LoudZone
+string(4) "gone"
+-- too few
+ArgumentCountError: DateTimeZone::__construct() expects exactly 1 argument, 0 given @43
+#0 main.php(43): DateTimeZone->__construct()
+#1 main.php(6): {closure:main.php:43}()
+#2 main.php(43): t('too few', Object(Closure))
+#3 {main}
+-- too many
+ArgumentCountError: DateTimeZone::__construct() expects exactly 1 argument, 2 given @44
+#0 main.php(44): DateTimeZone->__construct('UTC', 2)
+#1 main.php(6): {closure:main.php:44}()
+#2 main.php(44): t('too many', Object(Closure))
+#3 {main}
+-- wrong type
+TypeError: ArrayIterator::__construct(): Argument #1 ($array) must be of type array, int given @45
+#0 main.php(45): ArrayIterator->__construct(5)
+#1 main.php(6): {closure:main.php:45}()
+#2 main.php(45): t('wrong type', Object(Closure))
+#3 {main}
+-- named
+string(25) "2020-01-02T00:00:00+00:00"
+-- unknown named
+Error: Unknown named parameter $zone @47
+#0 main.php(6): {closure:main.php:47}()
+#1 main.php(47): t('unknown named', Object(Closure))
+#2 {main}
+-- spread
+~Loud
+int(3)
+-- spread named
+~LoudZone
+string(3) "UTC"
+-- abandoned
+LogicException: argument @12
+#0 main.php(50): boom()
+#1 main.php(6): {closure:main.php:50}()
+#2 main.php(50): t('abandoned', Object(Closure))
+#3 {main}
+-- abandoned nested
+~LoudZone
+LogicException: argument @12
+#0 main.php(51): boom()
+#1 main.php(6): {closure:main.php:51}()
+#2 main.php(51): t('abandoned neste...', Object(Closure))
+#3 {main}
+-- deprecated null
+
+Deprecated: DateTimeZone::__construct(): Passing null to parameter #1 ($timezone) of type string is deprecated in main.php on line 52
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone () @52
+#0 main.php(52): DateTimeZone->__construct('')
+#1 main.php(6): {closure:main.php:52}()
+#2 main.php(52): t('deprecated null', Object(Closure))
+#3 {main}
+-- exception
+~Own
+string(3) "Own"
+-- exception bad
+TypeError: Exception::__construct(): Argument #1 ($message) must be of type string, array given @54
+#0 main.php(54): Exception->__construct(Array)
+#1 main.php(6): {closure:main.php:54}()
+#2 main.php(54): t('exception bad', Object(Closure))
+#3 {main}
+-- reflection
+string(4) "Loud"
+-- reflection missing
+ReflectionException: Class "Missing" does not exist @56
+#0 main.php(56): ReflectionClass->__construct('Missing')
+#1 main.php(6): {closure:main.php:56}()
+#2 main.php(56): t('reflection miss...', Object(Closure))
+#3 {main}
+-- reflection method
+string(13) "ArrayIterator"
+-- reflection function
+string(4) "boom"
+-- iterator
+array(2) {
+  [0]=>
+  int(3)
+  [1]=>
+  int(4)
+}
+-- callback iterator
+array(2) {
+  [0]=>
+  int(1)
+  [2]=>
+  int(3)
+}
+-- dynamic
+~LoudZone
+string(10) "Asia/Tokyo"
+-- unused
+~LoudZone
+~Loud
+int(1)
+-- abstract
+Error: Cannot instantiate abstract class FilterIterator @63
+#0 main.php(6): {closure:main.php:63}()
+#1 main.php(63): t('abstract', Object(Closure))
+#2 {main}
+-- private
+Error: Instantiation of class Closure is not allowed @64
+#0 main.php(6): {closure:main.php:64}()
+#1 main.php(64): t('private', Object(Closure))
+#2 {main}
+-- fiber
+LoudZone
+~LoudZone
+int(3)
+-- fiber bad
+TypeError: Fiber::__construct(): Argument #1 ($callback) must be a valid callback, function "missing_fn" not found or invalid function name @70
+#0 main.php(70): Fiber->__construct('missing_fn')
+#1 main.php(6): {closure:main.php:70}()
+#2 main.php(70): t('fiber bad', Object(Closure))
+#3 {main}
+-- generator
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated @71
+#0 main.php(6): {closure:main.php:71}()
+#1 main.php(71): t('generator', Object(Closure))
+#2 {main}
+-- fine
+string(13) "Europe/Zurich"
+-- coerced
+[str]string(13) "Europe/Zurich"
+-- coercion throws
+RuntimeException: no string @22
+#0 [internal function]: BadStr->__toString()
+#1 main.php(27): DateTimeZone->__construct(Object(BadStr))
+#2 main.php(6): {closure:main.php:27}()
+#3 main.php(27): t('coercion throws', Object(Closure))
+#4 {main}
+-- fails
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (Nowhere/None) @28
+#0 main.php(28): DateTimeZone->__construct('Nowhere/None')
+#1 main.php(6): {closure:main.php:28}()
+#2 main.php(28): t('fails', Object(Closure))
+#3 {main}
+-- subclass fails
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (Nowhere/None) @29
+#0 main.php(29): DateTimeZone->__construct('Nowhere/None')
+#1 main.php(6): {closure:main.php:29}()
+#2 main.php(29): t('subclass fails', Object(Closure))
+#3 {main}
+-- subclass fine
+~LoudZone
+string(3) "UTC"
+-- parent fails
+in
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone (Nowhere/None) @16
+#0 main.php(16): DateTimeZone->__construct('Nowhere/None')
+#1 main.php(31): Calls->__construct('Nowhere/None')
+#2 main.php(6): {closure:main.php:31}()
+#3 main.php(31): t('parent fails', Object(Closure))
+#4 {main}
+-- parent caught
+in
+out
+in
+DateInvalidTimeZoneException
+~Calls
+string(3) "UTC"
+-- explicit call fails
+DateInvalidTimeZoneException
+~LoudZone
+string(4) "gone"
+-- too few
+ArgumentCountError: DateTimeZone::__construct() expects exactly 1 argument, 0 given @43
+#0 main.php(43): DateTimeZone->__construct()
+#1 main.php(6): {closure:main.php:43}()
+#2 main.php(43): t('too few', Object(Closure))
+#3 {main}
+-- too many
+ArgumentCountError: DateTimeZone::__construct() expects exactly 1 argument, 2 given @44
+#0 main.php(44): DateTimeZone->__construct('UTC', 2)
+#1 main.php(6): {closure:main.php:44}()
+#2 main.php(44): t('too many', Object(Closure))
+#3 {main}
+-- wrong type
+TypeError: ArrayIterator::__construct(): Argument #1 ($array) must be of type array, int given @45
+#0 main.php(45): ArrayIterator->__construct(5)
+#1 main.php(6): {closure:main.php:45}()
+#2 main.php(45): t('wrong type', Object(Closure))
+#3 {main}
+-- named
+string(25) "2020-01-02T00:00:00+00:00"
+-- unknown named
+Error: Unknown named parameter $zone @47
+#0 main.php(6): {closure:main.php:47}()
+#1 main.php(47): t('unknown named', Object(Closure))
+#2 {main}
+-- spread
+~Loud
+int(3)
+-- spread named
+~LoudZone
+string(3) "UTC"
+-- abandoned
+LogicException: argument @12
+#0 main.php(50): boom()
+#1 main.php(6): {closure:main.php:50}()
+#2 main.php(50): t('abandoned', Object(Closure))
+#3 {main}
+-- abandoned nested
+~LoudZone
+LogicException: argument @12
+#0 main.php(51): boom()
+#1 main.php(6): {closure:main.php:51}()
+#2 main.php(51): t('abandoned neste...', Object(Closure))
+#3 {main}
+-- deprecated null
+
+Deprecated: DateTimeZone::__construct(): Passing null to parameter #1 ($timezone) of type string is deprecated in main.php on line 52
+DateInvalidTimeZoneException: DateTimeZone::__construct(): Unknown or bad timezone () @52
+#0 main.php(52): DateTimeZone->__construct('')
+#1 main.php(6): {closure:main.php:52}()
+#2 main.php(52): t('deprecated null', Object(Closure))
+#3 {main}
+-- exception
+~Own
+string(3) "Own"
+-- exception bad
+TypeError: Exception::__construct(): Argument #1 ($message) must be of type string, array given @54
+#0 main.php(54): Exception->__construct(Array)
+#1 main.php(6): {closure:main.php:54}()
+#2 main.php(54): t('exception bad', Object(Closure))
+#3 {main}
+-- reflection
+string(4) "Loud"
+-- reflection missing
+ReflectionException: Class "Missing" does not exist @56
+#0 main.php(56): ReflectionClass->__construct('Missing')
+#1 main.php(6): {closure:main.php:56}()
+#2 main.php(56): t('reflection miss...', Object(Closure))
+#3 {main}
+-- reflection method
+string(13) "ArrayIterator"
+-- reflection function
+string(4) "boom"
+-- iterator
+array(2) {
+  [0]=>
+  int(3)
+  [1]=>
+  int(4)
+}
+-- callback iterator
+array(2) {
+  [0]=>
+  int(1)
+  [2]=>
+  int(3)
+}
+-- dynamic
+~LoudZone
+string(10) "Asia/Tokyo"
+-- unused
+~LoudZone
+~Loud
+int(1)
+-- abstract
+Error: Cannot instantiate abstract class FilterIterator @63
+#0 main.php(6): {closure:main.php:63}()
+#1 main.php(63): t('abstract', Object(Closure))
+#2 {main}
+-- private
+Error: Instantiation of class Closure is not allowed @64
+#0 main.php(6): {closure:main.php:64}()
+#1 main.php(64): t('private', Object(Closure))
+#2 {main}
+-- fiber
+LoudZone
+~LoudZone
+int(3)
+-- fiber bad
+TypeError: Fiber::__construct(): Argument #1 ($callback) must be a valid callback, function "missing_fn" not found or invalid function name @70
+#0 main.php(70): Fiber->__construct('missing_fn')
+#1 main.php(6): {closure:main.php:70}()
+#2 main.php(70): t('fiber bad', Object(Closure))
+#3 {main}
+-- generator
+Error: The "Generator" class is reserved for internal use and cannot be manually instantiated @71
+#0 main.php(6): {closure:main.php:71}()
+#1 main.php(71): t('generator', Object(Closure))
+#2 {main}
+-- handler
+DateTimeZone::__construct(): Passing null to parameter #1 ($timezone) of type string is deprecated
+#0 [internal function]: {closure:main.php:73}(8192, 'DateTimeZone::_...', '/home/agora/key...', 77)
+#1 main.php(77): DateTimeZone->__construct(NULL)
+#2 main.php(6): {closure:main.php:77}()
+#3 main.php(77): t('handler', Object(Closure))
+ErrorException: DateTimeZone::__construct(): Passing null to parameter #1 ($timezone) of type string is deprecated @75
+#0 [internal function]: {closure:main.php:73}(8192, 'DateTimeZone::_...', '/home/agora/key...', 77)
+#1 main.php(77): DateTimeZone->__construct(NULL)
+#2 main.php(6): {closure:main.php:77}()
+#3 main.php(77): t('handler', Object(Closure))
+#4 {main}
+
+Deprecated: Creation of dynamic property Loud::$self is deprecated in main.php on line 80
+
+Deprecated: Creation of dynamic property Loud::$it is deprecated in main.php on line 80
+
+Deprecated: Creation of dynamic property Loud::$self is deprecated in main.php on line 80
+
+Deprecated: Creation of dynamic property Loud::$it is deprecated in main.php on line 80
+collect
+~Loud
+~Loud
+~Loud
+~Loud
+done

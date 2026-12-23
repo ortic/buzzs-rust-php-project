@@ -1,0 +1,41 @@
+k0=>0
+k1=>1
+k2=>2
+leaf 30
+m=>mid
+0=>7
+1=>8
+NULL
+mid 31
+x=>1
+end
+0
+got S
+1
+k1
+leaf 30
+mid
+caught t
+c
+fin
+after
+fin
+dropped
+start a
+start b
+int(0)
+int(0)
+int(2)
+int(2)
+b: int(40)
+int(3)
+NULL
+a: int(40)
+0=>1
+#0 delegate.php(19): thrower()
+#1 delegate.php(20): outer()
+#2 {main}
+0=>rest
+6,5,4,3,2,1,-1,-2,-3,-4,-5,-6
+1
+Impossible to yield from the Generator being currently run

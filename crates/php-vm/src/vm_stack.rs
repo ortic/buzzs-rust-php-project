@@ -118,6 +118,10 @@ pub mod call_info {
     pub const OBSERVED: u32 = 1 << 28;
     /// `ZEND_CALL_JIT_RESERVED`
     pub const JIT_RESERVED: u32 = 1 << 29;
+    /// On the frame of an internal constructor `new` calls: an object whose
+    /// constructor fails is never destructed
+    /// (`zend_object_store_ctor_failed`). (There is no JIT frame here.)
+    pub const NEW_CTOR: u32 = JIT_RESERVED;
     /// `ZEND_CALL_NEEDS_REATTACH`
     pub const NEEDS_REATTACH: u32 = 1 << 30;
     /// `ZEND_CALL_SEND_ARG_BY_REF`

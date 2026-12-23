@@ -815,6 +815,7 @@ mod php_zlib_tests {
     mod oracle;
 }
 mod built_keys;
+mod builtin_new;
 mod casts_and_static_calls;
 mod class_defaults_between_requests;
 mod constant_strings;
