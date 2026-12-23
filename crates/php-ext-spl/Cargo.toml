@@ -15,6 +15,7 @@ php-runtime = { path = "../php-runtime" }
 php-spl = { path = "../php-spl" }
 php-stdarr = { path = "../php-stdarr" }
 php-pcre = { path = "../php-pcre" }
+php-ext-pcre = { path = "../php-ext-pcre", default-features = false }
 php-streams = { path = "../php-streams", default-features = false }
 php-ext-streams = { path = "../php-ext-streams", default-features = false }
 

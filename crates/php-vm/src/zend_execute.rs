@@ -7796,7 +7796,7 @@ pub(crate) fn add_quick_method_resolver(f: crate::ext::QuickMethodResolverFn) {
 }
 
 /// The [`crate::ext::QuickMethodFn`] of method `method` of `class`.
-fn quick_method(class: &[u8], method: &[u8]) -> Option<crate::ext::QuickMethodFn> {
+pub(crate) fn quick_method(class: &[u8], method: &[u8]) -> Option<crate::ext::QuickMethodFn> {
     crate::exceptions::quick_method(class, method)
         .or_else(|| QUICK_RESOLVERS.with(|r| r.borrow().iter().find_map(|g| g(class, method))))
 }
@@ -24765,20 +24765,27 @@ pub(crate) unsafe fn frame_args_from(ex: *mut ExecuteData, skip: usize) -> Value
             let oa: &OpArray = &*(*ex).func.cast::<OpArray>();
             let first_extra = oa.num_args as usize;
             let extra_at = (oa.last_var + oa.t) as usize;
-            let mut values = Vec::with_capacity(arg_count.saturating_sub(skip));
-            for i in skip..arg_count {
+            // (Read straight into the array: no vector between.)
+            let values = (skip..arg_count).map(|i| {
                 let slot = if i >= first_extra {
                     extra_at + (i - first_extra)
                 } else {
                     i
                 };
                 let p = &*ExecuteData::var_num(ex, slot);
-                values.push(if p.is_undef() { Value::Null } else { p.deref() });
-            }
-            if values.is_empty() {
+                if p.is_undef() {
+                    Value::Null
+                } else {
+                    p.deref()
+                }
+            });
+            if arg_count <= skip {
                 Value::Array(php_runtime::ZArray::new())
             } else {
-                Value::Array(php_runtime::ZArray::from_values(values))
+                Value::Array(php_runtime::ZArray::from_list_sized(
+                    arg_count - skip,
+                    values,
+                ))
             }
         }
     }
@@ -31293,6 +31300,8 @@ pub(crate) fn zend_internal_caller(vm: &Vm, name: &[u8]) -> Option<*mut ExecuteD
     if cur.is_null() {
         return None;
     }
+    // (Registered names are lower-case: compared as they are first.)
+    let named = |n: &[u8]| n == name || n.eq_ignore_ascii_case(name);
     // SAFETY: `EG(current_execute_data)` is a live frame; its `func` a
     // `zend_function` whose first byte is its `type`.
     unsafe {
@@ -31304,7 +31313,7 @@ pub(crate) fn zend_internal_caller(vm: &Vm, name: &[u8]) -> Option<*mut ExecuteD
                 // callback): `zend_call_function`'s call, always dynamic in
                 // C, and no op array to read.
                 if f.scope.is_some()
-                    || !f.builtin.name.as_bytes().eq_ignore_ascii_case(name)
+                    || !named(f.builtin.name.as_bytes())
                     || prev.is_null()
                     || !is_user_code((*prev).func)
                 {
@@ -31314,7 +31323,7 @@ pub(crate) fn zend_internal_caller(vm: &Vm, name: &[u8]) -> Option<*mut ExecuteD
             PREPARED_CALL => {
                 let rec: &PreparedCall = &*(*cur).func.cast::<PreparedCall>();
                 if rec.class.is_some()
-                    || !rec.name.as_bytes().eq_ignore_ascii_case(name)
+                    || !named(rec.name.as_bytes())
                     || prev.is_null()
                     || !is_user_code((*prev).func)
                 {

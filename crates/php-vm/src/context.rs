@@ -75,6 +75,11 @@ impl Vm {
 
     /// `__toString` conversion; `None` if the object has no `__toString`.
     pub(crate) fn object_to_string_opt(&mut self, o: &Obj) -> VmResult<Option<ZStr>> {
+        if !self.observer.enabled {
+            if let Some(s) = crate::ext::string_in_state(o) {
+                return Ok(Some(s));
+            }
+        }
         let cls = object::class_of(o).clone();
         let Some(m) = cls.magic.to_string.clone() else {
             return Ok(None);

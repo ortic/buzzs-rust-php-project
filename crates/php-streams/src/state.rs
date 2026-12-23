@@ -226,7 +226,14 @@ pub fn stat_cache_put(path: &[u8], link: bool, sb: StatBuf) {
         } else {
             &mut g.stat_cache.stat
         };
-        *slot = Some((path.to_vec(), sb));
+        if let Some((p, s)) = slot {
+            // (The last path's buffer, reused.)
+            p.clear();
+            p.extend_from_slice(path);
+            *s = sb;
+        } else {
+            *slot = Some((path.to_vec(), sb));
+        }
     });
 }
 

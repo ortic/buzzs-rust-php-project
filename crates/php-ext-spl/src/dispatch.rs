@@ -670,6 +670,12 @@ pub(crate) fn quick_method(class: &[u8], method: &[u8]) -> Option<php_vm::ext::Q
         ArrayCurrent,
         ArrayKey,
         ArrayValid,
+        DualCurrent,
+        DualKey,
+        DualValid,
+        DualInner,
+        DirHasChildren,
+        FilePathname,
     ))
 }
 
@@ -725,26 +731,6 @@ fn method_handler(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     // is left to it.
     if let Some(v) = quick_read(t, a) {
         return Ok(v);
-    }
-    // The readers a `foreach` over a wrapped iterator calls on every step
-    // (`FilterIterator` & co. inherit them), straight from the iterator's
-    // state: the general path below matched the class and method by name
-    // twice and set up a host (~1,500 instructions a call).
-    if t.class == "IteratorIterator" && a.values.is_empty() {
-        use php_spl::iterators::{dual_read, DualRead};
-        let what = match t.def.name {
-            "current" => Some(DualRead::Current),
-            "key" => Some(DualRead::Key),
-            "valid" => Some(DualRead::Valid),
-            "getInnerIterator" => Some(DualRead::Inner),
-            _ => None,
-        };
-        if let Some(v) = what
-            .zip(a.this.as_ref().and_then(spl_state_of))
-            .and_then(|(w, st)| dual_read(&st, w))
-        {
-            return Ok(v);
-        }
     }
     if let Some(e) = disabled_sort(vm, t) {
         return Err(e);

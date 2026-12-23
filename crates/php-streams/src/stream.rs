@@ -294,6 +294,13 @@ pub trait StreamOps: fmt::Debug + Any {
         None
     }
 
+    /// `php_stream_dirent.d_type` of the entry `readdir` returned last
+    /// as far as it tells a directory (`Some(true)`) from a regular file
+    /// (`Some(false)`); `None` (`DT_UNKNOWN`) where the wrapper does not say.
+    fn entry_is_dir(&self) -> Option<bool> {
+        None
+    }
+
     /// Whether this is a user-space stream (`PHP_STREAM_IS_USERSPACE`).
     fn is_userspace(&self) -> bool {
         false
@@ -417,6 +424,14 @@ impl Stream {
             .with(std::cell::Cell::get)
             .map_or(0, |f| f());
         Self::alloc(ops, mode, number)
+    }
+
+    /// The resource number a stream made now would take, for a read that
+    /// makes none ([`crate::plain::read_whole`]).
+    pub(crate) fn skip_number() {
+        if let Some(f) = RESOURCE_NUMBER_HOOK.with(std::cell::Cell::get) {
+            f();
+        }
     }
 
     /// `php_stream_alloc()` of a stream that takes the place of one
@@ -1387,6 +1402,12 @@ impl Stream {
         self.ops.readdir(&mut self.state)
     }
 
+    /// Whether the entry [`Stream::readdir`] returned last is a directory
+    /// (`Some(false)`: a regular file), where reading it said.
+    pub fn entry_is_dir(&self) -> Option<bool> {
+        self.ops.entry_is_dir()
+    }
+
     /// `rewinddir()`.
     pub fn rewinddir(&mut self) -> i32 {
         let mut pos = 0;
@@ -1491,8 +1512,15 @@ impl Stream {
                 self.readpos += ahead;
                 len = ahead;
             }
+            // (The size of the read is seen where it fails: a directory's
+            // "Read of N bytes failed".)
+            let room = if maxlen.is_none() {
+                first + CHUNK_SIZE
+            } else {
+                first
+            };
             while len < first {
-                match self.ops.read_into(&mut self.state, out, first - len) {
+                match self.ops.read_into(&mut self.state, out, room - len) {
                     Ok(n) if n > 0 => len += n,
                     _ => break,
                 }

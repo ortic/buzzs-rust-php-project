@@ -368,7 +368,8 @@ impl ByteBuf for StrBuf {
 }
 
 fn file_get_contents(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
-    let path = path_arg(vm, a, 0)?;
+    let path = res::path_zstr(vm, a, 0)?;
+    let path = path.as_bytes();
     let use_path = a.bool(1);
     let offset = a.int(3);
     let maxlen = opt_int(a, 4);
@@ -378,9 +379,25 @@ fn file_get_contents(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         }
     }
     let ctx = context_arg(vm, a, 2, false)?;
-    let opts = REPORT_ERRORS | if use_path { USE_PATH } else { 0 };
-    let Some((mut s, _)) = open_stream(vm, a, &path, "rb", opts, ctx.as_ref())? else {
-        return Ok(Value::Bool(false));
+    let max = maxlen.map(|m| usize::try_from(m).unwrap_or(usize::MAX));
+    let mut opened = None;
+    if offset == 0 {
+        bridge::sync_settings(vm);
+        let mut c = StrBuf::default();
+        match plain::read_whole(path, max, ctx.as_ref(), &mut c) {
+            plain::WholeFile::Read => return Ok(Value::Str(c.0.finish_trimmed())),
+            plain::WholeFile::Stream(s) => opened = Some(*s),
+            plain::WholeFile::No => {}
+        }
+    }
+    let mut s = if let Some(s) = opened {
+        s
+    } else {
+        let opts = REPORT_ERRORS | if use_path { USE_PATH } else { 0 };
+        match open_stream(vm, a, path, "rb", opts, ctx.as_ref())? {
+            Some((s, _)) => s,
+            None => return Ok(Value::Bool(false)),
+        }
     };
     let r = bridge::run(vm, || {
         if s.ops_label() == "STDIO" {
@@ -403,7 +420,6 @@ fn file_get_contents(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
                 return None;
             }
         }
-        let max = maxlen.map(|m| usize::try_from(m).unwrap_or(usize::MAX));
         let mut c = StrBuf::default();
         if !s.copy_to(max, &mut c) {
             c = StrBuf::default();

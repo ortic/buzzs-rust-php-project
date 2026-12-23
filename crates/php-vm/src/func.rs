@@ -469,6 +469,9 @@ pub struct Builtin {
     pub(crate) named_default_absent: Cell<u8>,
     /// [`Builtin::getter`], when the method has one.
     getter: Cell<Option<GetterFn>>,
+    /// The method's [`crate::ext::QuickMethodFn`], once asked for
+    /// ([`Method::quick`]).
+    quick: OnceCell<Option<crate::ext::QuickMethodFn>>,
 }
 
 /// One parameter's entry of [`Builtin::cached_default`].
@@ -647,6 +650,7 @@ impl Builtin {
             named_defaults: RefCell::new(Vec::new()),
             named_default_absent: Cell::new(0),
             getter: Cell::new(None),
+            quick: OnceCell::new(),
         }
     }
 
@@ -749,6 +753,7 @@ impl Builtin {
             named_defaults: RefCell::new(Vec::new()),
             named_default_absent: Cell::new(0),
             getter: Cell::new(None),
+            quick: OnceCell::new(),
         }
     }
 
@@ -772,6 +777,7 @@ impl Builtin {
             named_defaults: RefCell::new(Vec::new()),
             named_default_absent: Cell::new(0),
             getter: Cell::new(None),
+            quick: OnceCell::new(),
         }
     }
 
@@ -1217,6 +1223,22 @@ impl Method {
     /// Panics if the class was dropped (classes live for the whole request).
     pub fn scope(&self) -> Rc<Class> {
         self.scope.upgrade().expect("method scope class alive")
+    }
+
+    /// The [`crate::ext::QuickMethodFn`] of a native instance method (of
+    /// its exceptions, its module), asked for once: what a call without
+    /// arguments answers when it only reads the object's state.
+    #[inline]
+    pub(crate) fn quick(&self) -> Option<crate::ext::QuickMethodFn> {
+        let Func::Builtin(b) = &self.func else {
+            return None;
+        };
+        *b.quick.get_or_init(|| {
+            if self.is_static() || b.flags & (flags::DEPRECATED | flags::NODISCARD) != 0 {
+                return None;
+            }
+            crate::zend_execute::quick_method(self.scope().name.as_bytes(), b.name.as_bytes())
+        })
     }
 
     /// Whether `class` is the method's scope (`fbc->common.scope == ce`),

@@ -145,6 +145,18 @@ pub enum IncludeOpen {
 /// It must not raise, call back into the VM or change the object.
 pub type QuickMethodFn = fn(&php_runtime::Obj) -> Option<php_runtime::Value>;
 
+/// The string `o`'s class's native `__toString()` answers when it only
+/// reads the object's state ([`QuickMethodFn`]); `None` for any other
+/// object.
+#[must_use]
+pub fn string_in_state(o: &php_runtime::Obj) -> Option<php_runtime::ZStr> {
+    let m = crate::object::class_of(o).magic.to_string.as_ref()?;
+    match m.quick()?(o)?.into_owned() {
+        php_runtime::Owned::Str(s) => Some(s),
+        _ => None,
+    }
+}
+
 /// The [`QuickMethodFn`] of method `method` (as declared) of class `class`
 /// (the declaring one), if it has one.
 pub type QuickMethodResolverFn = fn(class: &[u8], method: &[u8]) -> Option<QuickMethodFn>;
@@ -1820,6 +1832,9 @@ impl Vm {
     ) -> VmResult<Value> {
         let cls = crate::object::class_of(o);
         if let Some(m) = cls.named_method(name) {
+            if let Some(v) = self.quick_answer(o, m, &args) {
+                return Ok(v);
+            }
             let m = m.clone();
             return Ok(self.call_method(o, &m, args)?.deref());
         }
@@ -1829,6 +1844,9 @@ impl Vm {
                 .flatten()
         });
         if let Some(m) = hit {
+            if let Some(v) = self.quick_answer(o, &m, &args) {
+                return Ok(v);
+            }
             return Ok(self.call_method(o, &m, args)?.deref());
         }
         if let Some(m) = crate::call::class_method_lc(cls, name) {
@@ -1843,6 +1861,17 @@ impl Vm {
             return Ok(self.call_method(o, &m, args)?.deref());
         }
         self.call_method_name(o, name, args)
+    }
+
+    /// What method `m` of `o` answers without a call of it: it is native,
+    /// only reads the object's state ([`QuickMethodFn`]), gets no argument,
+    /// and nobody observes calls.
+    #[inline]
+    fn quick_answer(&self, o: &Obj, m: &crate::func::Method, args: &[Value]) -> Option<Value> {
+        if !args.is_empty() || self.observer.enabled {
+            return None;
+        }
+        m.quick()?(o)
     }
 
     /// `zend_call_method(NULL, ce, ...)`: calls method `name` of `class`

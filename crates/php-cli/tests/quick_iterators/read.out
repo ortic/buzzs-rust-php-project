@@ -1,0 +1,27 @@
+all all all all all all 
+string(0) ""
+string(0) ""
+string(5) "1,2,3"
+string(1) "1"
+int(40000)
+int(43892)
+int(43892)
+string(6) ",3,4,5"
+string(4) "9000"
+bool(false)
+bool(false)
+string(0) ""
+1 8192
+file_get_contents(): Argument #5 ($length) must be greater than or equal to 0
+file_get_contents(): Argument #1 ($filename) must not contain any null bytes
+Path must not be empty
+4
+bool(true)
+int(20000)
+string(0) ""
+string(14) "from the pipe
+"
+bool(true)
+int(1)
+[{"a":{"x":1,"y":["z",2],"w":1},"b":{"now":"array"},"5":null,"n":null,"r":7},{"a":"gone","b":{"now":"more","and":[]},"5":null,"n":null,"r":7},{"a":{"x":1,"y":[1,2]},"b":2,"5":"five","n":null},{"0":1,"1":"b","2":3,"7":"h"},{"a":{"x":1,"y":[1,2]},"b":2,"5":"five","n":null}]
+8

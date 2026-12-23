@@ -74,6 +74,20 @@ pub enum QuickRead {
     ArrayKey,
     /// `ArrayIterator::valid()` likewise.
     ArrayValid,
+    /// `IteratorIterator::current()` of a constructed iterator
+    /// (`FilterIterator` & co. inherit it, and the next three).
+    DualCurrent,
+    /// `IteratorIterator::key()` likewise.
+    DualKey,
+    /// `IteratorIterator::valid()` likewise.
+    DualValid,
+    /// `IteratorIterator::getInnerIterator()` likewise.
+    DualInner,
+    /// `RecursiveDirectoryIterator::hasChildren()` of an entry whose type
+    /// reading the directory gave.
+    DirHasChildren,
+    /// `SplFileInfo::getPathname()` and `__toString()`.
+    FilePathname,
 }
 
 /// The [`QuickRead`] of method `method` (as declared) of SPL class
@@ -84,6 +98,12 @@ pub fn quick_reader(class: &str, method: &str) -> Option<QuickRead> {
         ("ArrayIterator", "current") => Some(QuickRead::ArrayCurrent),
         ("ArrayIterator", "key") => Some(QuickRead::ArrayKey),
         ("ArrayIterator", "valid") => Some(QuickRead::ArrayValid),
+        ("IteratorIterator", "current") => Some(QuickRead::DualCurrent),
+        ("IteratorIterator", "key") => Some(QuickRead::DualKey),
+        ("IteratorIterator", "valid") => Some(QuickRead::DualValid),
+        ("IteratorIterator", "getInnerIterator") => Some(QuickRead::DualInner),
+        ("RecursiveDirectoryIterator", "hasChildren") => Some(QuickRead::DirHasChildren),
+        ("SplFileInfo", "getPathname" | "__toString") => Some(QuickRead::FilePathname),
         ("SplDoublyLinkedList", "top") => Some(QuickRead::ListTop),
         ("SplDoublyLinkedList", "bottom") => Some(QuickRead::ListBottom),
         ("SplDoublyLinkedList", "count") => Some(QuickRead::ListCount),
@@ -114,6 +134,12 @@ pub fn quick_read(st: &SplObject, q: QuickRead) -> Option<Value> {
             ht.at(p).map_or(Value::Null, |(k, _)| k.to_value())
         }),
         QuickRead::ArrayValid => array::quick_at(st, |ht, p| Value::Bool(ht.at(p).is_some())),
+        QuickRead::DualCurrent => iterators::dual_read(st, iterators::DualRead::Current),
+        QuickRead::DualKey => iterators::dual_read(st, iterators::DualRead::Key),
+        QuickRead::DualValid => iterators::dual_read(st, iterators::DualRead::Valid),
+        QuickRead::DualInner => iterators::dual_read(st, iterators::DualRead::Inner),
+        QuickRead::DirHasChildren => directory::quick_has_children(st),
+        QuickRead::FilePathname => directory::quick_pathname(st),
     }
 }
 

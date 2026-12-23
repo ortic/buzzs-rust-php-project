@@ -1,0 +1,107 @@
+/. SplFileInfo:/.
+/.. SplFileInfo:/..
+/a/. SplFileInfo:/a/.
+/a/.. SplFileInfo:/a/..
+/a/b/. SplFileInfo:/a/b/.
+/a/b/.. SplFileInfo:/a/b/..
+/a/b/0 SplFileInfo:/a/b/0
+/a/b/three.txt SplFileInfo:/a/b/three.txt
+/a/two.php SplFileInfo:/a/two.php
+/c.php/. SplFileInfo:/c.php/.
+/c.php/.. SplFileInfo:/c.php/..
+/dangling SplFileInfo:/dangling
+/link SplFileInfo:/link
+/link.php SplFileInfo:/link.php
+/one.php SplFileInfo:/one.php
+--
+/a/b/0 SplFileInfo:/a/b/0
+/a/b/three.txt SplFileInfo:/a/b/three.txt
+/a/two.php SplFileInfo:/a/two.php
+/dangling SplFileInfo:/dangling
+/link SplFileInfo:/link
+/link.php SplFileInfo:/link.php
+/one.php SplFileInfo:/one.php
+--
+/a/b/0 SplFileInfo:/a/b/0
+/a/b/three.txt SplFileInfo:/a/b/three.txt
+/a/two.php SplFileInfo:/a/two.php
+/dangling SplFileInfo:/dangling
+/link.php SplFileInfo:/link.php
+/link/b/0 SplFileInfo:/link/b/0
+/link/b/three.txt SplFileInfo:/link/b/three.txt
+/link/two.php SplFileInfo:/link/two.php
+/one.php SplFileInfo:/one.php
+--
+/a/two.php SplFileInfo:/a/two.php
+/link.php SplFileInfo:/link.php
+/one.php SplFileInfo:/one.php
+--
+/a/two.php SplFileInfo:/a/two.php
+/link.php SplFileInfo:/link.php
+/one.php SplFileInfo:/one.php
+--
+/. SplFileInfo:/.
+/.. SplFileInfo:/..
+/a/. SplFileInfo:/a/.
+/a/.. SplFileInfo:/a/..
+/a/b/. SplFileInfo:/a/b/.
+/a/b/.. SplFileInfo:/a/b/..
+/a/b/0 SplFileInfo:/a/b/0
+/a/b/three.txt SplFileInfo:/a/b/three.txt
+/c.php/. SplFileInfo:/c.php/.
+/c.php/.. SplFileInfo:/c.php/..
+/dangling SplFileInfo:/dangling
+/link SplFileInfo:/link
+--
+/a/two.php "\/a\/two.php"
+/link.php "\/link.php"
+/one.php "\/one.php"
+--
+/a/b/three.txt RecursiveDirectoryIterator:three.txt
+/a/two.php RecursiveDirectoryIterator:two.php
+--
+3
+array(6) {
+  ["a"]=>
+  bool(true)
+  ["c.php"]=>
+  bool(true)
+  ["dangling"]=>
+  bool(false)
+  ["link"]=>
+  bool(true)
+  ["link.php"]=>
+  bool(false)
+  ["one.php"]=>
+  bool(false)
+}
+{"a":[true,true,"\/a","a"],"c.php":[true,true,"\/c.php","c.php"],"dangling":[false,false,"\/dangling","dangling"],"link":[false,true,"\/link","link"],"link.php":[false,false,"\/link.php","link.php"],"one.php":[false,false,"\/one.php","one.php"]}
+bool(false)
+RecursiveDirectoryIterator::hasChildren(): Argument #1 ($allowLinks) must be of type bool, array given
+/c.php /c.php /c.php /c.php
+/link.php /link.php /link.php /link.php
+/one.php /one.php /one.php /one.php
+int(4)
+bool(true)
+bool(false)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+int(18)
+int(18)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(false)
+[is_dir(): open_basedir restriction in effect. File(DIR/c.php) is not within the allowed path(s): (DIR/a)]
+[file_exists(): open_basedir restriction in effect. File(DIR/one.php) is not within the allowed path(s): (DIR/a)]
+bool(true)
+bool(false)
+bool(false)

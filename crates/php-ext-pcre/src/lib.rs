@@ -24,6 +24,12 @@ use php_support::ini::{Access, IniDirective, ModifyHandler};
 use php_vm::ext::{Extension, InfoItem, ModuleBuilder, VmResult};
 use php_vm::Vm;
 
+/// Stores what `preg_last_error()` returns, for a match another extension
+/// made (`RegexIterator`).
+pub fn set_last_error(e: php_pcre::PregError) {
+    state::set_last_error(e);
+}
+
 /// The `pcre` extension.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Pcre;

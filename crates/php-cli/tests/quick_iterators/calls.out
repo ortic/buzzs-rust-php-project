@@ -1,0 +1,51 @@
+R: accept:false accept:true accept:true accept:true accept:true accept:false {"y":"pear","z":"plum","n":12,"f":1.5}
+C: {"ky":"<pear>","kz":"<plum>","kn":"<12>","kf":"<1.5>"}
+RegexIterator: {"y":"pear","z":"plum","n":12,"f":1.5}
+0: {"x":"apple","y":"pear","z":"plum"}
+1: {"x":["p"],"y":["p"],"z":["pl","l"]}
+2: {"x":[["p","pl"],["","l"]],"y":[["p"],[""]],"z":[["pl"],["l"]]}
+3: {"x":["a","","e"],"y":["","ear"],"z":["","um"]}
+4: {"x":"a[p][pl]e","y":"[p]ear","z":"[pl]um"}
+(3 accept)0=S
+(3 accept)2=SplFileInfo
+3=Info
+1
+(3 accept)2
+Object of class stdClass could not be converted to string
+#0 [internal function]: RegexIterator->accept()
+#1 calls.php(25): FilterIterator->rewind()
+#2 {main}
+[1,2]0
+["test1","tet3","test4"]
+bool(false)
+NULL
+NULL
+bool(true)
+int(1)
+int(0)
+string(13) "ArrayIterator"
+ArgumentCountError IteratorIterator::current() expects exactly 0 arguments, 1 given
+Error The object is in an invalid state as the parent constructor was not called
+Error The object is in an invalid state as the parent constructor was not called
+Error The object is in an invalid state as the parent constructor was not called
+Error The object is in an invalid state as the parent constructor was not called
+/a/b /a/b mine:q
+["x","mine:y"]
+[[9,2],2,[9,2]][[9,2,3,4],4,[9,2,3,4]][]
+func_get_args() expects exactly 0 arguments, 1 given
+int(0)
+[[]]
+int(3)
+[["ab","a","a"],["a","a","a"],["b","",""]]
+int(3)
+{"0":["a","a","a"],"n":["a","a","a"],"1":["a","a","a"]}
+int(5)
+[["","","","",""]]
+{"x":["pl","","l"],"z":["pl","","l"]} {"pl":["pl","","l"]} {"y":[],"n":[],"f":[],"u":[]} {"x":[["pl",2],["",-1],["l",3]],"z":[["pl",0],["",-1],["l",1]]} {"pl":[["pl",0],["",-1],["l",1]]} {"y":[],"n":[],"f":[],"u":[]} {"x":["pl",null,"l",null],"z":["pl",null,"l",null]} {"pl":["pl",null,"l",null]} {"y":[],"n":[],"f":[],"u":[]} 
+{"x":{"0":"p","n":"p","1":"p"},"y":{"0":"p","n":"p","1":"p"},"z":{"0":"p","n":"p","1":"p"}} {"pl":{"0":"p","n":"p","1":"p"}} {"n":[],"f":[],"u":[]} {"x":{"0":["p",1],"n":["p",1],"1":["p",1]},"y":{"0":["p",0],"n":["p",0],"1":["p",0]},"z":{"0":["p",0],"n":["p",0],"1":["p",0]}} {"pl":{"0":["p",0],"n":["p",0],"1":["p",0]}} {"n":[],"f":[],"u":[]} {"x":{"0":"p","n":"p","1":"p"},"y":{"0":"p","n":"p","1":"p"},"z":{"0":"p","n":"p","1":"p"}} {"pl":{"0":"p","n":"p","1":"p"}} {"n":[],"f":[],"u":[]} 
+{"x":[""],"y":[""],"z":[""],"n":[""],"f":[""],"u":[""]} {"x":[""],"y":[""],"z":[""],"n":[""],"f":[""],"u":[""],"pl":[""]} [] {"x":[["",0]],"y":[["",0]],"z":[["",0]],"n":[["",0]],"f":[["",0]],"u":[["",0]]} {"x":[["",0]],"y":[["",0]],"z":[["",0]],"n":[["",0]],"f":[["",0]],"u":[["",0]],"pl":[["",0]]} [] {"x":[""],"y":[""],"z":[""],"n":[""],"f":[""],"u":[""]} {"x":[""],"y":[""],"z":[""],"n":[""],"f":[""],"u":[""],"pl":[""]} [] 
+{"x":["","p"],"y":["","p"],"z":["","p"]} {"pl":["","p"]} {"n":[],"f":[],"u":[]} {"x":[["",1],["p",1]],"y":[["",0],["p",0]],"z":[["",0],["p",0]]} {"pl":[["",0],["p",0]]} {"n":[],"f":[],"u":[]} {"x":["","p"],"y":["","p"],"z":["","p"]} {"pl":["","p"]} {"n":[],"f":[],"u":[]} 
+{"x":["p","a"]} [] {"y":[],"z":[],"n":[],"f":[],"u":[]} {"x":[["p",1],["a",0]]} [] {"y":[],"z":[],"n":[],"f":[],"u":[]} {"x":["p","a"]} [] {"y":[],"z":[],"n":[],"f":[],"u":[]} 
+(4 accept)(4 accept){"0":["on","n"],"2":["on","n"],"3":["on","n"]}
+4
+{"0":"ab","MARK":"q"}

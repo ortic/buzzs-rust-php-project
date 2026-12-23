@@ -293,6 +293,14 @@ pub fn php_array_replace_recursive(dest: &mut HashTable, src: &HashTable) -> RtR
 fn replace_recursive(dest: &mut HashTable, src: &HashTable, guard: &mut Guard) -> RtResult<()> {
     for (k, src_entry) in src {
         let src_zval = deref(src_entry);
+        if !matches!(src_zval.kind(), Kind::Array(_)) {
+            // (Whatever is there: replaced, no key or old value copied.)
+            match k.kind() {
+                KeyRef::Int(i) => drop(dest.insert_int(*i, copy_elem(src_entry))),
+                KeyRef::Str(s) => drop(dest.insert_str_raw_ref(s, copy_elem(src_entry))),
+            }
+            continue;
+        }
         let dest_entry = dest.get(k).cloned();
         let (Kind::Array(sa), Some(dest_entry)) = (src_zval.kind(), dest_entry) else {
             dest.insert(k.clone(), copy_elem(src_entry));

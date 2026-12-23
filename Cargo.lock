@@ -1129,6 +1129,7 @@ dependencies = [
 name = "php-ext-spl"
 version = "0.1.0"
 dependencies = [
+ "php-ext-pcre",
  "php-ext-stdarr",
  "php-ext-stdstr",
  "php-ext-streams",

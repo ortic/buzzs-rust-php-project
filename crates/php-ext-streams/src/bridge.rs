@@ -230,7 +230,7 @@ pub fn deferring_flush<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// Copies the INI settings consulted by the streams layer.
-fn sync_settings(vm: &Vm) {
+pub(crate) fn sync_settings(vm: &Vm) {
     // Re-reading 13 directives costs thousands of instructions per stream
     // call; the registry generation tells whether any value can have
     // changed. The cached settings are still written back on every call,

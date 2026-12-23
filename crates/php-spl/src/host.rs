@@ -93,6 +93,13 @@ pub trait SplHost: ArrayContext {
     /// implementation (the `fptr_* != NULL` checks of the C code).
     fn has_user_method(&mut self, obj: &Obj, name: &str) -> bool;
 
+    /// The string of an object whose class's `__toString()` is a native
+    /// method that only reads the object's state; `None` for any other
+    /// (the caller casts the object).
+    fn string_in_state(&mut self, _obj: &Obj) -> Option<ZStr> {
+        None
+    }
+
     /// Whether an observer sees calls (`ZEND_OBSERVER_ENABLED`): a method
     /// call skipped because nothing in it is observable must then be made.
     fn observer_enabled(&mut self) -> bool {
@@ -228,6 +235,11 @@ pub trait SplHost: ArrayContext {
     /// The request's PCRE state (`RegexIterator`): pattern cache, INI
     /// limits and `preg_last_error()`.
     fn pcre(&mut self) -> &mut php_pcre::Pcre;
+
+    /// Stores what `preg_last_error()` returns (`PCRE_G(error_code)`).
+    fn set_preg_error(&mut self, e: php_pcre::PregError) {
+        self.pcre().set_last_error(e);
+    }
 
     /// Runs the destructors of objects released since the last call (the
     /// VM defers `__destruct` to a safe point; SPL code that releases

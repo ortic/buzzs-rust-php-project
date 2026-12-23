@@ -524,8 +524,11 @@ fn dual_construct(
 /// `spl_filter_it_fetch`.
 fn filter_fetch(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<()> {
     while dual_fetch(host, st, true)? {
-        let r = host.call_method(this, "accept", &[])?;
-        if r.to_bool(host)? {
+        let accepted = match regex_accept_direct(host, this, st)? {
+            Some(b) => b,
+            None => host.call_method(this, "accept", &[])?.to_bool(host)?,
+        };
+        if accepted {
             return Ok(());
         }
         if let Some(it) = inner_it(st)? {
@@ -816,6 +819,93 @@ fn match_array(a: &php_pcre::MatchArray) -> ZArray {
     ZArray::from_table(t)
 }
 
+/// `RegexIterator::accept()` where the call of it cannot be seen: the
+/// class's own method in the mode that only matches or the one that gives
+/// the match (no flags, no named groups), on a string or an object whose
+/// string its state holds (`SplFileInfo`). `None` for anything else, and
+/// nothing changed: the method is called.
+fn regex_accept_direct(
+    host: &mut dyn SplHost,
+    this: &Obj,
+    st: &SplObject,
+) -> RtResult<Option<bool>> {
+    if st.base() != "RegexIterator"
+        || host.observer_enabled()
+        || host.has_user_method(this, "accept")
+    {
+        return Ok(None);
+    }
+    let subject = st.dual(|d| {
+        let DualKind::Regex {
+            flags,
+            mode,
+            preg_flags,
+            compiled,
+            ..
+        } = &d.kind
+        else {
+            return None;
+        };
+        match *mode {
+            REGIT_MODE_ALL_MATCHES | REGIT_MODE_SPLIT | REGIT_MODE_REPLACE => return None,
+            REGIT_MODE_GET_MATCH if *preg_flags != 0 || compiled.name_count() != 0 => return None,
+            _ => {}
+        }
+        d.data.as_ref()?;
+        if flags & REGIT_USE_KEY != 0 {
+            d.key.clone()
+        } else {
+            d.data.clone()
+        }
+    })?;
+    let subject = match subject.as_ref().map(Value::kind) {
+        Some(Kind::Str(s)) => s.clone(),
+        Some(Kind::Object(o)) => match host.string_in_state(o) {
+            Some(s) => s,
+            None => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    let cfg = host.pcre().config();
+    let done = st.dual(|d| {
+        let DualKind::Regex {
+            flags,
+            compiled,
+            mode,
+            ..
+        } = &d.kind
+        else {
+            return None;
+        };
+        let get = *mode == REGIT_MODE_GET_MATCH;
+        let found = php_pcre::match_first(compiled, &cfg, subject.as_bytes(), get, |m| {
+            m.mark().is_none().then(|| {
+                ZArray::from_list_sized(
+                    m.count(),
+                    (0..m.count()).map(|i| Value::Str(ZStr::from(m.group(i).unwrap_or_default()))),
+                )
+            })
+        })?;
+        // (A `(*MARK)` name is an element of its own.)
+        let groups = match found.visited {
+            Some(None) => return None,
+            Some(Some(g)) => Value::Array(g),
+            None => Value::empty_array(),
+        };
+        let accepted = matches!(found.result, Ok(n) if n > 0) != (flags & REGIT_INVERTED != 0);
+        let old = get.then(|| d.data.replace(groups));
+        Some((accepted, get.then_some(found.last_error), old))
+    })?;
+    let Some((accepted, error, old)) = done else {
+        return Ok(None);
+    };
+    drop(old);
+    if let Some(e) = error {
+        host.set_preg_error(e);
+    }
+    Ok(Some(accepted))
+}
+
 /// `RegexIterator::accept()`.
 fn regex_accept(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<bool> {
     let (data, key, kind) = st.dual(|d| (d.data.clone(), d.key.clone(), d.kind.clone()))?;
@@ -850,7 +940,7 @@ fn regex_accept(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<
                 php_pcre::match_one(&compiled, &cfg, subject.as_bytes(), true, preg_flags, 0)
             };
             if let Some(e) = out.last_error {
-                host.pcre().set_last_error(e);
+                host.set_preg_error(e);
             }
             if let Some(w) = out.warning {
                 host.diagnostic(ErrorLevel::Warning, w)?;
@@ -865,7 +955,7 @@ fn regex_accept(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<
             let arr = match &parts {
                 Ok(a) => match_array(a),
                 Err(e) => {
-                    host.pcre().set_last_error(*e);
+                    host.set_preg_error(*e);
                     ZArray::new()
                 }
             };
@@ -886,7 +976,7 @@ fn regex_accept(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<
                 &r,
                 php_pcre::limit_from_php(-1),
             );
-            host.pcre().set_last_error(out.last_error());
+            host.set_preg_error(out.last_error());
             let Ok(result) = out.result else {
                 return Ok(false);
             };

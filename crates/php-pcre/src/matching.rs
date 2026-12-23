@@ -522,12 +522,6 @@ fn match_impl<'s>(
         return spans;
     };
 
-    if global && capture {
-        // Room for the first matches, so the vectors do not regrow one
-        // doubling at a time.
-        spans.ov.reserve(num_subpats.saturating_mul(2 * 8).min(256));
-        spans.recorded.reserve(8);
-    }
     let mut pos = start;
     let mut count = ex.run(pos, ex.first_options(pos));
 
@@ -560,6 +554,13 @@ fn match_impl<'s>(
                             mark: ex.mark(),
                         });
                         break 'outer;
+                    }
+                    if spans.recorded.is_empty() {
+                        // Room for the first matches, so the vectors do not
+                        // regrow one doubling at a time (none for a subject
+                        // without a match).
+                        spans.ov.reserve(num_subpats.saturating_mul(2 * 8).min(256));
+                        spans.recorded.reserve(8);
                     }
                     let at = spans.ov.len();
                     spans.ov.extend_from_slice(ov);

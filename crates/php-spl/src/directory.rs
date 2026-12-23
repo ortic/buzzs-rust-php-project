@@ -84,6 +84,9 @@ pub struct FileState {
     pub index: i64,
     /// The current directory entry (empty = none).
     pub entry: Vec<u8>,
+    /// What the current entry is, where reading the directory said
+    /// (`d_type`): `Some(true)` a directory, `Some(false)` a regular file.
+    pub entry_is_dir: Option<bool>,
     /// The file stream.
     pub stream: Option<Stream>,
     /// The host's resource for the file stream (`php_stream` registered
@@ -145,6 +148,7 @@ impl FileState {
             sub_path: None,
             index: 0,
             entry: Vec::new(),
+            entry_is_dir: None,
             stream: None,
             stream_res: None,
             dir_res: None,
@@ -230,6 +234,7 @@ impl FileState {
             .as_mut()
             .and_then(Stream::readdir)
             .unwrap_or_default();
+        self.entry_is_dir = self.dirp.as_ref().and_then(Stream::entry_is_dir);
     }
 
     fn dir_read_skip(&mut self, skip_dots: bool) {
@@ -259,6 +264,33 @@ impl FileState {
 
 fn is_dot(name: &[u8]) -> bool {
     name == b"." || name == b".."
+}
+
+/// `RecursiveDirectoryIterator::hasChildren()` without an argument, where
+/// the entry's name or its `d_type` answers; `None` where C looks at the
+/// file itself.
+pub(crate) fn quick_has_children(st: &SplObject) -> Option<Value> {
+    st.file(|f| {
+        if f.entry.is_empty() || is_dot(&f.entry) {
+            return Some(Value::Bool(false));
+        }
+        f.entry_is_dir.map(Value::Bool)
+    })
+    .ok()
+    .flatten()
+}
+
+/// `SplFileInfo::getPathname()` / `__toString()` of an object that has its
+/// name (a directory iterator makes it on the first use).
+pub(crate) fn quick_pathname(st: &SplObject) -> Option<Value> {
+    st.file(|f| {
+        if f.kind == FsKind::Dir && f.entry.is_empty() {
+            return None;
+        }
+        f.file_name.clone().map(Value::Str)
+    })
+    .ok()
+    .flatten()
 }
 
 /// `spl_filesystem_info_set_filename`.
@@ -1202,10 +1234,10 @@ pub(crate) fn call(
             ("RecursiveDirectoryIterator", "haschildren") => {
                 let a = Args::new(func, args, &["allowLinks"], 0, Some(1))?;
                 let allow_links = a.opt_bool(host, 0, false)?;
-                let (entry, flags) = st.file(|f| (f.entry.clone(), f.flags))?;
-                if entry.is_empty() || is_dot(&entry) {
-                    return Ok(Value::Bool(false));
+                if let Some(v) = quick_has_children(&st) {
+                    return Ok(v);
                 }
+                let flags = st.file(|f| f.flags)?;
                 let fname = st.file(FileState::get_file_name)??;
                 let (r, _) = capture(|| php_stat(fname.as_bytes(), FsType::Lperms));
                 match r {

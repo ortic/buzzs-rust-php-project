@@ -215,7 +215,12 @@ pub fn canonical_class(name: &str) -> Option<&'static str> {
 /// exceptions, `EmptyIterator`).
 #[must_use]
 pub fn create_state(base: &str) -> Option<Rc<SplObject>> {
-    let base = canonical_class(base)?;
+    canonical_class(base).map(create_canonical_state)
+}
+
+/// [`create_state`] of a class name [`canonical_class`] gave.
+#[must_use]
+pub fn create_canonical_state(base: &'static str) -> Rc<SplObject> {
     let state = match base {
         "SplFixedArray" => SplState::FixedArray(crate::fixedarray::FixedArray::default()),
         "SplHeap" | "SplMinHeap" | "SplMaxHeap" | "SplPriorityQueue" => {
@@ -242,7 +247,7 @@ pub fn create_state(base: &str) -> Option<Rc<SplObject>> {
         | "SplTempFileObject" => SplState::File(Box::new(crate::directory::FileState::new(base))),
         _ => SplState::DualIt(crate::iterators::DualIt::new(base)),
     };
-    Some(SplObject::new(base, state))
+    SplObject::new(base, state)
 }
 
 #[cfg(test)]

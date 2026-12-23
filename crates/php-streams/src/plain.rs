@@ -16,8 +16,8 @@ use crate::paths;
 use crate::stat::StatBuf;
 use crate::state;
 use crate::stream::{
-    flags, CastAs, OpFailed, Stream, StreamOps, StreamOption, StreamState, WrapperInfo, OPT_ERR,
-    OPT_NOTIMPL, OPT_OK, SEEK_CUR, SEEK_END, SEEK_SET,
+    flags, CastAs, OpFailed, Stream, StreamOps, StreamOption, StreamState, WrapperInfo, CHUNK_SIZE,
+    OPT_ERR, OPT_NOTIMPL, OPT_OK, SEEK_CUR, SEEK_END, SEEK_SET,
 };
 use crate::sys::{self, ByteBuf};
 use crate::util::{os_path, starts_with_ci};
@@ -416,6 +416,10 @@ impl StreamOps for DirOps {
         self.dir.as_mut()?.read()
     }
 
+    fn entry_is_dir(&self) -> Option<bool> {
+        self.dir.as_ref()?.entry_is_dir()
+    }
+
     fn close(&mut self, _st: &mut StreamState, _preserve: bool) -> i32 {
         self.dir = None;
         0
@@ -536,6 +540,100 @@ pub fn open_with_flags(path: &[u8], fl: FopenFlags) -> io::Result<File> {
     }
     oo.custom_flags(custom);
     oo.open(os_path(path))
+}
+
+/// What [`read_whole`] made of a path.
+#[derive(Debug)]
+pub enum WholeFile {
+    /// Not opened: the stream layer opens it (or says why not).
+    No,
+    /// The bytes are in the buffer, the file closed again.
+    Read,
+    /// Opened, but it has to be read as a stream (a pipe, a device, a
+    /// directory, a file that does not know its size, a failing read).
+    /// Nothing was read.
+    Stream(Box<Stream>),
+}
+
+/// `file_get_contents()` of an absolute path without an offset, where no
+/// wrapper and no `open_basedir` comes in: a regular file goes from its
+/// descriptor into `out` without a stream in between (up to `maxlen`
+/// bytes), with what else opening one does (the realpath cache filled, the
+/// stat cache emptied, a resource number taken).
+pub fn read_whole(
+    path: &[u8],
+    maxlen: Option<usize>,
+    context: Option<&ContextRef>,
+    out: &mut dyn ByteBuf,
+) -> WholeFile {
+    if path.first() != Some(&b'/')
+        || path.ends_with(b"/")
+        || maxlen == Some(0)
+        || crate::wrapper::has_volatile()
+        || !state::with_settings(|s| s.open_basedir.is_empty())
+    {
+        return WholeFile::No;
+    }
+    let Some(target) = paths::expand_filepath(path) else {
+        return WholeFile::No;
+    };
+    let Ok(file) = OpenOptions::new().read(true).open(os_path(&target)) else {
+        return WholeFile::No;
+    };
+    state::clear_stat_cache();
+    let size = file
+        .metadata()
+        .ok()
+        .filter(std::fs::Metadata::is_file)
+        .and_then(|m| usize::try_from(m.len()).ok())
+        .unwrap_or(0);
+    let first = maxlen.map_or(size, |m| m.min(size));
+    // (php-src's buffer has a chunk more, which `memory_limit` has to allow
+    // and its message names.)
+    let mut len = 0;
+    if first > 0 {
+        if !sys::memory_allows(first + CHUNK_SIZE) || !out.reserve(first) {
+            Stream::skip_number();
+            return WholeFile::Read;
+        }
+        while len < first {
+            match sys::read_into(&file, out, first - len) {
+                Ok(n) if n > 0 => len += n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                _ => break,
+            }
+        }
+    }
+    if len == 0 {
+        let mut s = stream_from_file(file, "rb", true);
+        s.set_wrapper(wrapper_info());
+        s.orig_path = Some(path.to_vec());
+        s.context = context.cloned();
+        return WholeFile::Stream(Box::new(s));
+    }
+    Stream::skip_number();
+    if len == first && maxlen != Some(len) {
+        // The end, unless the file has more than its size said.
+        let mut probe = [0u8; 64];
+        let mut more = (&file).read(&mut probe).unwrap_or(0);
+        if more > 0 {
+            more = more.min(maxlen.map_or(more, |m| m - len));
+            out.push(&probe[..more]);
+            len += more;
+            let mut buf = vec![0u8; CHUNK_SIZE];
+            while maxlen.is_none_or(|m| len < m) {
+                let want = maxlen.map_or(CHUNK_SIZE, |m| (m - len).min(CHUNK_SIZE));
+                match (&file).read(&mut buf[..want]) {
+                    Ok(n) if n > 0 => {
+                        out.push(&buf[..n]);
+                        len += n;
+                    }
+                    _ => break,
+                }
+            }
+        }
+    }
+    WholeFile::Read
 }
 
 /// Creates a temporary file stream (`php_stream_fopen_temporary_file`);

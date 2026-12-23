@@ -5,7 +5,7 @@
 
 use php_runtime::Owned;
 use php_runtime::Value;
-use php_streams::filestat::{self as lib, FsType, Principal};
+use php_streams::filestat::{self as lib, FsType, Principal, StatResult};
 use php_vm::ext::{Args, ModuleBuilder, VmResult};
 use php_vm::Vm;
 
@@ -15,6 +15,12 @@ use crate::res::path_arg;
 
 fn stat_fn(vm: &mut Vm, a: &Args, ty: FsType) -> VmResult<Value> {
     let path = crate::res::path_zstr(vm, a, 0)?;
+    bridge::sync_settings(vm);
+    match lib::plain_stat(path.as_bytes(), ty) {
+        Some(StatResult::Bool(b)) => return Ok(Value::Bool(b)),
+        Some(StatResult::Int(i)) => return Ok(Value::Int(i)),
+        _ => {}
+    }
     let r = bridge::run(vm, || lib::php_stat(path.as_bytes(), ty))?;
     Ok(bridge::from_lib(&r.to_value()))
 }

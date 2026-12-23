@@ -433,6 +433,8 @@ pub fn mkstemp(template: &[u8]) -> io::Result<(File, Vec<u8>)> {
 #[derive(Debug)]
 pub struct DirHandle {
     dir: std::ptr::NonNull<libc::DIR>,
+    /// `d_type` of the entry read last.
+    entry_type: u8,
 }
 
 impl DirHandle {
@@ -442,7 +444,10 @@ impl DirHandle {
         // SAFETY: `c` is a valid C string.
         let dir = unsafe { libc::opendir(c.as_ptr()) };
         std::ptr::NonNull::new(dir)
-            .map(|dir| DirHandle { dir })
+            .map(|dir| DirHandle {
+                dir,
+                entry_type: libc::DT_UNKNOWN,
+            })
             .ok_or_else(io::Error::last_os_error)
     }
 
@@ -455,8 +460,20 @@ impl DirHandle {
         }
         // SAFETY: readdir returned a valid dirent whose d_name is
         // NUL-terminated; we copy it out before the next readdir call.
-        let name = unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) };
+        let (name, ty) = unsafe { (CStr::from_ptr((*ent).d_name.as_ptr()), (*ent).d_type) };
+        self.entry_type = ty;
         Some(name.to_bytes().to_vec())
+    }
+
+    /// What `d_type` says of the entry [`DirHandle::read`] returned last:
+    /// `Some(true)` a directory, `Some(false)` a regular file, `None`
+    /// anything else (a link, or a file system that does not tell).
+    pub fn entry_is_dir(&self) -> Option<bool> {
+        match self.entry_type {
+            libc::DT_DIR => Some(true),
+            libc::DT_REG => Some(false),
+            _ => None,
+        }
     }
 
     /// `rewinddir()`.

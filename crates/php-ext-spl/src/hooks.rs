@@ -12,7 +12,7 @@ use php_spl::DimKind;
 use php_vm::class::Class;
 use php_vm::ext::{ClassHooks, DimensionCtx, NativeIterator, PropCtx, VmResult};
 use php_vm::Vm;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -80,17 +80,26 @@ thread_local! {
     /// handler in each class's `create_object`).
     static BASES: RefCell<HashMap<usize, Option<&'static str>>> =
         RefCell::new(HashMap::with_capacity(64));
+    /// The class of [`BASES`] asked for last, with its answer (a directory
+    /// walk makes one `SplFileInfo` after another).
+    static LAST_BASE: Cell<(usize, Option<&'static str>)> = const { Cell::new((0, None)) };
 }
 
 /// Empties the class cache of [`create`] for a new request (`PHP_RINIT`).
 pub(crate) fn reset_bases() {
     BASES.with(|m| m.borrow_mut().clear());
+    LAST_BASE.with(|c| c.set((0, None)));
 }
 
 /// The nearest stateful SPL ancestor of `cls` (or `cls` itself).
 fn stateful_base(cls: &Rc<Class>) -> Option<&'static str> {
     let key = Rc::as_ptr(cls) as usize;
+    let last = LAST_BASE.with(Cell::get);
+    if last.0 == key {
+        return last.1;
+    }
     if let Some(b) = BASES.with(|m| m.borrow().get(&key).copied()) {
+        LAST_BASE.with(|c| c.set((key, b)));
         return b;
     }
     let base = std::iter::successors(Some(cls.clone()), |c| c.parent.clone())
@@ -197,7 +206,9 @@ pub fn register_gc() {
 /// ancestor.
 #[allow(clippy::unnecessary_wraps)] // signature fixed by `ClassHooks::create`
 fn create(_vm: &mut Vm, o: &Obj) -> VmResult<()> {
-    if let Some(st) = stateful_base(php_vm::object::class_of(o)).and_then(php_spl::create_state) {
+    if let Some(st) =
+        stateful_base(php_vm::object::class_of(o)).map(php_spl::object::create_canonical_state)
+    {
         crate::files::track(&st);
         php_vm::object::set_internal(o, st);
     }
