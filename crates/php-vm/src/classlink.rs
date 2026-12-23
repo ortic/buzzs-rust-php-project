@@ -4103,6 +4103,8 @@ struct FreshState {
     /// Each own constant, and whether it was evaluated at link time.
     consts: Vec<(Rc<ClassConst>, bool)>,
     defaults: Option<Vec<Value>>,
+    /// Its trait methods' copies (`zend_add_trait_method`): its own code.
+    trait_methods: Vec<Rc<crate::func::UserFunction>>,
 }
 
 /// An own static property as linking left it.
@@ -4190,10 +4192,22 @@ impl FreshState {
         }
         cls.defaults.mark_fresh();
         cls.enum_cases.mark_fresh();
+        let trait_methods = cls
+            .methods
+            .values()
+            .filter(|m| {
+                m.flags & flags::FROM_TRAIT != 0 && std::ptr::eq(m.scope.as_ptr(), &raw const **cls)
+            })
+            .filter_map(|m| match &m.func {
+                Func::User(u) => Some(u.clone()),
+                Func::Builtin(_) => None,
+            })
+            .collect();
         Some(FreshState {
             statics,
             consts,
             defaults,
+            trait_methods,
         })
     }
 
@@ -4218,19 +4232,14 @@ impl FreshState {
             cls.sync_defaults_raw();
         }
         cls.enum_cases.restore_with(NameMap::default);
-        // Its trait methods' copies (`zend_add_trait_method`) are its own
-        // code: their caches and static variables start the request empty,
-        // as a unit's functions' do (`CompiledUnit::clear_runtime_caches`).
-        for m in cls.methods.values() {
-            if m.flags & flags::FROM_TRAIT == 0 || !std::ptr::eq(m.scope.as_ptr(), cls) {
-                continue;
+        // Its trait methods' caches and static variables start the request
+        // empty, as a unit's functions' do
+        // (`CompiledUnit::clear_runtime_caches`).
+        for u in &self.trait_methods {
+            if u.code.was_used() {
+                u.statics.borrow_mut().clear();
             }
-            if let Func::User(u) = &m.func {
-                if u.code.was_used() {
-                    u.statics.borrow_mut().clear();
-                }
-                u.code.clear_caches(false);
-            }
+            u.code.clear_caches(false);
         }
     }
 }

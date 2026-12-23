@@ -7580,6 +7580,13 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
                 *cache.add(1) = oa as usize;
                 return method_frame_of::<T1>(vm, ex, opline, o, oa, argc);
             }
+            if let Some(rec) = lc.and_then(|lc| own_builtin_method(crate::object::class_of(&o), lc))
+            {
+                *cache = ce;
+                *cache.add(1) = rec as usize | 2;
+                push_method_rec_frame(vm, ex, o, rec, argc);
+                return next(opline);
+            }
         }
         // A site miss (a call site seeing several classes) that the shared
         // cache answers with a plain method: its frame pushed directly, as
@@ -7625,6 +7632,12 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
         };
         if literal {
             cache_builtin_method(&o, name, &pending, cache, ce);
+            let w1 = *cache.add(1);
+            if *cache == ce && w1 & 3 == 2 {
+                drop(pending);
+                push_method_rec_frame(vm, ex, o, (w1 & !3) as *const InternalFunction, argc);
+                return next(opline);
+            }
         }
         // A `__call` trampoline on C's ops: the called name and the sent
         // arguments go in one frame, `ZEND_DO_FCALL` packing them into the
@@ -7696,6 +7709,71 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
         (*ex).call = frame;
         next(opline)
     }
+}
+
+/// The call record of the builtin method `lc` (lower case) a call on an
+/// object of class `cls` gets from any scope: public and not static. (A
+/// private method of the calling scope that would come first is the entry
+/// of its subclass `cls` too, and no builtin one.) `None` for all else, the
+/// magic names, and the classes whose methods need the old protocol
+/// ([`record_frame_class`]).
+fn own_builtin_method(
+    cls: &std::rc::Rc<crate::class::Class>,
+    lc: &ZStr,
+) -> Option<*const InternalFunction> {
+    if cls.hooks.as_ref().is_some_and(|h| h.get_method.is_some())
+        || lc.as_bytes().starts_with(b"__")
+    {
+        return None;
+    }
+    let m = cls.methods.get(lc)?;
+    let crate::func::Func::Builtin(b) = &m.func else {
+        return None;
+    };
+    if m.visibility() != crate::func::flags::PUBLIC
+        || m.is_static()
+        || m.is_abstract()
+        || !record_frame_class(&m.scope())
+    {
+        return None;
+    }
+    Some(method_rec(m, b))
+}
+
+/// Whether the methods of builtin class `scope` run on a record's frame:
+/// generators and fibers switch stacks inside the handler, a closure's
+/// methods look at their caller.
+fn record_frame_class(scope: &crate::class::Class) -> bool {
+    !matches!(scope.name.as_bytes(), b"Generator" | b"Fiber" | b"Closure")
+}
+
+/// The call record of the builtin method the static call `pending`
+/// resolved to in class `cls`, when the call is nothing more than that.
+fn static_builtin_rec(
+    cls: &std::rc::Rc<crate::class::Class>,
+    pending: &crate::vm::PendingCall,
+) -> Option<*const InternalFunction> {
+    let crate::func::Func::Builtin(b) = &pending.func else {
+        return None;
+    };
+    if pending.magic_name().is_some()
+        || pending.extra.is_some()
+        || pending.closure.is_some()
+        || pending.has_named
+    {
+        return None;
+    }
+    let m = cls.methods.get(b.name.to_ascii_lowercase().as_bytes())?;
+    let same = matches!(&m.func, crate::func::Func::Builtin(mb) if std::rc::Rc::ptr_eq(mb, b));
+    if !same
+        || m.is_abstract()
+        || m.is_static() == pending.this.is_some()
+        || pending.scope.as_ref().is_none_or(|s| !m.is_scope(s))
+        || !record_frame_class(&m.scope())
+    {
+        return None;
+    }
+    Some(method_rec(m, b))
 }
 
 /// Remembers in the site's cache (`cache[0..2]`) the builtin method
@@ -7905,9 +7983,14 @@ unsafe fn method_frame_to_prepared(call: *mut ExecuteData) {
         } else {
             None
         };
-        let called = this
-            .as_ref()
-            .map(|o| std::rc::Rc::clone(crate::object::class_of(o)));
+        let called = match &this {
+            Some(o) => Some(std::rc::Rc::clone(crate::object::class_of(o))),
+            None => {
+                let called = frame_called_ce(call);
+                (*call).this.word = 0;
+                called
+            }
+        };
         let rec = Box::new(PreparedCall {
             ty: PREPARED_CALL,
             params: CallParams::Of(crate::func::Func::Builtin(b.clone())),
@@ -7951,12 +8034,17 @@ unsafe fn zend_do_fcall_method(
             & (call_info::MAY_HAVE_UNDEF | call_info::HAS_EXTRA_NAMED_PARAMS)
             != 0;
         let f: &InternalFunction = &*(*call).func.cast::<InternalFunction>();
-        if let (false, Some(o)) = (named, frame_this(call)) {
+        let this = frame_this(call);
+        let called = match this {
+            Some(o) => Some(std::rc::Rc::clone(crate::object::class_of(o))),
+            None => frame_called_ce(call),
+        };
+        if let (false, Some(called)) = (named, called) {
             // The handler on the frame itself (no old `Frame`).
             let n = (*call).num_args() as usize;
             // A read the module answers from the object (`top()`,
             // `count()`, `current()` & co.): no arguments, no handler.
-            if let Some(q) = f.quick {
+            if let (Some(q), Some(o)) = (f.quick, this) {
                 if n == 0 && !vm.observer.enabled {
                     if let Some(mut v) = q(o) {
                         (*ex).opline = opline.cast();
@@ -7980,8 +8068,9 @@ unsafe fn zend_do_fcall_method(
             (*ex).call = (*call).prev_execute_data;
             (*call).prev_execute_data = ex;
             vm.current_execute_data = call;
-            let o: &php_runtime::Obj = o;
-            if let Some(r) = vm.zend_mcall_direct(&f.builtin, ExecuteData::var_num(call, 0), n, o) {
+            if let Some(r) =
+                vm.zend_mcall_direct(&f.builtin, ExecuteData::var_num(call, 0), n, this, called)
+            {
                 vm.current_execute_data = ex;
                 if r.is_err() && (*call).call_info() & call_info::NEW_CTOR != 0 {
                     mark_ctor_failed(call);
@@ -9803,13 +9892,10 @@ impl ByRefMsg {
                 );
             }
             let (func, scope) = if *(*call).func == ZEND_INTERNAL_FUNCTION {
+                let f: &InternalFunction = &*(*call).func.cast::<InternalFunction>();
                 (
-                    crate::func::Func::Builtin(
-                        (&(*(*call).func.cast::<InternalFunction>()))
-                            .builtin
-                            .clone(),
-                    ),
-                    None,
+                    crate::func::Func::Builtin(f.builtin.clone()),
+                    f.scope.clone(),
                 )
             } else {
                 match &(&(*(*call).func.cast::<PreparedCall>())).call {
@@ -13125,7 +13211,7 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
                 (*opline).op1 & 0x0f,
                 ZEND_FETCH_CLASS_SELF_RT | ZEND_FETCH_CLASS_PARENT_RT
             );
-        let pending = vm.static_method_call(&cls, &mname, forward)?;
+        let mut pending = vm.static_method_call(&cls, &mname, forward)?;
         vm.static_trait_method_deprecation(&cls, &mname, &pending)?;
         if let crate::func::Func::User(u) = &pending.func {
             if let Some(oa) = u.zend_op_array() {
@@ -13194,6 +13280,24 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
         // A magic method's call is a trampoline: the called name, the
         // arguments as sent, and room for `__call`'s two.
         let trampoline = pending.magic_name().is_some();
+        if let Some(rec) = static_builtin_rec(&cls, &pending) {
+            if let Some(o) = pending.this.take() {
+                push_method_rec_frame(vm, ex, o, rec, argc);
+                return next(opline);
+            }
+            // `EX(This)`: the called scope (`Z_CE`).
+            let called = called_scope_word(pending.called.as_ref().unwrap_or(&cls));
+            let frame = (*vm.vm_stack).push_call_frame(
+                CALL_FRAME_SLOT + argc as usize,
+                call_info::FUNCTION,
+                rec.cast(),
+                argc,
+                called,
+            );
+            (*frame).prev_execute_data = (*ex).call;
+            (*ex).call = frame;
+            return next(opline);
+        }
         let display = pending
             .magic_name()
             .cloned()

@@ -1,0 +1,424 @@
+-- static
+string(25) "2024-02-03T04:05:00+00:00"
+-- static class
+string(6) "MyDate"
+-- self
+string(3) "Sub"
+-- parent
+string(3) "Sub"
+-- late
+string(3) "Sub"
+-- parent method
+string(6) "<2024>"
+-- named ancestor
+string(4) "2024"
+-- fails
+bool(false)
+-- errors
+int(3)
+-- coerced
+bool(true)
+-- coercion throws
+RuntimeException: no string @27
+#0 [internal function]: Thrower->__toString()
+#1 methods.php(47): DateTime::createFromFormat(Object(Thrower), '2020-02-02')
+#2 methods.php(5): {closure:methods.php:47}()
+#3 methods.php(47): t('coercion throws', Object(Closure))
+#4 {main}
+-- few
+ArgumentCountError: DateTime::createFromFormat() expects at least 2 arguments, 1 given @48
+#0 methods.php(48): DateTime::createFromFormat('Y')
+#1 methods.php(5): {closure:methods.php:48}()
+#2 methods.php(48): t('few', Object(Closure))
+#3 {main}
+-- many
+ArgumentCountError: DateTime::createFromFormat() expects at most 3 arguments, 4 given @49
+#0 methods.php(49): DateTime::createFromFormat('Y', '1', NULL, 4)
+#1 methods.php(5): {closure:methods.php:49}()
+#2 methods.php(49): t('many', Object(Closure))
+#3 {main}
+-- type
+TypeError: DateTime::createFromFormat(): Argument #3 ($timezone) must be of type ?DateTimeZone, int given @50
+#0 methods.php(50): DateTime::createFromFormat('Y', '1', 5)
+#1 methods.php(5): {closure:methods.php:50}()
+#2 methods.php(50): t('type', Object(Closure))
+#3 {main}
+-- named
+string(4) "2021"
+-- spread
+string(4) "2022"
+-- fcc
+array(2) {
+  [0]=>
+  string(4) "1999"
+  [1]=>
+  string(4) "2001"
+}
+-- fcc class
+string(3) "Sub"
+-- partial throws
+LogicException: argument @35
+#0 methods.php(55): boom()
+#1 methods.php(5): {closure:methods.php:55}()
+#2 methods.php(55): t('partial throws', Object(Closure))
+#3 {main}
+-- dynamic
+string(9) "SubSubSub"
+-- fixed
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+-- fixed bad
+InvalidArgumentException: array must contain only positive integer keys @58
+#0 methods.php(58): SplFixedArray::fromArray(Array)
+#1 methods.php(5): {closure:methods.php:58}()
+#2 methods.php(58): t('fixed bad', Object(Closure))
+#3 {main}
+-- enum
+array(1) {
+  [0]=>
+  string(10) "__toString"
+}
+-- weak
+bool(true)
+-- modifiers
+string(12) "final public"
+-- not static
+Error: Non-static method ArrayObject::count() cannot be called statically @62
+#0 methods.php(5): {closure:methods.php:62}()
+#1 methods.php(62): t('not static', Object(Closure))
+#2 {main}
+-- missing
+Error: Call to undefined method ArrayObject::nothing() @63
+#0 methods.php(5): {closure:methods.php:63}()
+#1 methods.php(63): t('missing', Object(Closure))
+#2 {main}
+-- parent offsetGet
+~Arr
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    string(1) "x"
+  }
+  [2]=>
+  int(101)
+  [3]=>
+  int(101)
+}
+-- parent bad
+~Arr
+ArgumentCountError: ArrayObject::offsetSet() expects exactly 2 arguments, 0 given @22
+#0 methods.php(22): ArrayObject->offsetSet()
+#1 methods.php(65): Arr->bad()
+#2 methods.php(5): {closure:methods.php:65}()
+#3 methods.php(65): t('parent bad', Object(Closure))
+#4 {main}
+-- parent missing
+~Arr
+Error: Call to undefined method ArrayObject::nothing() @23
+#0 methods.php(66): Arr->dead()
+#1 methods.php(5): {closure:methods.php:66}()
+#2 methods.php(66): t('parent missing', Object(Closure))
+#3 {main}
+-- fiber
+array(2) {
+  [0]=>
+  int(5)
+  [1]=>
+  int(9)
+}
+-- bind
+int(42)
+-- from callable
+string(9) "hidden 42"
+-- from callable outside
+TypeError: Failed to create closure from callable: cannot access private method Scoped::hidden() @70
+#0 methods.php(70): Closure::fromCallable(Array)
+#1 methods.php(5): {closure:methods.php:70}()
+#2 methods.php(70): t('from callable o...', Object(Closure))
+#3 {main}
+-- temporary
+int(3)
+-- case
+int(1)
+-- args
+ArgumentCountError: ArrayObject::offsetExists() expects exactly 1 argument, 0 given @73
+#0 methods.php(73): ArrayObject->offsetExists()
+#1 methods.php(5): {closure:methods.php:73}()
+#2 methods.php(73): t('args', Object(Closure))
+#3 {main}
+-- unknown
+Error: Call to undefined method ArrayObject::nope() @74
+#0 methods.php(5): {closure:methods.php:74}()
+#1 methods.php(74): t('unknown', Object(Closure))
+#2 {main}
+-- undefined
+int(7)
+-- sort
+#0 [internal function]: {closure:{closure:methods.php:76}:76}(3, 1)
+#1 [internal function]: uasort(Array, Object(Closure))
+#2 methods.php(76): ArrayObject->uasort(Object(Closure))
+#3 methods.php(5): {closure:methods.php:76}()
+#4 methods.php(76): t('sort', Object(Closure))
+#5 {main}
+2010
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+-- generator
+got s
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  bool(true)
+}
+-- polymorphic
+~Arr
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(0)
+  [3]=>
+  int(101)
+}
+-- static
+string(25) "2024-02-03T04:05:00+00:00"
+-- static class
+string(6) "MyDate"
+-- self
+string(3) "Sub"
+-- parent
+string(3) "Sub"
+-- late
+string(3) "Sub"
+-- parent method
+string(6) "<2024>"
+-- named ancestor
+string(4) "2024"
+-- fails
+bool(false)
+-- errors
+int(3)
+-- coerced
+bool(true)
+-- coercion throws
+RuntimeException: no string @27
+#0 [internal function]: Thrower->__toString()
+#1 methods.php(47): DateTime::createFromFormat(Object(Thrower), '2020-02-02')
+#2 methods.php(5): {closure:methods.php:47}()
+#3 methods.php(47): t('coercion throws', Object(Closure))
+#4 {main}
+-- few
+ArgumentCountError: DateTime::createFromFormat() expects at least 2 arguments, 1 given @48
+#0 methods.php(48): DateTime::createFromFormat('Y')
+#1 methods.php(5): {closure:methods.php:48}()
+#2 methods.php(48): t('few', Object(Closure))
+#3 {main}
+-- many
+ArgumentCountError: DateTime::createFromFormat() expects at most 3 arguments, 4 given @49
+#0 methods.php(49): DateTime::createFromFormat('Y', '1', NULL, 4)
+#1 methods.php(5): {closure:methods.php:49}()
+#2 methods.php(49): t('many', Object(Closure))
+#3 {main}
+-- type
+TypeError: DateTime::createFromFormat(): Argument #3 ($timezone) must be of type ?DateTimeZone, int given @50
+#0 methods.php(50): DateTime::createFromFormat('Y', '1', 5)
+#1 methods.php(5): {closure:methods.php:50}()
+#2 methods.php(50): t('type', Object(Closure))
+#3 {main}
+-- named
+string(4) "2021"
+-- spread
+string(4) "2022"
+-- fcc
+array(2) {
+  [0]=>
+  string(4) "1999"
+  [1]=>
+  string(4) "2001"
+}
+-- fcc class
+string(3) "Sub"
+-- partial throws
+LogicException: argument @35
+#0 methods.php(55): boom()
+#1 methods.php(5): {closure:methods.php:55}()
+#2 methods.php(55): t('partial throws', Object(Closure))
+#3 {main}
+-- dynamic
+string(9) "SubSubSub"
+-- fixed
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+-- fixed bad
+InvalidArgumentException: array must contain only positive integer keys @58
+#0 methods.php(58): SplFixedArray::fromArray(Array)
+#1 methods.php(5): {closure:methods.php:58}()
+#2 methods.php(58): t('fixed bad', Object(Closure))
+#3 {main}
+-- enum
+array(1) {
+  [0]=>
+  string(10) "__toString"
+}
+-- weak
+bool(true)
+-- modifiers
+string(12) "final public"
+-- not static
+Error: Non-static method ArrayObject::count() cannot be called statically @62
+#0 methods.php(5): {closure:methods.php:62}()
+#1 methods.php(62): t('not static', Object(Closure))
+#2 {main}
+-- missing
+Error: Call to undefined method ArrayObject::nothing() @63
+#0 methods.php(5): {closure:methods.php:63}()
+#1 methods.php(63): t('missing', Object(Closure))
+#2 {main}
+-- parent offsetGet
+~Arr
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  array(1) {
+    [0]=>
+    string(1) "x"
+  }
+  [2]=>
+  int(101)
+  [3]=>
+  int(101)
+}
+-- parent bad
+~Arr
+ArgumentCountError: ArrayObject::offsetSet() expects exactly 2 arguments, 0 given @22
+#0 methods.php(22): ArrayObject->offsetSet()
+#1 methods.php(65): Arr->bad()
+#2 methods.php(5): {closure:methods.php:65}()
+#3 methods.php(65): t('parent bad', Object(Closure))
+#4 {main}
+-- parent missing
+~Arr
+Error: Call to undefined method ArrayObject::nothing() @23
+#0 methods.php(66): Arr->dead()
+#1 methods.php(5): {closure:methods.php:66}()
+#2 methods.php(66): t('parent missing', Object(Closure))
+#3 {main}
+-- fiber
+array(2) {
+  [0]=>
+  int(5)
+  [1]=>
+  int(9)
+}
+-- bind
+int(42)
+-- from callable
+string(9) "hidden 42"
+-- from callable outside
+TypeError: Failed to create closure from callable: cannot access private method Scoped::hidden() @70
+#0 methods.php(70): Closure::fromCallable(Array)
+#1 methods.php(5): {closure:methods.php:70}()
+#2 methods.php(70): t('from callable o...', Object(Closure))
+#3 {main}
+-- temporary
+int(3)
+-- case
+int(1)
+-- args
+ArgumentCountError: ArrayObject::offsetExists() expects exactly 1 argument, 0 given @73
+#0 methods.php(73): ArrayObject->offsetExists()
+#1 methods.php(5): {closure:methods.php:73}()
+#2 methods.php(73): t('args', Object(Closure))
+#3 {main}
+-- unknown
+Error: Call to undefined method ArrayObject::nope() @74
+#0 methods.php(5): {closure:methods.php:74}()
+#1 methods.php(74): t('unknown', Object(Closure))
+#2 {main}
+-- undefined
+int(7)
+-- sort
+#0 [internal function]: {closure:{closure:methods.php:76}:76}(3, 1)
+#1 [internal function]: uasort(Array, Object(Closure))
+#2 methods.php(76): ArrayObject->uasort(Object(Closure))
+#3 methods.php(5): {closure:methods.php:76}()
+#4 methods.php(76): t('sort', Object(Closure))
+#5 {main}
+2010
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+-- generator
+got s
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  bool(true)
+}
+-- polymorphic
+~Arr
+array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(0)
+  [3]=>
+  int(101)
+}
+-- handler
+DateTime::createFromFormat(): Passing null to parameter #1 ($format) of type string is deprecated
+#0 [internal function]: {closure:methods.php:80}(8192, 'DateTime::creat...', '/home/agora/key...', 81)
+#1 methods.php(81): DateTime::createFromFormat(NULL, '1')
+#2 methods.php(5): {closure:methods.php:81}()
+#3 methods.php(81): t('handler', Object(Closure))
+bool(false)
+-- warning
+Undefined array key "zip"
+#0 [internal function]: {closure:methods.php:80}(2, 'Undefined array...', '/home/agora/key...', 82)
+#1 methods.php(82): ArrayObject->offsetGet('zip')
+#2 methods.php(5): {closure:methods.php:82}()
+#3 methods.php(82): t('warning', Object(Closure))
+NULL
+-- by reference
+Error: Collator::sort(): Argument #1 ($array) could not be passed by reference @83
+#0 methods.php(5): {closure:methods.php:83}()
+#1 methods.php(83): t('by reference', Object(Closure))
+#2 {main}
+-- by reference
+Error: Collator::sort(): Argument #1 ($array) could not be passed by reference @83
+#0 methods.php(5): {closure:methods.php:83}()
+#1 methods.php(83): t('by reference', Object(Closure))
+#2 {main}

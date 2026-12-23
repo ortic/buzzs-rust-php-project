@@ -1208,6 +1208,10 @@ pub(crate) fn in_array_loose(needle: &Value, haystack: &ZArray) -> Option<bool> 
                     return Some(true);
                 }
                 let y = s.as_bytes();
+                // (No number: equal only byte for byte.)
+                if x_text && x.len() != y.len() {
+                    continue;
+                }
                 let equal = if x_text || y.first().is_some_and(|&c| c > b'9') {
                     x == y
                 } else {

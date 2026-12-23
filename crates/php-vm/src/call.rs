@@ -1492,7 +1492,8 @@ impl Vm {
         b: &Rc<Builtin>,
         slots: *mut Value,
         n: usize,
-        o: &Obj,
+        o: Option<&Obj>,
+        called: Rc<Class>,
     ) -> Option<VmResult<Value>> {
         if self.observer.enabled || b.flags & (flags::DEPRECATED | flags::NODISCARD) != 0 {
             return None;
@@ -1569,8 +1570,8 @@ impl Vm {
         // SAFETY: `slots[0..total]` and `b` stay live for the call; `total <= 16`.
         let mut args =
             unsafe { crate::func::Args::borrowed_on_stack(slots.cast_const(), n, total, b) };
-        args.this = Some(o.clone());
-        args.called = Some(Rc::clone(object::class_of(o)));
+        args.this = o.cloned();
+        args.called = Some(called);
         let saved = std::mem::replace(&mut self.zend_direct_icall_ex, self.current_execute_data);
         let mut r = (b.handler)(self, &mut args);
         self.zend_direct_icall_ex = saved;

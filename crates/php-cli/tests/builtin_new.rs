@@ -36,3 +36,8 @@ fn class_loaders_of_every_kind() {
 fn nested_yield_from() {
     check("delegate.php", include_str!("builtin_new/delegate.out"));
 }
+
+#[test]
+fn builtin_methods_from_the_first_call_on() {
+    check("methods.php", include_str!("builtin_new/methods.out"));
+}
