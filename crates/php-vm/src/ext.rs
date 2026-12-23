@@ -2051,6 +2051,14 @@ impl Vm {
         Ok(target)
     }
 
+    /// Gives a new object of a class without properties of its own the
+    /// elements of `t` as its properties, the table itself when its keys
+    /// are all strings (`Z_OBJ_P(o)->properties =
+    /// zend_symtable_to_proptable(t)`).
+    pub fn set_property_table(&mut self, o: &Obj, t: &ZArray) {
+        *crate::object::data(o).dynamic.borrow_mut() = Some(t.symtable_to_proptable());
+    }
+
     /// Writes a declared or dynamic property directly (no visibility,
     /// readonly or type checks) — for initializing native objects.
     pub fn set_property_raw(&mut self, o: &Obj, name: &str, v: Value) {

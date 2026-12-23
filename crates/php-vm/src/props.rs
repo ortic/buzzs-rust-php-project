@@ -2914,7 +2914,7 @@ impl Vm {
     pub(crate) fn create_std_object_vm(&mut self) -> VmResult<Value> {
         let cls = self
             .classes
-            .get(&ZStr::from("stdclass"))
+            .get(&b"stdclass"[..])
             .cloned()
             .expect("stdClass");
         Ok(Value::Object(object::new_object(cls, Vec::new())))
@@ -3032,8 +3032,54 @@ impl Vm {
         Some(arr)
     }
 
+    /// `(array)` of an object with declared properties and the standard
+    /// handlers, its properties in the usual order
+    /// (`zend_std_build_object_properties_array`, and the dynamic ones
+    /// after them). `None`, with nothing changed, for any other object.
+    fn plain_object_to_array(o: &Obj) -> Option<ZArray> {
+        let d = object::data(o);
+        if d.class.props.is_empty()
+            || d.class.hooks.is_some()
+            || d.extra().is_some()
+            || !d.not_lazy()
+            || d.flags.get() & (oflags::PROP_ORDER | oflags::STALE_PROPS) != 0
+        {
+            return None;
+        }
+        // A reference only the property holds is unwrapped.
+        let copy = |v: &Value| match v.kind() {
+            Kind::Reference(r) if r.refcount() == 1 => r.get(),
+            _ => v.clone(),
+        };
+        let slots = d.slots.borrow();
+        let dynamic = d.dynamic.borrow();
+        let more = dynamic.as_ref().map_or(0, |t| t.len());
+        let mut t = HashTable::with_capacity_mixed(d.class.props.len() + more);
+        for pi in &d.class.props {
+            if pi.is_virtual() {
+                continue;
+            }
+            if let Some(v) = slots.get(pi.slot as usize).and_then(Value::as_opt) {
+                t.insert_str_raw(mangled_name(pi), copy(v));
+            }
+        }
+        if let Some(dynamic) = dynamic.as_ref() {
+            for (k, v) in dynamic.iter() {
+                let k = match k.kind() {
+                    KeyRef::Str(s) => ArrayKey::from_zstr(s),
+                    KeyRef::Int(i) => ArrayKey::Int(*i),
+                };
+                t.insert(k, copy(v));
+            }
+        }
+        Some(ZArray::from_table(t))
+    }
+
     /// `(array) $obj`.
     pub(crate) fn object_to_array(&mut self, o: &Obj) -> VmResult<ZArray> {
+        if let Some(a) = Self::plain_object_to_array(o) {
+            return Ok(a);
+        }
         if let Some(instance) = crate::reflection::lazy::proxy_instance(o) {
             return self.object_to_array(&instance);
         }
@@ -3291,15 +3337,20 @@ pub(crate) fn clone_plain_raw(o: &Obj) -> Option<Obj> {
 
 /// The mangled property-table key of a declared property.
 pub(crate) fn mangle(pi: &PropInfo) -> ArrayKey {
+    ArrayKey::Str(mangled_name(pi))
+}
+
+/// [`mangle`]'s name.
+fn mangled_name(pi: &PropInfo) -> ZStr {
     match pi.visibility() {
-        flags::PRIVATE => ArrayKey::Str(ZStr::concat_all(&[
+        flags::PRIVATE => ZStr::concat_all(&[
             &b"\0"[..],
             pi.class.as_bytes(),
             &b"\0"[..],
             pi.name.as_bytes(),
-        ])),
-        flags::PROTECTED => ArrayKey::Str(ZStr::concat(b"\0*\0", pi.name.as_bytes())),
-        _ => ArrayKey::Str(pi.name.clone()),
+        ]),
+        flags::PROTECTED => ZStr::concat(b"\0*\0", pi.name.as_bytes()),
+        _ => pi.name.clone(),
     }
 }
 

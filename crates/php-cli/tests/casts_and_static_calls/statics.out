@@ -1,0 +1,112 @@
+0 "A\/A"
+0 "A\/A"
+1 "B\/A"
+1 "B\/A"
+2 "C who C\/A"
+2 "C who C\/A"
+3 ["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"]
+3 ["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"]
+4 ["C\/A","C who C\/A","prot C","priv A C","A\/A","prot A","B\/A"]
+4 ["C\/A","C who C\/A","prot C","priv A C","A\/A","prot A","B\/A"]
+5 ["B\/A","prot B",["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"]]
+5 ["B\/A","prot B",["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"]]
+6 ["C\/A","prot C",["C\/A","C who C\/A","prot C","priv A C","A\/A","prot A","B\/A"]]
+6 ["C\/A","prot C",["C\/A","C who C\/A","prot C","priv A C","A\/A","prot A","B\/A"]]
+7 ["inst B B","inst B B","inst B B","B\/A","B\/A","A\/A","privInst A","B\/A"]
+7 ["inst B B","inst B B","inst B B","B\/A","B\/A","A\/A","privInst A","B\/A"]
+8 ["inst C C","inst C C","C inst C C","C\/A","C who C\/A","A\/A","privInst A","B\/A"]
+8 ["inst C C","inst C C","C inst C C","C\/A","C who C\/A","A\/A","privInst A","B\/A"]
+9 ["inst B B","B\/A","inst B B",["inst B B","inst B B","inst B B","B\/A","B\/A","A\/A","privInst A","B\/A"]]
+9 ["inst B B","B\/A","inst B B",["inst B B","inst B B","inst B B","B\/A","B\/A","A\/A","privInst A","B\/A"]]
+10 ["inst C C","C\/A","inst C C",["inst C C","inst C C","C inst C C","C\/A","C who C\/A","A\/A","privInst A","B\/A"]]
+10 ["inst C C","C\/A","inst C C",["inst C C","inst C C","C inst C C","C\/A","C who C\/A","A\/A","privInst A","B\/A"]]
+11 "C inst C C"
+11 "C inst C C"
+12 12 Error: Non-static method C::inst() cannot be called statically 19
+12 12 Error: Non-static method C::inst() cannot be called statically 19
+13 13 Error: Cannot call abstract method A::abs() 33
+13 13 Error: Cannot call abstract method A::abs() 33
+14 14 Error: Cannot call abstract method A::abs() 12
+14 14 Error: Cannot call abstract method A::abs() 12
+15 15 Error: Cannot call abstract method A::abs() 12
+15 15 Error: Cannot call abstract method A::abs() 12
+16 16 Error: Call to private method A::priv() from scope B 18
+16 16 Error: Call to private method A::priv() from scope B 18
+17 17 Error: Non-static method A::inst() cannot be called statically 20
+17 17 Error: Non-static method A::inst() cannot be called statically 20
+18 18 Error: Non-static method A::inst() cannot be called statically 33
+18 18 Error: Non-static method A::inst() cannot be called statically 33
+19 19 Error: Call to protected method A::prot() from global scope 33
+19 19 Error: Call to protected method A::prot() from global scope 33
+20 20 Error: Call to private method A::priv() from global scope 33
+20 20 Error: Call to private method A::priv() from global scope 33
+21 21 Error: Call to undefined method B::nothing() 33
+21 21 Error: Call to undefined method B::nothing() 33
+22 22 Error: Class "Nowhere" not found 33
+22 22 Error: Class "Nowhere" not found 33
+23 ["call nope","p","call Gone","real"]
+23 ["call nope","p","call Gone","real"]
+24 ["static nope","p"]
+24 ["static nope","p"]
+25 "static p"
+25 "static p"
+26 ["call p","call p","call real"]
+26 ["call p","call p","call real"]
+27 ["static p","static nope"]
+27 ["static p","static nope"]
+28 ["static nope","p"]
+28 ["static nope","p"]
+29 
+Deprecated: Calling static trait method T::ts is deprecated, it should only be called on a class using the trait in statics.php on line 34
+"T T"
+29 
+Deprecated: Calling static trait method T::ts is deprecated, it should only be called on a class using the trait in statics.php on line 34
+"T T"
+30 "UT UTUT UT"
+30 "UT UTUT UT"
+31 "UT2 UTUT2 UT"
+31 "UT2 UTUT2 UT"
+32 ["x","x","x"]
+32 ["x","x","x"]
+33 ["y","y"]
+33 ["y","y"]
+34 "x"
+34 "x"
+35 
+Deprecated: Method Dep::old() is deprecated in statics.php on line 35
+"old"
+35 
+Deprecated: Method Dep::old() is deprecated in statics.php on line 35
+"old"
+36 2
+36 2
+37 3
+37 3
+38 0
+38 0
+39 "5-1"
+39 "5-1"
+40 40 ArgumentCountError: Too few arguments to function Dep::named(), 0 passed in statics.php on line 35 and at least 1 expected 29
+40 40 ArgumentCountError: Too few arguments to function Dep::named(), 0 passed in statics.php on line 35 and at least 1 expected 29
+41 ["Dep"]
+41 ["Dep"]
+42 ["B\/A",["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"],"C who C\/A"]
+42 ["B\/A",["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"],"C who C\/A"]
+43 ["B\/A","B\/A"]
+43 ["B\/A","B\/A"]
+["A\/A","A\/A","priv A A"]
+["A\/A","A\/A","priv A A"]
+Call to private method A::priv() from scope B
+Call to private method A::priv() from scope B
+["C\/A","C who C\/A","priv A C"]
+["C\/A","C who C\/A","priv A C"]
+["C\/A","C\/A"]
+["C\/A","C\/A"]
+["inst B B","inst B B","inst B B","B\/A","B\/A","A\/A","privInst A","B\/A"]["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"]
+["inst C C","inst C C","C inst C C","C\/A","C who C\/A","A\/A","privInst A","B\/A"]["C\/A","C who C\/A","prot C","priv A C","A\/A","prot A","B\/A"]
+["inst B B","inst B B","inst B B","B\/A","B\/A","A\/A","privInst A","B\/A"]["B\/A","B\/A","prot B","priv A B","A\/A","prot A","B\/A"]
+load Late
+Late/A Late/A
+Late/A Late/A
+ReflectionClass
+[m]45

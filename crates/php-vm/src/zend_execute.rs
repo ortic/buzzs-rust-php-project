@@ -7441,24 +7441,32 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
             Value::Object(o.clone())
         } else {
             let p = operand::<T1>(ex, opline, (*opline).op1);
-            let v = if T1 == IS_CV && (*p).is_undef() {
-                zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
-                Value::Null
+            if T1 & (IS_TMP_VAR | IS_VAR) != 0 && (*p).ty() == ty::OBJECT {
+                // The temporary's own handle.
+                ptr::replace(p, Value::UNDEF)
             } else {
-                (*p).deref()
-            };
-            free_op::<T1>(p);
-            v
+                let v = if T1 == IS_CV && (*p).is_undef() {
+                    zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
+                    Value::Null
+                } else {
+                    (*p).deref()
+                };
+                free_op::<T1>(p);
+                v
+            }
         };
-        let Some(o) = v.as_object().cloned() else {
-            return Err(vm.throw_error(
-                "Error",
-                &format!(
-                    "Call to a member function {}() on {}",
-                    name.to_string_lossy(),
-                    v.value_name()
-                ),
-            ));
+        let o = match v.try_into_obj() {
+            Ok(o) => o,
+            Err(v) => {
+                return Err(vm.throw_error(
+                    "Error",
+                    &format!(
+                        "Call to a member function {}() on {}",
+                        name.to_string_lossy(),
+                        v.value_name()
+                    ),
+                ))
+            }
         };
         let argc = (*opline).extended_value;
         // `CACHED_PTR(opline->result.num) == called_scope`: the method the
@@ -12767,6 +12775,76 @@ unsafe fn static_call_this(ex: *mut ExecuteData, cls: usize) -> Option<u64> {
     }
 }
 
+/// The usual answer of `zend_std_get_static_method` for a call site's
+/// first call: class `cls`'s method on C's ops named by the literal `op2`,
+/// public or of the class the code belongs to, and the new frame's `This`:
+/// the called scope of a static one, or the caller's `$this` (with `true`)
+/// when it is an instance of `cls`. `None` for the full resolution:
+/// `__callStatic`, `__call`, the errors.
+///
+/// # Safety
+/// `opline` is the running op of the live frame `ex`.
+unsafe fn plain_static_method(
+    vm: &Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    cls: &std::rc::Rc<crate::class::Class>,
+    t1: u8,
+) -> Option<(*const OpArray, (u64, bool))> {
+    use crate::func::flags;
+    if cls.is_trait() {
+        return None;
+    }
+    // SAFETY: the caller's; a method name literal has its key after it.
+    unsafe {
+        let lc = (*rt_constant(opline, (*opline).op2).add(1)).as_str()?;
+        let m = cls.methods.get(lc)?;
+        if m.is_abstract()
+            || (m.visibility() != flags::PUBLIC
+                && (vm.fake_scope.is_some() || frame_scope_ptr(vm, ex) != Some(m.scope.as_ptr())))
+        {
+            return None;
+        }
+        let crate::func::Func::User(u) = &m.func else {
+            return None;
+        };
+        let oa = u.zend_op_array()?;
+        // (`init_func_run_time_cache`, with the scope, which is known here.)
+        fresh_run_time_cache(oa);
+        if oa.scope_ptr.get() == 0 {
+            oa.scope_ptr.set(m.scope.as_ptr() as usize);
+        }
+        let oa = std::ptr::from_ref(oa);
+        let at = std::rc::Rc::as_ptr(cls);
+        if !m.is_static() {
+            return if t1 == IS_CONST || t1 == IS_UNUSED {
+                static_call_this(ex, at as usize).map(|this| (oa, (this, true)))
+            } else {
+                None
+            };
+        }
+        // `self::` and `parent::` forward the caller's called scope.
+        let forward = t1 == IS_UNUSED
+            && matches!(
+                (*opline).op1 & 0x0f,
+                ZEND_FETCH_CLASS_SELF_RT | ZEND_FETCH_CLASS_PARENT_RT
+            );
+        let called = if !forward {
+            at
+        } else if let Some(o) = frame_this(ex) {
+            std::rc::Rc::as_ptr(crate::object::class_of(o))
+        } else if (*ex).this.word != 0 {
+            (*ex).this.word as *const crate::class::Class
+        } else {
+            at
+        };
+        if !std::ptr::eq(called, at) && !(*called).is_subclass_of(cls) {
+            return None;
+        }
+        Some((oa, (called as u64, false)))
+    }
+}
+
 /// `ZEND_INIT_STATIC_METHOD_CALL` of a named class and method: the class
 /// looked up (autoloaded), the method resolved (`zend_std_get_static_method`:
 /// visibility, `__callStatic`, the errors), the call begun: a method on
@@ -12812,14 +12890,6 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
         // The method name an operand's value (`Cls::$name()`): read once
         // the class is found.
         let dynamic = matches!((*opline).op2_type, IS_CV | IS_TMP_VAR | IS_VAR);
-        let mname = if by_name {
-            (*rt_constant(opline, (*opline).op2))
-                .as_str()
-                .cloned()
-                .unwrap_or_else(ZStr::empty)
-        } else {
-            ZStr::from(&b"__construct"[..])
-        };
         let cls = if T1 == IS_CONST {
             lookup_class_literal(vm, opline, (*opline).op1)?
         } else if T1 == IS_VAR {
@@ -12879,6 +12949,33 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
             }
             cls
         };
+        if by_name {
+            if let Some((oa, this)) = plain_static_method(vm, ex, opline, &cls, T1) {
+                *cache = if T1 == IS_CONST && !this.1 {
+                    this.0 as usize
+                } else {
+                    std::rc::Rc::as_ptr(&cls) as usize
+                };
+                *cache.add(1) = oa as usize | usize::from(this.1);
+                let oa = &*oa;
+                let used =
+                    CALL_FRAME_SLOT + (argc + oa.t + oa.last_var - oa.num_args.min(argc)) as usize;
+                let frame = (*vm.vm_stack).push_call_frame(
+                    used,
+                    call_info::NESTED,
+                    std::ptr::from_ref::<OpArray>(oa).cast(),
+                    argc,
+                    this.0,
+                );
+                if this.1 {
+                    (*frame).this.type_info =
+                        ((*frame).this.type_info & 0xffff_0000) | u32::from(ty::OBJECT);
+                }
+                (*frame).prev_execute_data = (*ex).call;
+                (*ex).call = frame;
+                return next(opline);
+            }
+        }
         let mname = if dynamic {
             // `GET_OP2_ZVAL_PTR_UNDEF(BP_VAR_R)`: a string (a reference's),
             // else "Method name must be a string" (an undefined variable
@@ -12899,8 +12996,13 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
                     return Err(vm.throw_error("Error", "Method name must be a string"));
                 }
             }
+        } else if by_name {
+            (*rt_constant(opline, (*opline).op2))
+                .as_str()
+                .cloned()
+                .unwrap_or_else(ZStr::empty)
         } else {
-            mname
+            ZStr::from(&b"__construct"[..])
         };
         // `ce->constructor == NULL`: "Cannot call constructor".
         if !by_name && !dynamic && cls.magic.construct.is_none() {
@@ -14050,9 +14152,27 @@ unsafe fn zend_cast_handler<const T1: u8>(
     use crate::opcode::CastKind;
     // SAFETY: the op's operand and result slot.
     unsafe {
+        let val = operand::<T1>(ex, opline, (*opline).op1);
+        // `if (Z_TYPE_P(expr) == opline->extended_value)`: a value of the
+        // type already is its own cast.
+        let same = match (*opline).extended_value {
+            4 => php_runtime::tymask::LONG,
+            5 => php_runtime::tymask::DOUBLE,
+            6 => php_runtime::tymask::STRING,
+            7 => php_runtime::tymask::ARRAY,
+            _ => php_runtime::tymask::OBJECT,
+        };
+        if (*val).ty_in(same) {
+            let v = if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+                ptr::replace(val, Value::UNDEF)
+            } else {
+                (*val).clone()
+            };
+            ptr::write(ex_var(ex, (*opline).result), v);
+            return next(opline);
+        }
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
-        let val = operand::<T1>(ex, opline, (*opline).op1);
         let raw = if T1 == IS_CV && (*val).is_undef() {
             zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
             Value::Null

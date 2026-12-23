@@ -1,0 +1,69 @@
+scalar: a:4:{i:0;i:0;i:1;d:0;i:2;s:1:"0";i:3;a:1:{i:0;i:0;}}
+scalar: a:4:{i:0;i:-7;i:1;d:-7;i:2;s:2:"-7";i:3;a:1:{i:0;i:-7;}}
+scalar: a:4:{i:0;i:9223372036854775807;i:1;d:9.223372036854776E+18;i:2;s:19:"9223372036854775807";i:3;a:1:{i:0;i:9223372036854775807;}}
+scalar: a:4:{i:0;i:1;i:1;d:1.5;i:2;s:3:"1.5";i:3;a:1:{i:0;d:1.5;}}
+scalar: a:4:{i:0;i:0;i:1;d:-0;i:2;s:2:"-0";i:3;a:1:{i:0;d:-0;}}
+scalar: a:4:{i:0;i:0;i:1;d:1.0E+100;i:2;s:8:"1.0E+100";i:3;a:1:{i:0;d:1.0E+100;}}
+scalar: a:4:{i:0;i:12;i:1;d:12;i:2;s:5:"12abc";i:3;a:1:{i:0;s:5:"12abc";}}
+scalar: a:4:{i:0;i:0;i:1;d:0;i:2;s:0:"";i:3;a:1:{i:0;s:0:"";}}
+scalar: a:4:{i:0;i:0;i:1;d:0;i:2;s:4:"text";i:3;a:1:{i:0;s:4:"text";}}
+scalar: a:4:{i:0;i:1;i:1;d:1;i:2;s:1:"1";i:3;a:1:{i:0;b:1;}}
+scalar: a:4:{i:0;i:0;i:1;d:0;i:2;s:0:"";i:3;a:1:{i:0;b:0;}}
+scalar: a:4:{i:0;i:0;i:1;d:0;i:2;s:0:"";i:3;a:0:{}}
+ref: a:4:{i:0;i:5;i:1;d:5;i:2;s:1:"5";i:3;a:1:{i:0;i:5;}}
+copy: a:2:{i:0;s:4:"str5";i:1;s:5:"str5!";}
+array copy: a:2:{i:0;a:2:{i:0;i:1;s:1:"k";i:2;}i:1;a:3:{i:0;i:1;s:1:"k";i:2;i:1;i:3;}}
+bool(true)
+bool(true)
+
+Warning: Undefined variable $undef in casts.php on line 14
+
+Warning: Undefined variable $undef in casts.php on line 14
+
+Warning: Undefined variable $undef in casts.php on line 14
+int(0)
+string(0) ""
+array(0) {
+}
+float same: a:5:{i:0;b:0;i:1;d:2;i:2;s:3:"cba";i:3;i:3;i:4;a:1:{i:0;s:1:"q";}}
+P: a:4:{s:1:"a";i:1;s:4:"~*~b";s:1:"x";s:4:"~P~c";a:1:{i:0;i:1;}s:1:"n";N;}
+Q: a:7:{s:1:"a";i:1;s:4:"~*~b";s:1:"x";s:4:"~P~c";a:1:{i:0;i:1;}s:1:"n";N;s:4:"~Q~c";s:3:"own";s:1:"z";d:2.5;s:1:"k";i:3;}
+P unset: a:3:{s:4:"~*~b";s:1:"x";s:4:"~P~c";a:1:{i:0;i:1;}s:1:"n";N;}
+live ref: a:4:{s:1:"a";i:1;s:4:"~*~b";s:1:"x";s:4:"~P~c";a:1:{i:0;i:1;}s:1:"n";s:7:"changed";}
+object: s:8:"by array";
+dead ref: a:2:{i:0;s:4:"gone";i:1;s:10:"array only";}
+dynamic: a:9:{s:1:"a";i:1;s:4:"~*~b";s:1:"x";s:4:"~P~c";a:1:{i:0;i:1;}s:1:"n";N;s:3:"dyn";i:1;i:12;s:6:"twelve";i:-3;s:5:"minus";s:3:"007";s:4:"bond";s:1:"-";s:4:"dash";}
+bool(true)
+bool(true)
+bool(true)
+kept: i:1;
+set again: a:4:{s:1:"a";s:5:"again";s:4:"~*~b";s:1:"x";s:4:"~P~c";a:1:{i:0;i:1;}s:1:"n";N;}
+std: a:2:{i:0;O:8:"stdClass":2:{s:1:"x";i:1;s:1:"y";i:3;}i:1;a:1:{s:1:"x";i:2;}}
+std numeric: a:3:{s:1:"x";i:1;s:1:"y";i:3;i:5;s:4:"five";}
+bool(true)
+std hole: a:2:{s:1:"x";i:1;s:1:"y";i:3;}
+std empty: a:2:{i:0;a:0:{}i:1;a:0:{}}
+std empty name: a:1:{s:0:"";s:10:"empty name";}
+to object: a:2:{i:0;a:0:{}i:1;O:8:"stdClass":1:{s:3:"new";i:1;}}
+to object: a:2:{i:0;a:2:{i:0;i:1;i:1;i:2;}i:1;O:8:"stdClass":3:{s:1:"0";i:1;s:1:"1";i:2;s:3:"new";i:1;}}
+to object: a:2:{i:0;a:2:{s:1:"a";i:1;s:1:"b";i:2;}i:1;O:8:"stdClass":3:{s:1:"a";i:1;s:1:"b";i:2;s:3:"new";i:1;}}
+to object: a:2:{i:0;a:2:{s:1:"a";i:1;i:7;i:2;}i:1;O:8:"stdClass":3:{s:1:"a";i:1;s:1:"7";i:2;s:3:"new";i:1;}}
+to object: a:2:{i:0;a:1:{i:7;i:1;}i:1;O:8:"stdClass":2:{s:1:"7";i:1;s:3:"new";i:1;}}
+hole to object: a:2:{i:0;a:2:{s:1:"a";i:1;s:1:"b";i:3;}i:1;O:8:"stdClass":2:{s:1:"a";i:9;s:1:"b";i:3;}}
+emptied: O:8:"stdClass":0:{}
+closure: i:1;
+array object: a:2:{i:0;i:3;i:1;i:4;}
+enum: a:2:{s:4:"name";s:1:"H";s:5:"value";s:1:"h";}
+lazy: a:0:{}
+zone: a:2:{s:13:"timezone_type";i:3;s:8:"timezone";s:3:"UTC";}
+gone one
+after: a:1:{s:1:"p";s:3:"one";}
+gone two
+end
+handler: Undefined variable $undef2
+handler: Array to string conversion
+handler: Undefined variable $undef3
+array(0) {
+}
+string(5) "Array"
+int(0)

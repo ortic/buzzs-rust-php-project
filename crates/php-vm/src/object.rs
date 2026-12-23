@@ -2102,13 +2102,7 @@ pub fn shared_property_table(d: &ObjectData, create: bool) -> Option<ZArray> {
         *t = Some(ZArray::init());
     }
     let t = t.as_ref()?;
-    let plain = t.keys().all(|k| match k.kind() {
-        php_runtime::KeyRef::Str(s) => {
-            php_runtime::numeric::handle_numeric_str(s.as_bytes()).is_none()
-        }
-        php_runtime::KeyRef::Int(_) => false,
-    });
-    plain.then(|| t.clone())
+    t.has_string_keys_only(true).then(|| t.clone())
 }
 
 /// `ZEND_FE_RESET_R`/`_RW` on a plain object: a properties table shared

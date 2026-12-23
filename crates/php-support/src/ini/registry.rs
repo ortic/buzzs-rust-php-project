@@ -418,7 +418,8 @@ impl IniRegistry {
     /// on every operation that may change a value (registration, `alter`,
     /// restore, deactivation), and two distinct registries never share one
     /// unless one is an unmodified clone of the other. Callers that mirror
-    /// INI values elsewhere re-read them only when it changes.
+    /// INI values elsewhere re-read them only when it changes. (Not on
+    /// [`IniRegistry::set_error_reporting`], whose value the VM keeps.)
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -652,6 +653,44 @@ impl IniRegistry {
             (None, value) => *value = Some(new_value.to_vec()),
         }
         true
+    }
+
+    /// `error_reporting($n)`: the directive's value becomes `n`'s text and
+    /// its typed value `level`, whatever its access. The generation stays,
+    /// as no value cached by it is `error_reporting`: scripts lower and
+    /// restore the level around single calls.
+    pub fn set_error_reporting(&mut self, n: i64, level: i64) {
+        use std::io::Write as _;
+        const NAME: &str = "error_reporting";
+        let Some(entry) = self.entries.get_mut(NAME) else {
+            return;
+        };
+        if !entry.modified {
+            entry.orig_value.clone_from(&entry.value);
+            entry.orig_modifiable = entry.modifiable;
+            entry.modified = true;
+            self.modified.push(NAME.to_string());
+        }
+        entry.typed = IniTyped::Long(level);
+        let text = entry.value.get_or_insert_default();
+        text.clear();
+        match u32::try_from(n) {
+            Ok(mut rest) => {
+                let mut digits = [0u8; 10];
+                let mut at = digits.len();
+                loop {
+                    at -= 1;
+                    digits[at] = b'0' + (rest % 10) as u8;
+                    rest /= 10;
+                    if rest == 0 {
+                        break;
+                    }
+                }
+                text.extend_from_slice(&digits[at..]);
+            }
+            // (Writing to memory does not fail.)
+            Err(_) => drop(write!(text, "{n}")),
+        }
     }
 
     /// `ini_set($name, $value)`: returns the old value, or `None` (PHP's

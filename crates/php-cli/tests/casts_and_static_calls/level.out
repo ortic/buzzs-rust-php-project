@@ -1,0 +1,29 @@
+start: 30719 ''
+same: 30719 ''
+int(30719)
+wide: 1 '4294967297'
+all bits: -1 '-1'
+lowest: 0 '-9223372036854775808'
+ten digits: -1 '4294967295'
+none: 0 '0'
+ten: 10 '10'
+restored: 30719 ''
+ini_set: 7 '7 '
+same as ini: 7 '7 '
+null: 7 '7 '
+eight: 8 '8'
+back: 30719 '30719'
+silenced same: 30719 '30719'
+silenced other: 3 '3'
+inside: 1 '3'
+around: 30719 '30719'
+
+Warning: Undefined variable $shown in level.php on line 9
+error_reporting(): Argument #1 ($error_level) must be of type ?int, string given
+text: 30719 '30719'
+
+Deprecated: Implicit conversion from float-string "4.9" to int loses precision in level.php on line 10
+text: 4 '4'
+error_reporting(): Argument #1 ($error_level) must be of type ?int, string given
+text: 4 '4'
+end: 30719 ''

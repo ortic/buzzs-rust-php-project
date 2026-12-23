@@ -3209,6 +3209,28 @@ impl HashTable {
         self.iter().map(|(k, _)| k)
     }
 
+    /// Whether every key is a string, and with `names` none of them one
+    /// array access takes for an integer (`"12"`).
+    #[must_use]
+    pub fn has_string_keys_only(&self, names: bool) -> bool {
+        if self.is_packed() {
+            return self.is_empty();
+        }
+        (0..self.used).all(|i| {
+            // SAFETY: indices below `used` are initialised elements.
+            let b = unsafe { &*self.bucket(i) };
+            match &b.key.key {
+                Some(s) => {
+                    !names
+                        || s.as_bytes().first().is_none_or(|&c| c > b'9')
+                        || b.val.is_undef()
+                        || crate::numeric::handle_numeric_str(s.as_bytes()).is_none()
+                }
+                None => b.val.is_undef(),
+            }
+        })
+    }
+
     /// The values in order (`ZEND_HASH_FOREACH_VAL`).
     #[inline(always)]
     #[must_use]
@@ -7488,7 +7510,7 @@ impl ZArray {
     #[must_use]
     pub fn symtable_to_proptable(&self) -> ZArray {
         let t = self.table();
-        if !t.is_packed_initialized() && t.keys().all(|k| matches!(k.kind(), KeyRef::Str(_))) {
+        if !t.is_packed_initialized() && t.has_string_keys_only(false) {
             return if self.is_uncounted() {
                 ZArray::from_table(t.clone())
             } else {

@@ -814,26 +814,15 @@ impl Class {
 
     /// Finds a method by (any case) name.
     pub fn find_method(&self, name: &[u8]) -> Option<&Rc<Method>> {
-        // The table is keyed by lower-case names: a name without capitals
-        // is one lookup. One with capitals (`getName`, most method names
-        // as written) was looked up as it is, missed, and was lower-cased
-        // into a new allocation for a second lookup: it is lower-cased on
-        // the stack and looked up once (the name as written only after a
-        // miss).
-        if !name.iter().any(u8::is_ascii_uppercase) {
-            return self.methods.get(name);
-        }
-        let mut buf = [0u8; 64];
-        let found = match buf.get_mut(..name.len()) {
-            Some(dst) => {
-                for (d, s) in dst.iter_mut().zip(name) {
-                    *d = s.to_ascii_lowercase();
-                }
-                self.methods.get(&*dst)
+        // The table is keyed by lower-case names: one lookup, of the name
+        // lower-cased on the stack (the name as written only after a miss).
+        crate::classlink::with_lc(name, |lc| self.methods.get(lc)).or_else(|| {
+            if name.iter().any(u8::is_ascii_uppercase) {
+                self.methods.get(name)
+            } else {
+                None
             }
-            None => self.methods.get(name.to_ascii_lowercase().as_slice()),
-        };
-        found.or_else(|| self.methods.get(name))
+        })
     }
 
     /// Finds a constant.

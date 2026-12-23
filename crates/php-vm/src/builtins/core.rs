@@ -1308,16 +1308,14 @@ fn error_reporting(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let old = vm.error_reporting;
     if let Some(v) = opt(a, 0) {
         let n = vm.to_long(&v)?;
-        vm.error_reporting = n;
-        let mut sink = Vec::new();
-        vm.ini.alter(
-            "error_reporting",
-            n.to_string().as_bytes(),
-            php_support::ini::Access::USER,
-            php_support::ini::Stage::Runtime,
-            true,
-            &mut sink,
-        );
+        // The level already set leaves the directive as it is.
+        if n != old {
+            // `EG(error_reporting)` is an `int`.
+            #[allow(clippy::cast_possible_truncation)]
+            let level = i64::from(n as i32);
+            vm.error_reporting = level;
+            vm.ini.set_error_reporting(n, level);
+        }
     }
     Ok(Value::Int(old))
 }
