@@ -21159,7 +21159,7 @@ unsafe fn zend_leave_helper(vm: &mut Vm, ex: *mut ExecuteData, unwinding: bool) 
 
 /// Releases compiled variables in `[start_cv, end)` for a returning frame.
 #[inline(always)]
-unsafe fn release_cvs_range(mut cv: *mut Value, end: *mut Value) {
+pub(crate) unsafe fn release_cvs_range(mut cv: *mut Value, end: *mut Value) {
     // SAFETY: caller guarantees `[cv, end)` are live CV slots of a detached frame.
     unsafe {
         while cv != end {

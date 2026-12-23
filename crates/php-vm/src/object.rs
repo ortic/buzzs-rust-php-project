@@ -752,13 +752,16 @@ impl<const N: usize> Drop for ObjectBlock<N> {
             // `new_block` made with `Box::into_raw` (a separate
             // allocation, not under the drop glue's exclusive borrow of the
             // cell); nothing refers to it once the object is being freed.
-            let mut buf: Box<[Value]> = unsafe {
+            // (Its values are `free_object`'s to release, as inline ones.)
+            let mut buf: Box<[MaybeUninit<Value>]> = unsafe {
                 Box::from_raw(ptr::slice_from_raw_parts_mut(
-                    self.data.slots.first.get().as_ptr(),
+                    self.data.slots.first.get().as_ptr().cast(),
                     len,
                 ))
             };
-            free_object(&mut self.data, &mut buf, cell);
+            // SAFETY: the buffer's `len` values are initialized.
+            let slots = unsafe { &mut *(ptr::from_mut(&mut *buf) as *mut [Value]) };
+            free_object(&mut self.data, slots, cell);
         } else {
             let inline = &mut self.inline.get_mut()[..len];
             // SAFETY: `new_block` initialized the first `len` entries (they
@@ -1322,12 +1325,11 @@ fn free_object(d: &mut ObjectData, slots: &mut [Value], cell: usize) {
     let flags = d.flags.get();
     // The common free: no side tables, no dynamic properties or native
     // state, and only slots that own nothing. Nothing is released then
-    // (the slots are left as they are: inline ones are never dropped
-    // again, `MaybeUninit`, and a separate buffer's drop releases
-    // nothing); anything else is [`free_contents`]'s.
-    let plain = flags & (oflags::STALE_PROPS | oflags::EXTRA) == 0
-        && d.dynamic.get_mut().is_none()
-        && slots.iter().all(owns_nothing);
+    // (the slots are left as they are: they are never dropped again,
+    // `MaybeUninit`). Slots that own something are [`free_slots`]' if they
+    // are all there is, anything else is [`free_contents`]'s.
+    let bare = flags & (oflags::STALE_PROPS | oflags::EXTRA) == 0 && d.dynamic.get_mut().is_none();
+    let plain = bare && slots.iter().all(owns_nothing);
     if flags & oflags::GC_BUFFERED != 0 {
         // `GC_REMOVE_FROM_BUFFER`: an object that was `$this` of a
         // constructor or of a method called on a temporary has an entry.
@@ -1344,7 +1346,40 @@ fn free_object(d: &mut ObjectData, slots: &mut [Value], cell: usize) {
         release_store_slot(handle, anchor);
         return;
     }
+    if bare && flags & oflags::WEAKLY_REF == 0 {
+        return free_slots(handle, slots);
+    }
     free_object_with(d, slots, flags, plain);
+}
+
+/// [`free_object`] of an object that holds nothing but its declared
+/// properties: they are released in order (`zend_object_std_dtor`'s
+/// `i_zval_ptr_dtor`), as a returning function's variables are, then the
+/// handle is. The slots are not read or dropped after.
+#[inline(never)]
+fn free_slots(handle: u32, slots: &mut [Value]) {
+    let seq = PENDING_SEQ.try_with(Cell::get).unwrap_or(0);
+    let r = slots.as_mut_ptr_range();
+    // SAFETY: the values of an object without a handle left, which nobody
+    // else reads; whoever has them does not drop them (`free_object`).
+    unsafe { crate::zend_execute::release_cvs_range(r.start, r.end) };
+    release_store_slot(handle, anchor_since(seq));
+}
+
+/// Whom a handle being freed waits for: a destructor queued since the count
+/// `seq`, or still waiting for the next safe point, runs (and frees its
+/// object) before the handle is reusable: php-src runs it inside the release
+/// (`zend_object_std_dtor`, or `zend_objects_store_del` of an earlier
+/// element of the same array), so that object's handle reaches the free
+/// list first and this one is the next reused. Otherwise (`None`) the
+/// handle goes straight back on the free list (`zend_objects_store_del`).
+#[inline]
+fn anchor_since(seq: u32) -> Option<u32> {
+    if PENDING_SEQ.try_with(Cell::get).unwrap_or(0) == seq && !has_pending_destructors() {
+        None
+    } else {
+        last_pending_handle()
+    }
 }
 
 /// [`free_object`] of an object that holds something (not `plain`) or that
@@ -1373,20 +1408,7 @@ fn free_object_with(d: &mut ObjectData, slots: &mut [Value], flags: u32, plain: 
             free_contents(d, slots, flags);
         }
     }
-    // A destructor queued meanwhile, or still waiting for the next safe
-    // point, runs (and frees its object) before this handle is reusable:
-    // php-src runs it inside the release (`zend_object_std_dtor`, or
-    // `zend_objects_store_del` of an earlier element of the same array),
-    // so that object's handle reaches the free list first and this one is
-    // the next reused. Otherwise the handle goes straight back on the
-    // free list (`zend_objects_store_del`).
-    let anchor =
-        if PENDING_SEQ.try_with(Cell::get).unwrap_or(0) == seq && !has_pending_destructors() {
-            None
-        } else {
-            last_pending_handle()
-        };
-    release_store_slot(handle, anchor);
+    release_store_slot(handle, anchor_since(seq));
 }
 
 /// `zend_object_std_dtor` of an object that holds something: the

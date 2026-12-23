@@ -822,6 +822,7 @@ mod include_context;
 mod isset_by_name;
 mod kept_caches;
 mod native_method_calls;
+mod objects_freed;
 mod own_callables_and_traces;
 mod pack_conversions;
 mod quick_includes;
