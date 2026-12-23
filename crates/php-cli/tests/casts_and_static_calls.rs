@@ -3,7 +3,8 @@
 //! Casts of values that need none, objects turned into arrays and back,
 //! `error_reporting()` and its INI value, and the first call of a static
 //! call site beside the ones after it (visibility, the called scope,
-//! `$this`, magic methods, the errors).
+//! `$this`, magic methods, the errors). Property sites that see one class
+//! after another, constructors, typed parameters taken by reference.
 //! Expected: `/usr/bin/php8.5` with the same options.
 
 use std::path::Path;
@@ -45,5 +46,13 @@ fn a_static_call_finds_the_same_method_the_first_time() {
     check(
         "statics.php",
         include_str!("casts_and_static_calls/statics.out"),
+    );
+}
+
+#[test]
+fn property_sites_and_constructors_follow_the_class() {
+    check(
+        "props.php",
+        include_str!("casts_and_static_calls/props.out"),
     );
 }

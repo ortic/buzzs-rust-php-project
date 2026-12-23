@@ -657,6 +657,29 @@ fn recycle_magic_rec(vm: &mut Vm, mut rec: Box<MagicCallRec>) {
     }
 }
 
+/// The parameters of a [`PreparedCall`].
+#[derive(Debug)]
+pub enum CallParams {
+    /// None (a trampoline's, a class without a constructor).
+    None,
+    /// The called function's.
+    Of(crate::func::Func),
+    /// A function's that has no record of its own.
+    Own(Box<[crate::opcode::ParamInfo]>),
+}
+
+impl CallParams {
+    /// The parameters.
+    #[must_use]
+    pub fn list(&self) -> &[crate::opcode::ParamInfo] {
+        match self {
+            CallParams::None => &[],
+            CallParams::Of(f) => f.params(),
+            CallParams::Own(p) => p,
+        }
+    }
+}
+
 /// What a call frame's `EX(func)` points to for a call prepared by the old
 /// frames' protocol (`Vm::method_call`, a constructor): its `type` first, as
 /// every `zend_function`'s, then the prepared call. Owned by the frame:
@@ -675,7 +698,7 @@ pub struct PreparedCall {
     pub has_this: bool,
     /// The function's parameters (`#[\SensitiveParameter]` for
     /// backtraces).
-    pub params: Vec<crate::opcode::ParamInfo>,
+    pub params: CallParams,
     /// A `__call`/`__callStatic` trampoline (`zend_get_call_trampoline_func`):
     /// named as called, with the arguments as sent, until the call
     /// (`ZEND_CALL_TRAMPOLINE`) makes it the magic method's.
@@ -6487,6 +6510,17 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
             f(vm, &o)?;
         }
         let argc = (*opline).extended_value;
+        // A public constructor on C's ops: its block pushed at once.
+        if let Some(ctor) = &cls.magic.construct {
+            if ctor.visibility() == crate::func::flags::PUBLIC && !ctor.is_static() {
+                if let crate::func::Func::User(u) = &ctor.func {
+                    if let Some(oa) = u.zend_op_array() {
+                        let oa = ptr::from_ref(oa);
+                        return init_method_frame::<false>(vm, ex, opline, o, oa, argc);
+                    }
+                }
+            }
+        }
         let call = match vm.constructor_call(&cls, &o)? {
             None => {
                 if argc == 0 && (*opline.add(1)).opcode == op::DO_FCALL {
@@ -6522,8 +6556,7 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
             ty: PREPARED_CALL,
             params: call
                 .as_ref()
-                .map(|c| c.func.params().to_vec())
-                .unwrap_or_default(),
+                .map_or(CallParams::None, |c| CallParams::Of(c.func.clone())),
             call,
             name: ZStr::from("__construct"),
             class,
@@ -7611,9 +7644,9 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
             .cloned()
             .unwrap_or_else(|| pending.func.name().clone());
         let params = if trampoline {
-            Vec::new()
+            CallParams::None
         } else {
-            pending.func.params().to_vec()
+            CallParams::Of(pending.func.clone())
         };
         let class = pending.scope.as_ref().map(|c| c.name.clone());
         let has_this = pending.this.is_some();
@@ -7837,7 +7870,7 @@ unsafe fn method_frame_to_prepared(call: *mut ExecuteData) {
             .map(|o| std::rc::Rc::clone(crate::object::class_of(o)));
         let rec = Box::new(PreparedCall {
             ty: PREPARED_CALL,
-            params: b.params.to_vec(),
+            params: CallParams::Of(crate::func::Func::Builtin(b.clone())),
             name: b.name.clone(),
             class: Some(scope.name.clone()),
             has_this: this.is_some(),
@@ -8507,9 +8540,9 @@ unsafe fn zend_init_dynamic_call_handler<const T2: u8>(
             .cloned()
             .unwrap_or_else(|| pending.func.name().clone());
         let params = if trampoline {
-            Vec::new()
+            CallParams::None
         } else {
-            pending.func.params().to_vec()
+            CallParams::Of(pending.func.clone())
         };
         let class = pending.scope.as_ref().map(|c| c.name.clone());
         let has_this = pending.this.is_some();
@@ -8588,9 +8621,9 @@ unsafe fn zend_init_user_call_handler<const T2: u8>(
             .cloned()
             .unwrap_or_else(|| pending.func.name().clone());
         let params = if trampoline {
-            Vec::new()
+            CallParams::None
         } else {
-            pending.func.params().to_vec()
+            CallParams::Of(pending.func.clone())
         };
         let class = pending.scope.as_ref().map(|c| c.name.clone());
         let has_this = pending.this.is_some();
@@ -8697,7 +8730,7 @@ unsafe fn zend_init_parent_property_hook_call_handler(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
-            params: pending.func.params().to_vec(),
+            params: CallParams::Of(pending.func.clone()),
             name: pending.func.name().clone(),
             class: pending.scope.as_ref().map(|c| c.name.clone()),
             has_this: pending.this.is_some(),
@@ -9385,7 +9418,7 @@ unsafe fn zend_do_fcall_prepared(
                     // `ZEND_CALL_TRAMPOLINE`: the frame is the magic
                     // method's.
                     rec.name = pending.func.name().clone();
-                    rec.params = pending.func.params().to_vec();
+                    rec.params = CallParams::Of(pending.func.clone());
                 }
                 // The caller's `strict_types` (`ZEND_ARG_USES_STRICT_TYPES()`).
                 pending.strict = frame_strict(ex);
@@ -10547,13 +10580,42 @@ unsafe fn prop_cache_fill_at(
     unsafe {
         let cls = crate::object::class_of(o);
         let cls_word = std::mem::transmute_copy::<std::rc::Rc<crate::class::Class>, usize>(cls);
+        let name = (*rt_constant(opline, (*opline).op2)).as_str()?;
+        let scope = frame_scope_ptr(vm, ex);
+        let own = scope == Some(std::rc::Rc::as_ptr(cls));
+        // The usual property: the class's own entry settles it, being
+        // public or used by the code that declares it, with no private one
+        // of an ancestor in question.
+        if (own || cls.flags & crate::class::cflags::HAS_ANCESTOR_PRIVATE == 0)
+            && cls.hooks.is_none()
+        {
+            use crate::func::flags;
+            let special = if write {
+                flags::STATIC | flags::VIRTUAL | flags::READONLY | flags::SET_MASK
+            } else {
+                flags::STATIC | flags::VIRTUAL
+            };
+            if let Some(info) = cls.prop_map.get(name) {
+                if info.flags & special == 0
+                    && info.hooks.is_none()
+                    && (info.visibility() == flags::PUBLIC
+                        || (own && info.visibility() == flags::PROTECTED)
+                        || scope.is_some_and(|s| ZStr::ptr_eq(&info.class, &(*s).name)))
+                {
+                    let accept = info.ty.as_ref().map_or(u32::MAX, |t| t.mask);
+                    *pair = cls_word;
+                    *pair.add(1) = info.slot as usize;
+                    *pair.add(2) = accept as usize;
+                    return Some((info.slot as usize, accept));
+                }
+            }
+        }
         if let Some((slot, accept)) = prop_poly_get(pair, cls_word) {
             *pair = cls_word;
             *pair.add(1) = slot;
             *pair.add(2) = accept as usize;
             return Some((slot, accept));
         }
-        let name = (*rt_constant(opline, (*opline).op2)).as_str()?;
         if cls.hooks.as_ref().is_some_and(|h| {
             if write {
                 h.write_property.is_some()
@@ -10563,8 +10625,7 @@ unsafe fn prop_cache_fill_at(
         }) {
             return None;
         }
-        let scope_ref = frame_scope_ptr(vm, ex).map(|p| &*p);
-        match vm.lookup_prop_ref(cls, name, scope_ref) {
+        match vm.lookup_prop_ref(cls, name, scope.map(|p| &*p)) {
             crate::props::PropLookupRef::Found(info) => {
                 if info.hooks.is_some() || info.is_virtual() {
                     return None;
@@ -12660,7 +12721,7 @@ unsafe fn zend_init_static_method_call_const_expr_handler(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
-            params: pending.func.params().to_vec(),
+            params: CallParams::Of(pending.func.clone()),
             name: pending.func.name().clone(),
             class: pending.scope.as_ref().map(|c| c.name.clone()),
             has_this: false,
@@ -13091,9 +13152,9 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
             .cloned()
             .unwrap_or_else(|| pending.func.name().clone());
         let params = if trampoline {
-            Vec::new()
+            CallParams::None
         } else {
-            pending.func.params().to_vec()
+            CallParams::Of(pending.func.clone())
         };
         let class = pending.scope.as_ref().map(|c| c.name.clone());
         let has_this = pending.this.is_some();
@@ -15659,7 +15720,7 @@ unsafe fn zend_init_fcall_by_name_handler<const NS: bool>(
                                 via_handler: false,
                                 ty: PREPARED_CALL,
                                 trampoline: false,
-                                params: pending.func.params().to_vec(),
+                                params: CallParams::Of(pending.func.clone()),
                                 call: Some(pending),
                                 name: display,
                                 class: None,
@@ -21077,7 +21138,8 @@ unsafe fn verify_recv_arg_type(
         };
         // `ZEND_TYPE_CONTAINS_CODE`: a value of a type the declaration
         // names passes as it is.
-        if may_be_mask(ty) >> (*param).ty() & 1 != 0 {
+        // (A by-reference parameter's: the reference's value.)
+        if may_be_mask(ty) >> (*zval_deref(param)).ty() & 1 != 0 {
             return Ok(());
         }
         // An object of a class the type names (the class, a parent or an
@@ -27730,7 +27792,7 @@ pub fn fetch_debug_backtrace_from(
                         // parameters are never sensitive
                         // (`zend_get_call_trampoline_func`).
                         MAGIC_CALL => &[],
-                        _ => &(&*(*call).func.cast::<PreparedCall>()).params,
+                        _ => (&*(*call).func.cast::<PreparedCall>()).params.list(),
                     };
                     let num_args = (*call).num_args() as usize;
                     let mut args = HashTable::with_capacity_packed(num_args);
@@ -31295,7 +31357,7 @@ pub(crate) fn in_closure_invoke_frame(
     let rec = PreparedCall {
         via_handler: true,
         ty: PREPARED_CALL,
-        params: call.func.params().to_vec(),
+        params: CallParams::Of(call.func.clone()),
         name: ZStr::from("__invoke"),
         class: Some(ZStr::from("Closure")),
         has_this: true,
@@ -31317,7 +31379,7 @@ pub(crate) fn in_magic_closure_frame(
     let rec = PreparedCall {
         via_handler: false,
         ty: PREPARED_CALL,
-        params: vec![crate::opcode::ParamInfo {
+        params: CallParams::Own(Box::new([crate::opcode::ParamInfo {
             name: ZStr::from("arguments"),
             by_ref: false,
             variadic: true,
@@ -31329,7 +31391,7 @@ pub(crate) fn in_magic_closure_frame(
             default_expr: None,
             doc_comment: None,
             attributes: Vec::new(),
-        }],
+        }])),
         name: call.magic_name().cloned().unwrap_or_else(ZStr::empty),
         class: call.scope.as_ref().map(|c| c.name.clone()),
         has_this: call.this.is_some(),
@@ -31399,7 +31461,7 @@ fn in_builtin_frames(vm: &mut Vm, run: impl FnOnce(&mut Vm) -> VmResult<Value>) 
         let rec = PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
-            params: func.params().to_vec(),
+            params: CallParams::Of(func.clone()),
             name: func.name().clone(),
             class: f.scope().map(|s| s.name.clone()).or_else(|| {
                 this.as_ref()
@@ -31928,7 +31990,7 @@ unsafe fn call_params<'a>(call: *mut ExecuteData) -> (&'a [crate::opcode::ParamI
                         return (&[], true);
                     }
                     Some(c) if rec.trampoline => c.func.params(),
-                    _ => &rec.params,
+                    _ => rec.params.list(),
                 }
             }
         };
