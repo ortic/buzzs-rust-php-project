@@ -16,7 +16,7 @@ use crate::opcode::ParamInfo;
 use crate::types::mask;
 use crate::vm::{Vm, VmResult};
 use php_parser::ast::{ClassRef, ExprKind, MagicConst, MemberName, NameKind};
-use php_runtime::{ArrayKey, Value, ZStr};
+use php_runtime::{ArrayKey, Obj, Value, ZStr};
 use php_runtime::{Kind, Owned};
 use std::rc::Rc;
 
@@ -640,7 +640,7 @@ fn clone_error(vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {
 
 /// Registers `ReflectionParameter`.
 pub(crate) fn register(vm: &mut Vm) {
-    ClassBuilder::new("ReflectionParameter")
+    let cls = ClassBuilder::new("ReflectionParameter")
         .implements(vm, &["Reflector"])
         .hooks(super::constant::hooks())
         .flags(cflags::NOT_SERIALIZABLE | cflags::NO_CLONE)
@@ -732,4 +732,30 @@ pub(crate) fn register(vm: &mut Vm) {
             rp_get_attributes,
         )
         .register(vm);
+    super::set_getters(
+        &cls,
+        &[
+            ("getname", |o| {
+                param_of(o, |_, p| Some(Value::Str(p.name.clone())))
+            }),
+            ("isvariadic", |o| {
+                param_of(o, |_, p| Some(Value::Bool(p.variadic)))
+            }),
+            ("getattributes", |o| {
+                param_of(o, |f, p| {
+                    (matches!(f.func, Func::User(_)) && p.attributes.is_empty())
+                        .then(Value::empty_array)
+                })
+            }),
+        ],
+    );
+}
+
+/// [`with_param`] for a [`GetterFn`](crate::func::GetterFn).
+fn param_of(o: &Obj, g: impl FnOnce(&FnRef, &ParamInfo) -> Option<Value>) -> Option<Value> {
+    object::internal::<Refl, _>(o, |r| match r {
+        Refl::Param { f, idx } => g(f, f.func.params().get(*idx)?),
+        _ => None,
+    })
+    .flatten()
 }

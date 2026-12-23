@@ -151,6 +151,15 @@ fn rc_to_string(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 fn rc_get_name(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     Ok(Value::Str(this_class(vm, a)?.name.clone()))
 }
+/// [`rc_get_attributes`] as a [`GetterFn`](crate::func::GetterFn), of a
+/// user class without any.
+fn rc_no_attributes_of(o: &Obj) -> Option<Value> {
+    crate::object::internal::<Refl, _>(o, |r| {
+        matches!(r, Refl::Class { cls, .. }
+            if cls.flags & cflags::INTERNAL == 0 && cls.attributes.is_empty())
+    })?
+    .then(Value::empty_array)
+}
 /// [`rc_get_name`] as a [`GetterFn`](crate::func::GetterFn).
 fn rc_name_of(o: &Obj) -> Option<Value> {
     crate::object::internal::<Refl, _>(o, |r| match r {
@@ -1426,7 +1435,13 @@ pub(crate) fn register(vm: &mut Vm) {
             rc_get_attributes,
         )
         .register(vm);
-    super::set_getters(&cls, &[("getname", rc_name_of)]);
+    super::set_getters(
+        &cls,
+        &[
+            ("getname", rc_name_of),
+            ("getattributes", rc_no_attributes_of),
+        ],
+    );
     ClassBuilder::new("ReflectionObject")
         .extends(vm, "ReflectionClass")
         .flags(cflags::NOT_SERIALIZABLE | cflags::NO_CLONE)

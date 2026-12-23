@@ -664,6 +664,11 @@ impl Builtin {
 
     /// Gives the method the [`GetterFn`] `g`, which must answer as its
     /// handler does for a call without arguments.
+    pub(crate) fn getter(&self) -> Option<GetterFn> {
+        self.getter.get()
+    }
+
+    /// Sets [`Builtin::getter`].
     pub(crate) fn set_getter(&self, g: GetterFn) {
         self.getter.set(Some(g));
     }

@@ -3774,13 +3774,14 @@ unsafe fn zend_incdec_static_prop_handler(
         // `zend_fetch_static_property_address`'s `CACHED_PTR`: the cell found
         // before, untyped (`cache_slot + 2`): a long stepped in place
         // (`fast_long_increment_function`); anything else the general path.
-        let cacheable = static_prop_cacheable(opline);
+        let tag = static_prop_tag(ex, opline);
+        let cacheable = tag != 0;
         let cache = (*ex)
             .run_time_cache
             .cast::<u8>()
             .add((*opline).extended_value as usize)
             .cast::<usize>();
-        if cacheable && *cache != 0 && *cache.add(2) == 1 {
+        if cacheable && *cache == tag && *cache.add(2) == 1 {
             let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
             if let Ok(mut b) = cell.try_borrow_mut() {
                 if let Some(old) = b.as_int().filter(|_| b.ty() == ty::LONG) {
@@ -3812,7 +3813,7 @@ unsafe fn zend_incdec_static_prop_handler(
         };
         if cacheable && !cls.is_trait() {
             let (cell, fl) = vm.static_prop_cell_flags(&cls, &name)?;
-            *cache = 1;
+            *cache = tag;
             *cache.add(1) = std::rc::Rc::as_ptr(&cell) as usize;
             *cache.add(2) = usize::from(
                 fl & crate::func::flags::SET_MASK == 0
@@ -6843,13 +6844,14 @@ unsafe fn zend_fetch_static_prop_handler<const IS: bool>(
     unsafe {
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
-        if static_prop_cacheable(opline) {
+        let tag = static_prop_tag(ex, opline);
+        if tag != 0 {
             let cache = (*ex)
                 .run_time_cache
                 .cast::<u8>()
                 .add((*opline).extended_value as usize)
                 .cast::<usize>();
-            if *cache != 0 {
+            if *cache == tag {
                 let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
                 if let Ok(b) = cell.try_borrow() {
                     if !b.is_undef() && !b.is_reference() {
@@ -6875,13 +6877,14 @@ unsafe fn zend_fetch_static_prop_slow<const IS: bool>(
         // `CACHED_PTR(cache_slot + 1)`: the property's cell, cached for a
         // class named by a literal, `self` or `parent` (the same one for the
         // whole request), tagged with the request it was found in.
-        let cacheable = static_prop_cacheable(opline);
+        let tag = static_prop_tag(ex, opline);
+        let cacheable = tag != 0;
         let cache = (*ex)
             .run_time_cache
             .cast::<u8>()
             .add((*opline).extended_value as usize)
             .cast::<usize>();
-        if cacheable && *cache != 0 {
+        if cacheable && *cache == tag {
             let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
             if let Ok(b) = cell.try_borrow() {
                 // `ZVAL_COPY_DEREF`: the value's words, its count bumped.
@@ -6928,7 +6931,7 @@ unsafe fn zend_fetch_static_prop_slow<const IS: bool>(
             // (A trait's is not cached: each access is deprecated.)
             if cacheable && !cls.is_trait() {
                 // (The class keeps the cell for the request.)
-                *cache = 1;
+                *cache = tag;
                 *cache.add(1) = std::rc::Rc::as_ptr(&cell) as usize;
             }
             let v = cell.borrow().deref();
@@ -7027,13 +7030,18 @@ unsafe fn zend_fetch_static_prop_addr_handler<const TYPE: u8>(
         // untyped property without set-visibility, which needs no check
         // (its class named by a literal, `self` or `parent`; the cache is
         // the request's, the class keeps the cell for the request).
-        let cacheable = TYPE == SP_W && static_prop_cacheable(opline);
+        let tag = if TYPE == SP_W {
+            static_prop_tag(ex, opline)
+        } else {
+            0
+        };
+        let cacheable = tag != 0;
         let cache = (*ex)
             .run_time_cache
             .cast::<u8>()
             .add(((*opline).extended_value & !7) as usize)
             .cast::<usize>();
-        if cacheable && *cache != 0 {
+        if cacheable && *cache == tag {
             ptr::write(
                 ex_var(ex, (*opline).result),
                 Value::indirect(*cache.add(1) as *mut Value),
@@ -7076,7 +7084,7 @@ unsafe fn zend_fetch_static_prop_addr_handler<const TYPE: u8>(
                 && !cls.is_trait()
                 && !crate::typed_refs::is_typed_static(&cell)
             {
-                *cache = 1;
+                *cache = tag;
                 *cache.add(1) = cell.as_ptr() as usize;
             }
             Ok(Value::indirect(cell.as_ptr()))
@@ -7106,13 +7114,14 @@ unsafe fn zend_isset_isempty_static_prop_handler<const SB: u8>(
     unsafe {
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
-        if static_prop_cacheable(opline) {
+        let tag = static_prop_tag(ex, opline);
+        if tag != 0 {
             let cache = (*ex)
                 .run_time_cache
                 .cast::<u8>()
                 .add(((*opline).extended_value & !1) as usize)
                 .cast::<usize>();
-            if *cache != 0 {
+            if *cache == tag {
                 let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
                 if let Ok(b) = cell.try_borrow() {
                     let empty = (*opline).extended_value & 1 != 0;
@@ -7149,13 +7158,14 @@ unsafe fn zend_isset_isempty_static_prop_slow<const SB: u8>(
     unsafe {
         // The cell cached for the request (`zend_fetch_static_property_address`'s
         // `CACHED_PTR`; the slot's low bit is `ZEND_ISEMPTY`).
-        let cacheable = static_prop_cacheable(opline);
+        let tag = static_prop_tag(ex, opline);
+        let cacheable = tag != 0;
         let cache = (*ex)
             .run_time_cache
             .cast::<u8>()
             .add(((*opline).extended_value & !1) as usize)
             .cast::<usize>();
-        let v = if cacheable && *cache != 0 {
+        let v = if cacheable && *cache == tag {
             let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
             Some(cell.borrow().deref())
         } else {
@@ -7165,7 +7175,7 @@ unsafe fn zend_isset_isempty_static_prop_slow<const SB: u8>(
                 Some(cls) => match vm.static_prop_cell_is(&cls, &name)? {
                     Some(c) => {
                         if cacheable && !cls.is_trait() {
-                            *cache = 1;
+                            *cache = tag;
                             *cache.add(1) = std::rc::Rc::as_ptr(&c) as usize;
                         }
                         Some(c.borrow().deref())
@@ -7202,11 +7212,12 @@ unsafe fn zend_assign_static_prop_handler<const T3: u8, const OP: bool>(
         (*ex).opline = opline.cast();
         // The cached cell's common case: an uncounted value replaced by a
         // defined one that is not a reference, the result unused.
-        if !OP
-            && T3 != IS_VAR
-            && (*opline).result_type == IS_UNUSED
-            && static_prop_cacheable(opline)
-        {
+        let tag = if !OP && T3 != IS_VAR && (*opline).result_type == IS_UNUSED {
+            static_prop_tag(ex, opline)
+        } else {
+            0
+        };
+        if tag != 0 {
             let cache = (*ex)
                 .run_time_cache
                 .cast::<u8>()
@@ -7214,7 +7225,7 @@ unsafe fn zend_assign_static_prop_handler<const T3: u8, const OP: bool>(
                 .cast::<usize>();
             let data = opline.add(1);
             let vp = operand::<T3>(ex, data, (*data).op1);
-            if *cache != 0
+            if *cache == tag
                 && *cache.add(2) == 1
                 && (*vp).ty() > ty::UNDEF
                 && (*vp).ty() != ty::REFERENCE
@@ -7251,13 +7262,14 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
         // `ZEND_ASSIGN_STATIC_PROP` of the cell cached for the request, untyped
         // and with no set visibility (`cache_slot + 2`): the value stored
         // (`zend_assign_to_variable`) unless it holds a reference.
-        let cacheable = !OP && static_prop_cacheable(opline);
+        let tag = if OP { 0 } else { static_prop_tag(ex, opline) };
+        let cacheable = tag != 0;
         let cache = (*ex)
             .run_time_cache
             .cast::<u8>()
             .add((*opline).extended_value as usize)
             .cast::<usize>();
-        if cacheable && *cache != 0 && *cache.add(2) == 1 && !(T3 == IS_CV && (*vp).is_undef()) {
+        if cacheable && *cache == tag && *cache.add(2) == 1 && !(T3 == IS_CV && (*vp).is_undef()) {
             let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
             if let Ok(mut b) = cell.try_borrow_mut() {
                 if !b.is_reference() {
@@ -7304,7 +7316,7 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
                 // The cell, found and checked once (visibility), cached for
                 // the fast path when nothing more is checked on a write.
                 let (cell, fl) = vm.static_prop_cell_flags(&cls, &name)?;
-                *cache = 1;
+                *cache = tag;
                 *cache.add(1) = std::rc::Rc::as_ptr(&cell) as usize;
                 *cache.add(2) = usize::from(
                     fl & crate::func::flags::SET_MASK == 0
@@ -7830,6 +7842,7 @@ fn method_rec(
                             == 0
                         {
                             quick_method(m.scope().name.as_bytes(), b.name.as_bytes())
+                                .or(b.getter())
                         } else {
                             None
                         },
@@ -33272,20 +33285,36 @@ pub(crate) fn next_request_epoch() {
     REQUEST_EPOCH.with(|c| c.set(c.get().wrapping_add(1).max(1)));
 }
 
-/// Whether a static property op's cell may be cached for the request
-/// (`zend_fetch_static_property_address`: `op1` a literal name, the class
-/// a literal or `self`/`parent`).
+/// What a static property op's cached cell is kept for in this frame
+/// (`zend_fetch_static_property_address`: `op1` a literal name): 1 for a
+/// class named by a literal, `self` or `parent`, the same one for the whole
+/// request; the class for `static` and a fetched one
+/// (`CACHED_POLYMORPHIC_PTR`); 0 when the cell is not cached.
 #[inline(always)]
-unsafe fn static_prop_cacheable(opline: *const ZendOp) -> bool {
-    // SAFETY: the caller's.
+unsafe fn static_prop_tag(ex: *mut ExecuteData, opline: *const ZendOp) -> usize {
+    // SAFETY: the caller's; a frame's `This` holds an object or its called
+    // class, a fetched class's slot its address.
     unsafe {
-        (*opline).op1_type == IS_CONST
-            && ((*opline).op2_type == IS_CONST
-                || ((*opline).op2_type == IS_UNUSED
-                    && matches!(
-                        (*opline).op2 & 0xf,
-                        ZEND_FETCH_CLASS_SELF_RT | ZEND_FETCH_CLASS_PARENT_RT
-                    )))
+        if (*opline).op1_type != IS_CONST {
+            return 0;
+        }
+        match (*opline).op2_type {
+            IS_CONST => 1,
+            IS_UNUSED => match (*opline).op2 & 0xf {
+                ZEND_FETCH_CLASS_SELF_RT | ZEND_FETCH_CLASS_PARENT_RT => 1,
+                ZEND_FETCH_CLASS_STATIC_RT => {
+                    if (*ex).this.type_info & 0xff == u32::from(ty::OBJECT) {
+                        let o = &*ptr::addr_of!((*ex).this.word).cast::<php_runtime::Obj>();
+                        std::rc::Rc::as_ptr(crate::object::class_of(o)) as usize
+                    } else {
+                        // (0, not cached, when only the scope tells.)
+                        (*ex).this.word as usize
+                    }
+                }
+                _ => 0,
+            },
+            _ => ptr::read(ex_var(ex, (*opline).op2).cast::<usize>()),
+        }
     }
 }
 

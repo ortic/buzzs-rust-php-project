@@ -1,0 +1,440 @@
+== 
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Square Counts Shape Other Base Unit Named SubResult Result Mode Wide
+Wide@anonymous|/index.php:16$0 Square Other Base Unit SubResult Result Mode Wide
+== 
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Square Counts Shape Other Base SubResult Result Mode Unit Named Wide
+Wide@anonymous|/index.php:16$0 Square Other Base SubResult Result Mode Unit Wide
+== 
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Square Counts Shape Other Base SubResult Result Mode Unit Named Wide
+Wide@anonymous|/index.php:16$0 Square Other Base SubResult Result Mode Unit Wide
+== ?first=Mode
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Mode Square Counts Shape Other Base SubResult Result Unit Named Wide
+Wide@anonymous|/index.php:16$0 Mode Square Other Base SubResult Result Unit Wide
+== ?first=SubResult
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+SubResult Result Square Counts Shape Other Base Mode Unit Named Wide
+Wide@anonymous|/index.php:16$0 SubResult Result Square Other Base Mode Unit Wide
+== ?first=Unit
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Unit Named Square Counts Shape Other Base SubResult Result Mode Wide
+Wide@anonymous|/index.php:16$0 Unit Square Other Base SubResult Result Mode Wide
+== ?first=Base
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Base Square Counts Shape Other SubResult Result Mode Unit Named Wide
+Wide@anonymous|/index.php:16$0 Base Square Other SubResult Result Mode Unit Wide
+== ?first=square
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+square Counts Shape Other Base SubResult Result Mode Unit Named Wide
+Wide@anonymous|/index.php:16$0 Square Other Base SubResult Result Mode Unit Wide
+== ?first=Wide
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Wide Other Base Square Counts Shape SubResult Result Mode Unit Named
+Wide@anonymous|/index.php:16$0 Wide Other Base Square SubResult Result Mode Unit
+== 
+object(SubResult)#7 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(5) "Other"
+    [1]=>
+    int(12)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+object(SubResult)#8 (2) {
+  ["seen"]=>
+  array(2) {
+    [0]=>
+    string(3) "two"
+    [1]=>
+    int(15)
+  }
+  ["mode"]=>
+  enum(Mode::Slow)
+}
+array(3) {
+  [0]=>
+  string(5) "start"
+  [1]=>
+  string(4) "Slow"
+  [2]=>
+  string(4) "Slow"
+}
+enum(Mode::Fast)
+enum(Mode::Fast)
+enum(Mode::Slow)
+36 3
+array(2) {
+  [0]=>
+  enum(Mode::Fast)
+  [1]=>
+  enum(Mode::Slow)
+}
+bool(true)
+Square Counts Shape Other Base SubResult Result Mode Unit Named Wide
+Wide@anonymous|/index.php:16$0 Square Other Base SubResult Result Mode Unit Wide

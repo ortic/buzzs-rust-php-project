@@ -1,0 +1,72 @@
+User ["users","users",12,"user",14,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+1
+Post [null,null,2,"post",4,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+Cannot access private property Post::$hidden
+Draft [["d"],["d"],5,"post",7,[true,false],"Closure",5]
+Cannot access private property Draft::$hidden
+User ["users","users",15,"user",17,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+1
+["users0users0","posts0posts0",{"Draft":0},{"Draft":0,"User":1},2,2,3]
+User ["users0","users0",18,"user",20,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+1
+Post ["posts0","posts0",8,"post",10,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+Cannot access private property Post::$hidden
+Draft [["d"],["d"],11,"post",13,[true,false],"Closure",0]
+Cannot access private property Draft::$hidden
+User ["users0","users0",21,"user",23,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+1
+["users1users1","posts1posts1",{"Draft":2,"User":1},{"Draft":2,"User":2},4,3,5]
+User ["users1","users1",24,"user",26,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+1
+Post ["posts1","posts1",14,"post",16,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+Cannot access private property Post::$hidden
+Draft [["d"],["d"],17,"post",19,[true,false],"Closure",1]
+Cannot access private property Draft::$hidden
+User ["users1","users1",27,"user",29,[true,false],"Closure","Typed static property Model::$typed must not be accessed before initialization"]
+1
+["users2users2","posts2posts2",{"Draft":2,"User":2},{"Draft":2,"User":2},6,4,7]
+["users2","users2"]["users2","models"]
+["posts2","posts2"]["posts2","models"]
+["users2","users2"]["users2","models"]
+bool(true)
+string(6) "users2"
+Class "Nope" not found
+bool(true)
+string(6) "posts2"
+Access to undeclared static property User::$zip
+Access to undeclared static property Post::$zip
+ReflectionMethod m 1 ["m"] 1
+bool(true)
+ReflectionMethod n 0 - 0
+bool(false)
+ReflectionFunction plain 0 - 0
+bool(false)
+ReflectionFunction marked 1 ["f"] 1
+bool(false)
+ReflectionFunction strlen 0 - 0
+bool(false)
+ReflectionFunction {closure:main.php:51} 0 - 0
+bool(false)
+ReflectionMethod count 0 - 0
+bool(false)
+ReflectionClass Tagged 1 ["c"] 1
+ReflectionClass User 0 - 0
+ReflectionClass ArrayObject 0 - 0
+ReflectionClass Attribute 1 [1] 0
+ReflectionParameter a 1 ["p"] 1
+bool(false)
+ReflectionParameter rest 0 - 0
+bool(true)
+ReflectionParameter string 0 - 0
+bool(false)
+ReflectionParameter values 0 - 0
+bool(true)
+ReflectionMethod __invoke 0 - 0
+bool(false)
+ReflectionFunctionAbstract::getAttributes(): Argument #2 ($flags) must be a valid attribute filter flag
+int(0)
+0=1 0=1; got s1
+0=r1 0=r1; 0=1 0=1; 1=2 1=2; 0=2 0=2; 1=2 1=2; 0=r2 0=r2; 0=1 0=1; 1=2 1=2; 0=3 0=3; got s10
+1=3 1=3; 2=3 2=3; 0=r3 =; 0=1 =; 1=2 =; 0=4 =; got s16
+1=4 =; 2=4 =; 3=4 =; got s19
+r4r3

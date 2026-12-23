@@ -174,6 +174,9 @@ thread_local! {
             rustc_hash::FxBuildHasher,
         )))
     };
+    /// The entry of [`EXTRAS`] read last, by its key: the reads of one
+    /// object's state come in runs (a generator's, a closure's).
+    static LAST_EXTRA: Cell<(usize, *const ObjectExtra)> = const { Cell::new((0, ptr::null())) };
 }
 
 impl ObjectData {
@@ -219,14 +222,21 @@ impl ObjectData {
     #[cold]
     #[inline(never)]
     fn extra_entry(&self) -> Option<&ObjectExtra> {
+        let key = self.extra_key();
+        let (last, p) = LAST_EXTRA.get();
+        if last == key {
+            // SAFETY: as below; `take_extra` forgets the entry.
+            return Some(unsafe { &*p });
+        }
         let p = EXTRAS
             .try_with(|m| {
                 m.try_borrow()
                     .ok()
-                    .and_then(|m| m.get(&self.extra_key()).map(|b| ptr::from_ref(&**b)))
+                    .and_then(|m| m.get(&key).map(|b| ptr::from_ref(&**b)))
             })
             .ok()
             .flatten()?;
+        LAST_EXTRA.set((key, p));
         // SAFETY: the entry's box is only freed by `take_extra`, which the
         // object's destruction calls (it takes `&mut self`, so no reference
         // from here outlives it); the box does not move when the table
@@ -275,6 +285,9 @@ impl ObjectData {
         }
         self.flags.set(f & !oflags::EXTRA);
         let key = self.extra_key();
+        if LAST_EXTRA.get().0 == key {
+            LAST_EXTRA.set((0, ptr::null()));
+        }
         EXTRAS
             .try_with(|m| m.try_borrow_mut().ok().and_then(|mut m| m.remove(&key)))
             .ok()

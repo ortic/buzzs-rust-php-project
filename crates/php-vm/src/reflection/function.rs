@@ -1325,7 +1325,11 @@ pub(crate) fn register_abstract(vm: &mut Vm) {
     // (Inherited by `ReflectionFunction` and `ReflectionMethod`.)
     super::set_getters(
         &cls,
-        &[("getname", rf_name_of), ("isstatic", rf_is_static_of)],
+        &[
+            ("getname", rf_name_of),
+            ("isstatic", rf_is_static_of),
+            ("getattributes", rf_no_attributes_of),
+        ],
     );
 }
 
@@ -1337,6 +1341,14 @@ fn with_fn_of<R>(o: &Obj, f: impl FnOnce(&FnRef) -> R) -> Option<R> {
         _ => None,
     })
     .flatten()
+}
+
+/// [`rf_get_attributes`] as a [`GetterFn`], of a user function without any.
+fn rf_no_attributes_of(o: &Obj) -> Option<Value> {
+    with_fn_of(o, |f| {
+        f.closure.is_none() && matches!(&f.func, Func::User(u) if u.attributes.is_empty())
+    })?
+    .then(Value::empty_array)
 }
 
 /// [`rf_get_name`] as a [`GetterFn`].

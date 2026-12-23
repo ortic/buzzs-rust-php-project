@@ -174,7 +174,9 @@ impl Vm {
         self.autoload_depths.push(self.frames.len());
         // `zend_lookup_class_ex`: no override while the loaders run.
         let previous = self.zend_filename_override.take();
+        let suspended = SuspendedLink::begin();
         let r = self.run_class_loaders(name, lc);
+        suspended.end();
         self.zend_filename_override = previous;
         self.autoload_depths.pop();
         // Nested autoloads end innermost first.
@@ -189,8 +191,6 @@ impl Vm {
     /// registered or unregistered by a running loader: one added at the
     /// end is still called for this class, a removed one is skipped.
     fn run_class_loaders(&mut self, name: &ZStr, lc: &ZStr) -> VmResult<Option<Rc<Class>>> {
-        // A link that ran a loader depended on what the loader did.
-        LINK_IMPURE.with(|i| i.set(true));
         let mut pos = 0;
         while let Some(loader) = self.autoloaders.get(pos) {
             // The callable kept to find the loader again (`is_same`), the
@@ -888,7 +888,7 @@ impl Vm {
         // the declaration's count, a page a php-fpm worker shares).
         let mut guard = (!self.link_dependencies_loaded(decl)).then(|| LinkingGuard::enter(decl));
         self.fetch_link_dependencies(decl)?;
-        let (cls, recorded, declared) = match self.reuse_linked_class(decl, is_anon, &mut guard)? {
+        let (cls, recorded, declared) = match self.reuse_linked_class(decl, &mut guard)? {
             Some((cls, recorded)) => {
                 drop(guard);
                 (cls, recorded, false)
@@ -2066,8 +2066,12 @@ impl Vm {
             || !deps.is_empty()
         {
             // Nearly linked: declared, so that the classes the pending
-            // checks need can be autoloaded and refer back to it.
-            LINK_IMPURE.with(|i| i.set(true));
+            // checks need can be autoloaded and refer back to it. (A link
+            // that waits for a nearly linked dependency is not kept, nor
+            // one that a nested link completed.)
+            if !deps.is_empty() {
+                LINK_IMPURE.with(|i| i.set(true));
+            }
             guard.declared();
             if !self
                 .classes
@@ -2098,6 +2102,8 @@ impl Vm {
             self.load_delayed_classes(&cls.name)?;
             if is_pending(&cls) {
                 self.resolve_pending(&cls, Some(&recorded))?;
+            } else {
+                LINK_IMPURE.with(|i| i.set(true));
             }
         }
         Ok((cls, recorded.finish()))
@@ -4011,8 +4017,12 @@ mod with_lc_tests {
 // whenever every class the link looked up is the same one again: the
 // parent, the interfaces and traits, and whatever the variance checks
 // consulted. A link is kept only when it did nothing else a program can
-// see: no autoloader ran, nothing was reported, no value was evaluated, no
-// class waited for another. The next request
+// see: nothing was reported, no value was evaluated, no class waited for
+// another. The classes a link autoloaded for its variance checks are kept
+// ones themselves (so none of them depends on the class), and are
+// autoloaded again before the kept class is handed out, as
+// `zend_accel_inheritance_cache_get` does (ext/opcache/ZendAccelerator.c).
+// The next request
 // that declares the same declaration with the same classes behind every
 // looked-up name gets the kept class back, with what linking leaves in it
 // (its own static properties' and constants' values, its defaults) put
@@ -4026,13 +4036,57 @@ struct LinkedEntry {
     /// The declaration (held, so its address keys only it).
     decl: Rc<ClassDecl>,
     cls: Rc<Class>,
-    /// Every class name the link looked up (lower case) with the class it
-    /// found (its address; 0 when none).
-    lookups: Box<[(ZStr, usize)]>,
+    log: LinkLog,
     /// What linking left in the class's own mutable state.
     fresh: FreshState,
     /// The request the class was last handed out in.
     epoch: u64,
+}
+
+/// The classes a link consulted.
+#[derive(Default)]
+struct LinkLog {
+    /// Every name looked up (lower case) with the class it found, if any.
+    /// (Weak: a class that is gone keeps its address, so no other class is
+    /// taken for it.)
+    lookups: Vec<(ZStr, Option<Weak<Class>>)>,
+    /// The classes a variance check relied on (`track_class_dependency`),
+    /// in that order: the name asked for, which a loader is given, and the
+    /// class's own in lower case.
+    deps: Vec<(ZStr, ZStr)>,
+}
+
+/// What [`LINKED`] has for a declaration.
+enum KeptLink {
+    Hit(Rc<Class>),
+    /// A kept link that needs these classes loaded first.
+    Needs(Vec<ZStr>),
+    Miss,
+}
+
+/// The recording of a link set aside while a class loader runs: what the
+/// loader looks up is not the link's, and the classes it declares have
+/// recordings of their own.
+struct SuspendedLink(Option<(Option<LinkLog>, bool)>);
+
+impl SuspendedLink {
+    fn begin() -> Self {
+        SuspendedLink(LOGGING.with(|g| g.replace(false)).then(|| {
+            (
+                LOOKUP_LOG.with(|l| l.borrow_mut().take()),
+                LINK_IMPURE.with(Cell::get),
+            )
+        }))
+    }
+
+    /// Goes on recording.
+    fn end(self) {
+        if let Some((log, impure)) = self.0 {
+            LOOKUP_LOG.with(|l| *l.borrow_mut() = log);
+            LINK_IMPURE.with(|i| i.set(impure));
+            LOGGING.with(|g| g.set(true));
+        }
+    }
 }
 
 /// The values a freshly linked class starts a request with, in the state
@@ -4179,7 +4233,7 @@ thread_local! {
     static LINKED: RefCell<rustc_hash::FxHashMap<usize, LinkedEntry>> =
         RefCell::new(rustc_hash::FxHashMap::default());
     /// The lookups of the link being recorded, when one is.
-    static LOOKUP_LOG: RefCell<Option<Vec<(ZStr, usize)>>> = const { RefCell::new(None) };
+    static LOOKUP_LOG: RefCell<Option<LinkLog>> = const { RefCell::new(None) };
     /// Whether [`LOOKUP_LOG`] records (read on every class lookup).
     static LOGGING: Cell<bool> = const { Cell::new(false) };
     /// Set by whatever makes the link being recorded unfit to keep.
@@ -4216,11 +4270,54 @@ pub(crate) fn logging_enabled() -> bool {
 
 #[cold]
 fn note_lookup_slow(lc: &[u8], found: Option<&Rc<Class>>) {
-    let addr = found.map_or(0, |c| Rc::as_ptr(c) as usize);
     LOOKUP_LOG.with(|l| {
         if let Some(log) = l.borrow_mut().as_mut() {
-            if !log.iter().any(|(n, _)| n.as_bytes() == lc) {
-                log.push((ZStr::from(lc), addr));
+            match log.lookups.iter_mut().find(|(n, _)| n.as_bytes() == lc) {
+                // (Perhaps autoloaded since it was first asked for.)
+                Some((_, was @ None)) => *was = found.map(Rc::downgrade),
+                Some(_) => {}
+                None => log.lookups.push((
+                    found
+                        .filter(|c| c.lc_name.as_bytes() == lc)
+                        .map_or_else(|| ZStr::from(lc), |c| c.lc_name.clone()),
+                    found.map(Rc::downgrade),
+                )),
+            }
+        }
+    });
+}
+
+/// `track_class_dependency`: a variance check of the class `linking` relied
+/// on the class `name` names. A link that relies on a class that is not a
+/// kept link itself (as one that waits for this class) is not kept.
+#[inline]
+pub(crate) fn track_class_dependency(linking: &Rc<Class>, found: Option<&Rc<Class>>, name: &ZStr) {
+    if LOGGING.with(Cell::get) {
+        track_class_dependency_slow(linking, found, name);
+    }
+}
+
+#[cold]
+fn track_class_dependency_slow(linking: &Rc<Class>, found: Option<&Rc<Class>>, name: &ZStr) {
+    let decl = match found {
+        Some(c) if Rc::ptr_eq(c, linking) || c.flags & cflags::INTERNAL != 0 => return,
+        Some(c) => c.decl.as_ref().filter(|d| {
+            LINKED.with(|l| {
+                l.borrow()
+                    .get(&(Rc::as_ptr(d) as usize))
+                    .is_some_and(|e| Rc::ptr_eq(&e.cls, c))
+            })
+        }),
+        None => None,
+    };
+    let Some(decl) = decl else {
+        LINK_IMPURE.with(|i| i.set(true));
+        return;
+    };
+    LOOKUP_LOG.with(|l| {
+        if let Some(log) = l.borrow_mut().as_mut() {
+            if !log.deps.iter().any(|(n, _)| n == name) {
+                log.deps.push((name.clone(), decl.lc_name.clone()));
             }
         }
     });
@@ -4318,34 +4415,30 @@ impl Vm {
     fn reuse_linked_class(
         &mut self,
         decl: &Rc<ClassDecl>,
-        is_anon: bool,
         guard: &mut Option<LinkingGuard>,
     ) -> VmResult<Option<(Rc<Class>, Recorded)>> {
         // (At any depth: a class declared while another one fetches its
         // dependencies, as C asks its inheritance cache for it then too.)
-        if is_anon {
-            return Ok(None);
+        let mut kept = self.kept_link(decl);
+        if let KeptLink::Needs(names) = &kept {
+            for n in names {
+                match self.lookup_class(n) {
+                    Ok(Some(_)) => {}
+                    Ok(None) => return Ok(None),
+                    Err(Throw::Exception(e)) => {
+                        // (As [`Vm::load_delayed_classes`] reports it.)
+                        let message = self.to_zstr(&Value::Object(e))?;
+                        return Err(self.fatal(&format!(
+                            "During inheritance of {}, while autoloading {n}: Uncaught {message}",
+                            decl.name
+                        )));
+                    }
+                    Err(t) => return Err(t),
+                }
+            }
+            kept = self.kept_link(decl);
         }
-        let key = Rc::as_ptr(decl) as usize;
-        let epoch = EPOCH.with(Cell::get);
-        let classes = &self.classes;
-        let Some(cls) = LINKED.with(|l| {
-            let mut l = l.borrow_mut();
-            let e = l.get_mut(&key)?;
-            if e.epoch == epoch || !Rc::ptr_eq(&e.decl, decl) {
-                return None;
-            }
-            let same = e
-                .lookups
-                .iter()
-                .all(|(lc, addr)| classes.get(lc).map_or(0, |c| Rc::as_ptr(c) as usize) == *addr);
-            if !same {
-                return None;
-            }
-            e.epoch = epoch;
-            e.fresh.restore(&e.cls);
-            Some(e.cls.clone())
-        }) else {
+        let KeptLink::Hit(cls) = kept else {
             return Ok(None);
         };
         // `do_implement_interface`'s hooks, as linking runs them: with the
@@ -4381,6 +4474,49 @@ impl Vm {
         Ok(Some((cls, recorded.finish())))
     }
 
+    /// The kept link of `decl` as the class table stands: taken for this
+    /// request when every class it looked up is there and the same.
+    fn kept_link(&self, decl: &Rc<ClassDecl>) -> KeptLink {
+        let key = Rc::as_ptr(decl) as usize;
+        let epoch = EPOCH.with(Cell::get);
+        LINKED.with(|l| {
+            let mut l = l.borrow_mut();
+            let Some(e) = l.get_mut(&key) else {
+                return KeptLink::Miss;
+            };
+            if e.epoch == epoch || !Rc::ptr_eq(&e.decl, decl) {
+                return KeptLink::Miss;
+            }
+            // (A class it only looked at may be missing now: like C, the
+            // link asks for those it relied on.)
+            let same = e
+                .log
+                .lookups
+                .iter()
+                .all(|(lc, was)| match (self.classes.get(lc), was) {
+                    (Some(c), Some(w)) => std::ptr::eq(w.as_ptr(), Rc::as_ptr(c)),
+                    (Some(_), None) => false,
+                    (None, _) => true,
+                });
+            if !same {
+                return KeptLink::Miss;
+            }
+            let needs: Vec<ZStr> = e
+                .log
+                .deps
+                .iter()
+                .filter(|(_, lc)| !self.classes.contains_key(lc))
+                .map(|(n, _)| n.clone())
+                .collect();
+            if !needs.is_empty() {
+                return KeptLink::Needs(needs);
+            }
+            e.epoch = epoch;
+            e.fresh.restore(&e.cls);
+            KeptLink::Hit(e.cls.clone())
+        })
+    }
+
     /// [`Vm::link_class`], keeping the result for the next requests when
     /// the link may be reused (see the section comment).
     fn link_class_cached(
@@ -4391,31 +4527,34 @@ impl Vm {
     ) -> VmResult<(Rc<Class>, Recorded)> {
         // (At any depth, unless another link is being recorded: the
         // dependency fetch ran the loaders before the recording starts.)
-        let eligible = !is_anon && decl.kind != ClassKind::Enum && !LOGGING.with(Cell::get);
-        if !eligible {
+        if LOGGING.with(Cell::get) {
             return self.link_class(decl, is_anon, guard);
         }
         LINK_IMPURE.with(|i| i.set(false));
-        LOOKUP_LOG.with(|l| *l.borrow_mut() = Some(Vec::new()));
+        LOOKUP_LOG.with(|l| *l.borrow_mut() = Some(LinkLog::default()));
         LOGGING.with(|g| g.set(true));
         let recording = RecordingGuard;
         let r = self.link_class(decl, is_anon, guard);
         drop(recording);
-        let lookups = LOOKUP_LOG
+        let mut log = LOOKUP_LOG
             .with(|l| l.borrow_mut().take())
             .unwrap_or_default();
         let (cls, recorded) = r?;
         let keep = recorded.is_empty()
             && !LINK_IMPURE.with(Cell::get)
-            && cls.flags & cflags::ANON == 0
-            && !self.classes.contains_key(&cls.lc_name)
+            && self
+                .classes
+                .get(&cls.lc_name)
+                .is_none_or(|c| Rc::ptr_eq(c, &cls))
             && cls.decl.as_ref().is_some_and(|d| Rc::ptr_eq(d, decl));
+        // (Found or not, its own name is no dependency.)
+        log.lookups.retain(|(lc, _)| *lc != cls.lc_name);
         if keep {
             if let Some(fresh) = FreshState::take(&cls) {
                 let entry = LinkedEntry {
                     decl: decl.clone(),
                     cls: cls.clone(),
-                    lookups: lookups.into_boxed_slice(),
+                    log,
                     fresh,
                     epoch: EPOCH.with(Cell::get),
                 };

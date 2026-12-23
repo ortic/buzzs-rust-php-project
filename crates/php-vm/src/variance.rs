@@ -181,6 +181,15 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// `track_class_dependency`: the check succeeded thanks to this class.
+    fn track(&self, found: &Found, name: &ZStr) {
+        let cls = match found {
+            Found::Linked(c) => Some(c),
+            Found::Unlinked(_) => None,
+        };
+        crate::classlink::track_class_dependency(self.linking, cls, name);
+    }
+
     fn register_unresolved(&mut self, scope: &Rc<Class>, t: &Ty) {
         for n in t.names() {
             let n = Self::resolve(scope, n);
@@ -358,7 +367,8 @@ impl<'a> Checker<'a> {
         };
         let mut have_unresolved = false;
         if proto.mask & mask::OBJECT != 0 {
-            if fe_class().is_some() {
+            if let Some(c) = fe_class() {
+                self.track(c, fe_name);
                 return Status::Ok;
             }
             have_unresolved = true;
@@ -366,6 +376,7 @@ impl<'a> Checker<'a> {
         if proto.mask & mask::CALLABLE != 0 {
             match fe_class() {
                 None => have_unresolved = true,
+                // (An internal class is no dependency.)
                 Some(c) if c.name().eq_ignore_ascii_case(b"closure") => return Status::Ok,
                 Some(_) => {}
             }
@@ -373,7 +384,10 @@ impl<'a> Checker<'a> {
         if proto.mask & mask::STATIC != 0 && fe_scope.flags & cflags::FINAL != 0 {
             match fe_class() {
                 None => have_unresolved = true,
-                Some(Found::Linked(c)) if Rc::ptr_eq(c, fe_scope) => return Status::Ok,
+                Some(f @ Found::Linked(c)) if Rc::ptr_eq(c, fe_scope) => {
+                    self.track(f, fe_name);
+                    return Status::Ok;
+                }
                 Some(_) => {}
             }
         }
@@ -403,6 +417,8 @@ impl<'a> Checker<'a> {
                         continue;
                     };
                     if self.instance_of(f, p, 0) {
+                        self.track(f, fe_name);
+                        self.track(p, &pn);
                         if !inter {
                             return Status::Ok;
                         }
@@ -441,6 +457,8 @@ impl<'a> Checker<'a> {
                 continue;
             };
             if self.instance_of(&f, p, 0) {
+                self.track(&f, &n);
+                self.track(p, proto_name);
                 return Status::Ok;
             }
         }
@@ -462,7 +480,9 @@ impl<'a> Checker<'a> {
         let mut have_unresolved = false;
         if proto.mask & mask::OBJECT != 0 {
             for n in fe.names() {
-                if self.lookup(fe_scope, &Self::resolve(fe_scope, n)).is_some() {
+                let n = Self::resolve(fe_scope, n);
+                if let Some(f) = self.lookup(fe_scope, &n) {
+                    self.track(&f, &n);
                     return Status::Ok;
                 }
                 have_unresolved = true;
