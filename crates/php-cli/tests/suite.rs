@@ -813,6 +813,7 @@ mod php_zip_tests {
 mod php_zlib_tests {
     mod oracle;
 }
+mod built_keys;
 mod class_defaults_between_requests;
 mod constant_strings;
 mod extra_args;

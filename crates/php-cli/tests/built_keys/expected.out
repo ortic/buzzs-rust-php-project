@@ -1,0 +1,21 @@
+has(abc:def:ghijkl:mnop) has(abc:def:ghijkl:mnop) [true,false,true,false,true,true,false,false,false,true,true,true,false,1,"if","nonempty",true]
+has(null:value:for:key) has(null:value:for:key) [false,true,false,true,false,false,true,false,false,true,true,true,false,"none","else",false]
+has(zero:value:for:key) has(zero:value:for:key) [true,true,true,true,true,true,true,false,false,true,true,true,false,"0","if","else",true]
+has(12345678901234) has(12345678901234) [true,false,true,false,true,true,false,false,false,true,true,true,false,"int","if","nonempty",true]
+has(-5) has(-5) [true,false,true,false,true,true,false,false,true,false,true,true,false,"neg","if","nonempty",true]
+has(1234567890123456789012) has(1234567890123456789012) [true,false,true,false,true,true,false,false,false,true,true,true,false,"big","if","nonempty",true]
+has(long-key-long-key-long-key-long-key-long-key-long-key-7) has(long-key-long-key-long-key-long-key-long-key-long-key-7) [true,false,true,false,true,true,false,false,false,true,true,true,false,{"deep:er:key:here":2},"if","nonempty",true]
+has(09876543210987) has(09876543210987) [true,false,true,false,true,true,false,false,false,true,true,true,false,"oct","if","nonempty",true]
+has() has() [false,true,false,true,false,false,true,false,false,true,true,true,false,"none","else",false]
+has(missing:key:nowhere:else) has(missing:key:nowhere:else) [false,true,false,true,false,false,true,false,false,true,true,true,false,"none","else",false]
+has(-) has(-) [true,false,true,false,true,true,false,false,false,true,true,true,false,"dash","if","nonempty",true]
+has(-abcdefghijklmnop) has(-abcdefghijklmnop) [true,false,true,false,true,true,false,false,false,true,true,true,false,"mi","if","nonempty",true]
+[true,false,true]
+0 a909c9fdee2f887dcebc1f964e121ea0 111
+1 58be5598d962af4baee89d86e33d286b 222
+7 ad014910ab0801fc61c58fbe29fe3cb8 888
+8 1f2727466321cde8eff1896fa4c8c434 999
+9 1b311adab797e25eab1d9b33486a9c3b 101010
+16 40fd7296e58173b8e76255be033c39f9 171717
+17 214671b17d4513003b91d5a450efab3a 181818
+40 11cf033c6a247d9776e4908bc4fcfa80 414141

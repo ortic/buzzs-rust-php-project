@@ -1067,10 +1067,16 @@ impl HashTable {
         let heads = cap as usize * 4;
         // SAFETY: caller owns `heads` bytes at `p` (8-byte aligned).
         unsafe {
+            // (Volatile: as plain stores LLVM makes both cases a `memset`
+            // and joins them with the general one.)
             if heads == 32 {
-                p.cast::<[u64; 4]>().write([u64::MAX; 4]);
+                for i in 0..4 {
+                    p.cast::<u64>().add(i).write_volatile(u64::MAX);
+                }
             } else if heads == 64 {
-                p.cast::<[u64; 8]>().write([u64::MAX; 8]);
+                for i in 0..8 {
+                    p.cast::<u64>().add(i).write_volatile(u64::MAX);
+                }
             } else {
                 ptr::write_bytes(p, 0xff, heads);
             }
@@ -1122,6 +1128,29 @@ impl HashTable {
                 );
             }
         }
+    }
+
+    /// A table with packed room for `n` elements, none there yet: the
+    /// smallest block, which nearly every list fits, allocated inline.
+    #[inline(always)]
+    fn packed_with_room(n: usize) -> HashTable {
+        let mut t = HashTable::new();
+        if n > MIN_SIZE as usize {
+            t.packed_resize(size_for(n));
+            return t;
+        }
+        // SAFETY: a new block of `MIN_SIZE` slots, its two heads in front
+        // of them written.
+        unsafe {
+            let p = alloc::alloc(packed_layout(MIN_SIZE));
+            if p.is_null() {
+                alloc::handle_alloc_error(packed_layout(MIN_SIZE));
+            }
+            p.cast::<[u32; 2]>().write([INVALID; 2]);
+            t.data = NonNull::new_unchecked(p.add(8));
+        }
+        t.cap = MIN_SIZE;
+        t
     }
 
     /// `zend_hash_real_init_packed` / `zend_hash_packed_grow`: a packed
@@ -5090,8 +5119,7 @@ impl HashTable {
         if count == 0 {
             return ZArray::new();
         }
-        let mut t = HashTable::new();
-        t.packed_resize(size_for(count));
+        let mut t = HashTable::packed_with_room(count);
         let mut all_leaf = true;
         // SAFETY: `t` has packed room for `count` elements; `self.used <= self.cap`.
         unsafe {
@@ -7139,9 +7167,8 @@ impl ZArray {
         if len == 0 {
             return ZArray::new();
         }
-        let mut t = HashTable::new();
-        t.packed_resize(size_for(len));
-        // SAFETY: `packed_resize(size_for(len))` allocated capacity `>= len`.
+        let mut t = HashTable::packed_with_room(len);
+        // SAFETY: the table has room for `len` elements.
         unsafe {
             let dst = t.slots();
             for (i, v) in src.iter().enumerate() {
