@@ -14,7 +14,10 @@ use crate::files::arg_error;
 use crate::res::path_arg;
 
 fn stat_fn(vm: &mut Vm, a: &Args, ty: FsType) -> VmResult<Value> {
-    let path = crate::res::path_zstr(vm, a, 0)?;
+    let path = a.zstr(0);
+    if path.as_bytes().contains(&0) {
+        return Err(a.value_error(vm, 1, "must not contain any null bytes"));
+    }
     bridge::sync_settings(vm);
     match lib::plain_stat(path.as_bytes(), ty) {
         Some(StatResult::Bool(b)) => return Ok(Value::Bool(b)),

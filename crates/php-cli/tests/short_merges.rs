@@ -42,3 +42,8 @@ fn a_checked_callback_is_the_one_called() {
 fn matches_are_collected_as_one_list_per_group() {
     check("preg.php", include_str!("short_merges/preg.out"));
 }
+
+#[test]
+fn file_checks_answer_for_every_kind_of_path() {
+    check("files.php", include_str!("short_merges/files.out"));
+}

@@ -149,56 +149,8 @@ impl Vm {
                 let (Some(target_raw), Some(method_raw)) = (a.get_int(0), a.get_int(1)) else {
                     return Ok(Err("array callback has to contain indices 0 and 1".into()));
                 };
-                // Fast path for the hot `[$obj, 'publicMethod']` form without `::`:
-                // avoids `callable_frame_ctx()`, `Fcc`, `FrameCtx`, and heap-allocating
-                // `to_ascii_lowercase()`.
-                if let (Kind::Object(o), Kind::Str(ms)) = (target_raw.kind(), method_raw.kind()) {
-                    let mb = ms.as_bytes();
-                    if !mb.contains(&b':') {
-                        let cls = object::class_of(o);
-                        let m = if ms.is_known_ascii_lowercase() {
-                            cls.methods.get(mb).cloned()
-                        } else {
-                            crate::classlink::with_lc(mb, |lc| cls.methods.get(lc).cloned())
-                        };
-                        if let Some(m) = m {
-                            let mscope = m.scope();
-                            let public = m.visibility() == crate::func::flags::PUBLIC;
-                            if !m.is_abstract()
-                                && (public || self.fake_scope.is_none())
-                                && self.caller_on_zend()
-                            {
-                                let caller = self.zend_caller_scope();
-                                let own = caller == Some(Rc::as_ptr(&mscope));
-                                // A private method of the calling scope is
-                                // meant instead when that is an ancestor of
-                                // `m`'s class.
-                                let no_private_shadow = own
-                                    || public
-                                        && caller.is_none_or(|sp| {
-                                            std::iter::successors(mscope.parent.as_ref(), |p| {
-                                                p.parent.as_ref()
-                                            })
-                                            .all(|p| Rc::as_ptr(p) != sp)
-                                        });
-                                if no_private_shadow {
-                                    return Ok(Ok(PendingCall {
-                                        this: if m.is_static() { None } else { Some(o.clone()) },
-                                        scope: Some(mscope),
-                                        called: Some(cls.clone()),
-                                        ..PendingCall::new(m.func.clone())
-                                    }));
-                                }
-                            }
-                        }
-                    }
-                }
-                if let (Kind::Str(cn), Kind::Str(ms)) = (target_raw.kind(), method_raw.kind()) {
-                    if let Some(call) =
-                        crate::zend_execute::fast_static_pending(self, cn.as_bytes(), ms.as_bytes())
-                    {
-                        return Ok(Ok(call));
-                    }
+                if let Some(call) = self.quick_method_pair(target_raw, method_raw) {
+                    return Ok(Ok(call));
                 }
                 let target = target_raw.deref();
                 let Owned::Str(method) = method_raw.deref().into_owned() else {
@@ -253,6 +205,75 @@ impl Vm {
             }
             _ => Ok(Err("no array or string given".into())),
         }
+    }
+
+    /// The call of `[$object, 'method']` or `['Class', 'method']` when it is
+    /// found without autoloading, a deprecation or any other code run;
+    /// `None` leaves the pair to the full check.
+    pub(crate) fn quick_method_callable(&self, v: &Value) -> Option<PendingCall> {
+        let Kind::Array(a) = v.kind() else {
+            return None;
+        };
+        if a.len() != 2 {
+            return None;
+        }
+        self.quick_method_pair(a.get_int(0)?, a.get_int(1)?)
+    }
+
+    /// [`Vm::quick_method_callable`] of the pair's two elements.
+    fn quick_method_pair(&self, target_raw: &Value, method_raw: &Value) -> Option<PendingCall> {
+        // Fast path for the hot `[$obj, 'publicMethod']` form without `::`:
+        // avoids `callable_frame_ctx()`, `Fcc`, `FrameCtx`, and heap-allocating
+        // `to_ascii_lowercase()`.
+        if let (Kind::Object(o), Kind::Str(ms)) = (target_raw.kind(), method_raw.kind()) {
+            let mb = ms.as_bytes();
+            if !mb.contains(&b':') {
+                let cls = object::class_of(o);
+                let m = if ms.is_known_ascii_lowercase() {
+                    cls.methods.get(mb).cloned()
+                } else {
+                    crate::classlink::with_lc(mb, |lc| cls.methods.get(lc).cloned())
+                };
+                if let Some(m) = m {
+                    let mscope = m.scope();
+                    let public = m.visibility() == crate::func::flags::PUBLIC;
+                    if !m.is_abstract()
+                        && (public || self.fake_scope.is_none())
+                        && self.caller_on_zend()
+                    {
+                        let caller = self.zend_caller_scope();
+                        let own = caller == Some(Rc::as_ptr(&mscope));
+                        // A private method of the calling scope is
+                        // meant instead when that is an ancestor of
+                        // `m`'s class.
+                        let no_private_shadow = own
+                            || public
+                                && caller.is_none_or(|sp| {
+                                    std::iter::successors(mscope.parent.as_ref(), |p| {
+                                        p.parent.as_ref()
+                                    })
+                                    .all(|p| Rc::as_ptr(p) != sp)
+                                });
+                        if no_private_shadow {
+                            return Some(PendingCall {
+                                this: if m.is_static() { None } else { Some(o.clone()) },
+                                scope: Some(mscope),
+                                called: Some(cls.clone()),
+                                ..PendingCall::new(m.func.clone())
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        if let (Kind::Str(cn), Kind::Str(ms)) = (target_raw.kind(), method_raw.kind()) {
+            if let Some(call) =
+                crate::zend_execute::fast_static_pending(self, cn.as_bytes(), ms.as_bytes())
+            {
+                return Some(call);
+            }
+        }
+        None
     }
 
     /// `zend_is_callable_check_class`.

@@ -8,8 +8,8 @@
 //! called and a phar is executing) and falls back to the original handler.
 
 use php_runtime::Owned;
-use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use php_ext_streams::bridge;
 use php_phar::intercept::{self as ic, InterceptStat, StatKind};
@@ -21,21 +21,33 @@ use php_vm::Vm;
 
 use crate::util::{bytes, executed};
 
-thread_local! {
-    // A few dozen names, looked up on every intercepted call: by the
-    // literal's address first, then its bytes (no hashing).
-    static ORIG: RefCell<Vec<(&'static str, NativeFn)>> = const { RefCell::new(Vec::new()) };
+/// The handlers the wrappers replaced, in the order of
+/// [`ic::INTERCEPTED_FUNCTIONS`] ([`slot`]): the same for every VM.
+static ORIG: [OnceLock<NativeFn>; ic::INTERCEPTED_FUNCTIONS.len()] =
+    [const { OnceLock::new() }; ic::INTERCEPTED_FUNCTIONS.len()];
+
+/// The place of `name` in [`ORIG`], worked out at compile time.
+const fn slot(name: &str) -> usize {
+    let name = name.as_bytes();
+    let mut i = 0;
+    while i < ic::INTERCEPTED_FUNCTIONS.len() {
+        let other = ic::INTERCEPTED_FUNCTIONS[i].as_bytes();
+        let mut k = 0;
+        while k < name.len() && k < other.len() && name[k] == other[k] {
+            k += 1;
+        }
+        if k == name.len() && k == other.len() {
+            return i;
+        }
+        i += 1;
+    }
+    panic!("not an intercepted function")
 }
 
-fn orig(name: &'static str, vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
-    let found = ORIG.with(|o| {
-        let o = o.borrow();
-        o.iter()
-            .find(|(n, _)| std::ptr::eq(n.as_ptr(), name.as_ptr()) && n.len() == name.len())
-            .or_else(|| o.iter().find(|(n, _)| *n == name))
-            .map(|&(_, f)| f)
-    });
-    match found {
+/// The handler that was there before the wrapper of the function at `slot`.
+#[inline]
+fn orig(slot: usize, vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+    match ORIG[slot].get() {
         Some(f) => f(vm, a),
         None => Ok(Value::Bool(false)),
     }
@@ -46,13 +58,7 @@ fn wrap(vm: &mut Vm, name: &'static str, handler: NativeFn) {
     let Some(b) = vm.native_function(name) else {
         return;
     };
-    ORIG.with(|o| {
-        let mut o = o.borrow_mut();
-        match o.iter_mut().find(|(n, _)| *n == name) {
-            Some(e) => e.1 = b.handler,
-            None => o.push((name, b.handler)),
-        }
-    });
+    ORIG[slot(name)].get_or_init(|| b.handler);
     let mut nb = (*b).clone();
     nb.handler = handler;
     vm.functions
@@ -87,7 +93,7 @@ macro_rules! path_fn {
                     }
                 }
             }
-            orig($name, vm, a)
+            orig(const { slot($name) }, vm, a)
         }
     };
 }
@@ -108,7 +114,7 @@ fn opendir(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             }
         }
     }
-    orig("opendir", vm, a)
+    orig(const { slot("opendir") }, vm, a)
 }
 
 fn is_file(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
@@ -120,7 +126,7 @@ fn is_file(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             }
         }
     }
-    orig("is_file", vm, a)
+    orig(const { slot("is_file") }, vm, a)
 }
 
 fn is_link(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
@@ -132,7 +138,7 @@ fn is_link(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             }
         }
     }
-    orig("is_link", vm, a)
+    orig(const { slot("is_link") }, vm, a)
 }
 
 /// `phar_fancy_stat()`.
@@ -172,7 +178,7 @@ fn fancy_stat(sb: &StatBuf, kind: StatKind) -> Value {
     }
 }
 
-fn stat_common(name: &'static str, kind: StatKind, vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
+fn stat_common(slot: usize, kind: StatKind, vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     if php_phar::registry::intercepted() {
         if let Some(p) = path_of(a) {
             let ex = executed(vm);
@@ -187,13 +193,13 @@ fn stat_common(name: &'static str, kind: StatKind, vm: &mut Vm, a: &mut Args) ->
             }
         }
     }
-    orig(name, vm, a)
+    orig(slot, vm, a)
 }
 
 macro_rules! stat_fns {
     ($($fn:ident => ($name:literal, $kind:ident)),* $(,)?) => {
         $(fn $fn(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
-            stat_common($name, StatKind::$kind, vm, a)
+            stat_common(const { slot($name) }, StatKind::$kind, vm, a)
         })*
 
         const STAT_FUNCS: &[(&str, NativeFn)] = &[$(($name, $fn)),*];

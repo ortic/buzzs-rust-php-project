@@ -2497,8 +2497,7 @@ fn script_timestamp(path: &std::path::Path) -> Option<i64> {
         };
     }
     let plain = bytes.strip_prefix(b"file://").unwrap_or(bytes);
-    let meta = std::fs::metadata(std::ffi::OsStr::from_bytes(plain)).ok()?;
-    let secs = std::os::unix::fs::MetadataExt::mtime(&meta);
+    let secs = php_streams::stat::mtime_of(plain)?;
     (secs >= 0).then_some(secs)
 }
 

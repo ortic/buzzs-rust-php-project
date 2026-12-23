@@ -280,23 +280,55 @@ pub fn set_blocking(fd: RawFd, blocking: bool) -> io::Result<bool> {
     Ok(old)
 }
 
+/// Calls `f` with `path` as a C string on the stack, and tells whether it
+/// returned 0: the common path is short, and as `cpath` gives it unless a
+/// relative one is resolved against the thread's working directory
+/// (`zts`). `None`, `f` not called, for any other.
+#[inline]
+fn with_short_path(
+    path: &[u8],
+    f: impl FnOnce(*const libc::c_char) -> i32,
+) -> Option<io::Result<()>> {
+    const ROOM: usize = 256;
+    if path.len() >= ROOM || (cfg!(feature = "zts") && path.first() != Some(&b'/')) {
+        return None;
+    }
+    if path.contains(&0) {
+        return Some(Err(io::Error::from_raw_os_error(libc::EINVAL)));
+    }
+    let mut buf = [std::mem::MaybeUninit::<u8>::uninit(); ROOM];
+    let p = buf.as_mut_ptr().cast::<u8>();
+    // SAFETY: `path` and a NUL fit; `f` reads up to that.
+    let r = unsafe {
+        std::ptr::copy_nonoverlapping(path.as_ptr(), p, path.len());
+        p.add(path.len()).write(0);
+        f(p.cast())
+    };
+    Some(if r == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    })
+}
+
+/// `read` of the `stat()` of a path [`with_short_path`] takes (`None` for
+/// any other), in the buffer `stat()` filled: `std::fs::metadata` fills one
+/// from `statx()` and moves it.
+#[inline]
+pub(crate) fn stat<R>(path: &[u8], read: impl FnOnce(&libc::stat) -> R) -> Option<io::Result<R>> {
+    let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: the path is NUL-terminated, the buffer is a `struct stat`.
+    let r = with_short_path(path, |p| unsafe { libc::stat(p, st.as_mut_ptr()) })?;
+    // SAFETY: `stat()` returned 0: it filled the buffer.
+    Some(r.map(|()| read(unsafe { st.assume_init_ref() })))
+}
+
 /// `access(path, mode)`. A short path is made NUL-terminated on the stack
 /// (`file_exists()` and the `is_*()` checks call this for every file).
 pub fn access(path: &[u8], mode: i32) -> io::Result<()> {
-    // On the stack when short: as `cpath` gives it unless a relative path
-    // is resolved against the thread's working directory (`zts`).
-    if path.len() < 256 && (cfg!(not(feature = "zts")) || path.first() == Some(&b'/')) {
-        let mut buf = [0u8; 256];
-        buf[..path.len()].copy_from_slice(path);
-        if path.contains(&0) {
-            return Err(io::Error::from_raw_os_error(libc::EINVAL));
-        }
-        // SAFETY: `buf` holds the path and a NUL after it.
-        return if unsafe { libc::access(buf.as_ptr().cast(), mode) } == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
-        };
+    // SAFETY: the path is NUL-terminated.
+    if let Some(r) = with_short_path(path, |p| unsafe { libc::access(p, mode) }) {
+        return r;
     }
     let c = cpath(path)?;
     // SAFETY: `c` is a valid NUL-terminated string.

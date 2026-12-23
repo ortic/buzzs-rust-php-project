@@ -520,20 +520,28 @@ const NO_REF_PARAM: u8 = u8::MAX;
 /// it is, the test `call::accepts_without_coercion` makes.
 #[inline]
 pub(crate) fn accept_bit(v: &Value) -> u32 {
-    use crate::types::mask;
-    match v.kind() {
-        Kind::Undef | Kind::Null => mask::NULL,
-        Kind::Bool(false) => mask::FALSE,
-        Kind::Bool(true) => mask::TRUE,
-        Kind::Int(_) => mask::LONG,
-        Kind::Float(_) => mask::DOUBLE,
-        Kind::Str(_) => mask::STRING,
-        Kind::Array(_) => mask::ARRAY,
-        Kind::Object(_) => mask::OBJECT,
-        Kind::Resource(_) => mask::RESOURCE,
-        Kind::Reference(_) => ACCEPT_REF,
-    }
+    // (By type code: a table is read where a `match` jumped.)
+    ACCEPT_BITS[usize::from(v.ty() & 31)]
 }
+
+/// [`accept_bit`] by type code.
+static ACCEPT_BITS: [u32; 32] = {
+    use crate::types::mask;
+    use php_runtime::value::ty;
+    let mut t = [0; 32];
+    t[ty::UNDEF as usize] = mask::NULL;
+    t[ty::NULL as usize] = mask::NULL;
+    t[ty::FALSE as usize] = mask::FALSE;
+    t[ty::TRUE as usize] = mask::TRUE;
+    t[ty::LONG as usize] = mask::LONG;
+    t[ty::DOUBLE as usize] = mask::DOUBLE;
+    t[ty::STRING as usize] = mask::STRING;
+    t[ty::ARRAY as usize] = mask::ARRAY;
+    t[ty::OBJECT as usize] = mask::OBJECT;
+    t[ty::RESOURCE as usize] = mask::RESOURCE;
+    t[ty::REFERENCE as usize] = ACCEPT_REF;
+    t
+};
 
 /// Whether `v` passes a [`Builtin::accepts`] entry `bits`: its
 /// [`accept_bit`], or a Closure at a `callable` parameter (it needs no
@@ -668,6 +676,17 @@ impl Builtin {
             return m;
         }
         self.compute_direct_meta()
+    }
+
+    /// [`Self::direct_meta`] read in place.
+    #[inline]
+    pub(crate) fn direct_meta_ref(&self) -> &DirectMeta {
+        if php_runtime::hint::unexpected(self.direct_meta.get().state == 0) {
+            self.compute_direct_meta();
+        }
+        // SAFETY: the record is written once, by `compute_direct_meta`,
+        // which has run; nothing writes it afterwards.
+        unsafe { &*self.direct_meta.as_ptr() }
     }
 
     #[cold]

@@ -1,0 +1,214 @@
+file:
+ file_exists=true
+ is_file=true
+ is_dir=false
+ is_link=false
+ is_readable=true
+ is_writable=true
+ is_executable=false
+ filesize=5
+ filemtime=1000000000
+ fileatime=1100000000
+ fileperms="100640"
+ filetype="file"
+  stat 5 1000000000 1 same mine
+relative:
+ file_exists=true
+ is_file=true
+ is_dir=false
+ is_link=false
+ is_readable=true
+ is_writable=true
+ is_executable=false
+ filesize=5
+ filemtime=1000000000
+ fileatime=1100000000
+ fileperms="100640"
+ filetype="file"
+  stat 5 1000000000 1 same mine
+dir:
+ file_exists=true
+ is_file=false
+ is_dir=true
+ is_link=false
+ is_readable=true
+ is_writable=true
+ is_executable=true
+ fileperms="40755"
+ filetype="dir"
+  stat same mine
+link:
+ file_exists=true
+ is_file=true
+ is_dir=false
+ is_link=true
+ is_readable=true
+ is_writable=true
+ is_executable=false
+ filesize=5
+ filemtime=1000000000
+ fileatime=1100000000
+ fileperms="100640"
+ filetype="link"
+  stat 5 1000000000 1 same mine
+broken:
+ file_exists=false
+ is_file=false
+ is_dir=false
+ is_link=true
+ is_readable=false
+ is_writable=false
+ is_executable=false
+ filesize=  filesize(): stat failed for DIR/broken
+false
+ filemtime=  filemtime(): stat failed for DIR/broken
+false
+ fileatime=  fileatime(): stat failed for DIR/broken
+false
+ fileperms=  fileperms(): stat failed for DIR/broken
+"0"
+ filetype="link"
+  stat(): stat failed for DIR/broken
+  stat false
+none:
+ file_exists=false
+ is_file=false
+ is_dir=false
+ is_link=false
+ is_readable=false
+ is_writable=false
+ is_executable=false
+ filesize=  filesize(): stat failed for DIR/none
+false
+ filemtime=  filemtime(): stat failed for DIR/none
+false
+ fileatime=  fileatime(): stat failed for DIR/none
+false
+ fileperms=  fileperms(): stat failed for DIR/none
+"0"
+ filetype=  filetype(): Lstat failed for DIR/none
+false
+  stat(): stat failed for DIR/none
+  stat false
+long:
+ file_exists=true
+ is_file=true
+ is_dir=false
+ is_link=false
+ is_readable=true
+ is_writable=true
+ is_executable=false
+ filesize=5
+ filemtime=1000000000
+ fileatime=1100000000
+ fileperms="100640"
+ filetype="file"
+  stat 5 1000000000 1 same mine
+255:
+ file_exists=true
+ is_file=true
+ is_dir=false
+ is_link=false
+ is_readable=true
+ is_writable=true
+ is_executable=false
+ filesize=5
+ filemtime=1000000000
+ fileatime=1100000000
+ fileperms="100640"
+ filetype="file"
+  stat 5 1000000000 1 same mine
+256:
+ file_exists=true
+ is_file=true
+ is_dir=false
+ is_link=false
+ is_readable=true
+ is_writable=true
+ is_executable=false
+ filesize=5
+ filemtime=1000000000
+ fileatime=1100000000
+ fileperms="100640"
+ filetype="file"
+  stat 5 1000000000 1 same mine
+empty:
+ file_exists=false
+ is_file=false
+ is_dir=false
+ is_link=false
+ is_readable=false
+ is_writable=false
+ is_executable=false
+ filesize=false
+ filemtime=false
+ fileatime=false
+ fileperms="0"
+ filetype=false
+  stat false
+under a file:
+ file_exists=false
+ is_file=false
+ is_dir=false
+ is_link=false
+ is_readable=false
+ is_writable=false
+ is_executable=false
+ filesize=  filesize(): stat failed for DIR/f/x
+false
+ filemtime=  filemtime(): stat failed for DIR/f/x
+false
+ fileatime=  fileatime(): stat failed for DIR/f/x
+false
+ fileperms=  fileperms(): stat failed for DIR/f/x
+"0"
+ filetype=  filetype(): Lstat failed for DIR/f/x
+false
+  stat(): stat failed for DIR/f/x
+  stat false
+url:
+ file_exists=true
+ is_file=true
+ is_dir=false
+ is_link=false
+ is_readable=true
+ is_writable=true
+ is_executable=false
+ filesize=5
+ filemtime=1000000000
+ fileatime=1100000000
+ fileperms="100640"
+ filetype="file"
+  stat 5 1000000000 1 same mine
+too long:
+ file_exists=false
+ is_file=false
+ is_dir=false
+ is_link=false
+ is_readable=false
+ is_writable=false
+ is_executable=false
+ filesize=  filesize(): stat failed for /XXX
+false
+ filemtime=  filemtime(): stat failed for /XXX
+false
+ fileatime=  fileatime(): stat failed for /XXX
+false
+ fileperms=  fileperms(): stat failed for /XXX
+"0"
+ filetype=  filetype(): Lstat failed for /XXX
+false
+  stat(): stat failed for /XXX
+  stat false
+file_exists(): Argument #1 ($filename) must not contain any null bytes
+is_file(): Argument #1 ($filename) must not contain any null bytes
+filemtime(): Argument #1 ($filename) must not contain any null bytes
+filesize(): Argument #1 ($filename) must not contain any null bytes
+int(5)
+int(11)
+int(11)
+bool(true)
+int(11)
+bool(false)
+bool(false)
+bool(false)

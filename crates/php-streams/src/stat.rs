@@ -76,6 +76,26 @@ impl StatBuf {
         }
     }
 
+    /// Converts what `stat()` filled in.
+    #[allow(clippy::unnecessary_cast, clippy::cast_lossless)] // the field types vary by target
+    pub(crate) fn from_stat(s: &libc::stat) -> Self {
+        StatBuf {
+            dev: s.st_dev as i64,
+            ino: s.st_ino as i64,
+            mode: s.st_mode as i64,
+            nlink: s.st_nlink as i64,
+            uid: s.st_uid as i64,
+            gid: s.st_gid as i64,
+            rdev: s.st_rdev as i64,
+            size: s.st_size as i64,
+            atime: s.st_atime as i64,
+            mtime: s.st_mtime as i64,
+            ctime: s.st_ctime as i64,
+            blksize: s.st_blksize as i64,
+            blocks: s.st_blocks as i64,
+        }
+    }
+
     /// The thirteen values in PHP's order.
     pub fn values(&self) -> [i64; 13] {
         [
@@ -173,7 +193,20 @@ impl StatBuf {
 
 /// `stat()` of a path (follows symlinks).
 pub fn stat_path(path: &[u8]) -> std::io::Result<StatBuf> {
-    std::fs::metadata(crate::util::os_path(path)).map(|m| StatBuf::from_metadata(&m))
+    match crate::sys::stat(path, StatBuf::from_stat) {
+        Some(r) => r,
+        None => std::fs::metadata(crate::util::os_path(path)).map(|m| StatBuf::from_metadata(&m)),
+    }
+}
+
+/// `st_mtime` of a path (follows symlinks).
+pub fn mtime_of(path: &[u8]) -> Option<i64> {
+    match crate::sys::stat(path, |s| s.st_mtime) {
+        Some(r) => r.ok(),
+        None => std::fs::metadata(crate::util::os_path(path))
+            .ok()
+            .map(|m| m.mtime()),
+    }
 }
 
 /// `lstat()` of a path.

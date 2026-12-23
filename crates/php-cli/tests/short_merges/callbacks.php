@@ -82,3 +82,24 @@ echo json_encode(array_map([$o, 'on'], [1, 2], [3, 4])), json_encode(array_map('
 $a = [3, 1, 2]; $w = new class { public $d = -1; function cmp($a, $b) { return $this->d * ($a <=> $b); } function go(&$x) { usort($x, [$this, 'cmp']); uasort($x, array($this, 'cmp')); uksort($x, [$this, 'cmp']); } };
 $w->go($a); echo json_encode($a), "\n";
 $a = [1, 2]; array_walk($a, function (&$v, $k) { $v = [$v]; $v[] = &$v[0]; }); echo json_encode($a), "\n";
+class Q {
+    public $id;
+    function __construct($id) { $this->id = $id; }
+    function __destruct() { echo "~$this->id\n"; }
+    function up($m) { return strtoupper(is_array($m) ? $m[0] : $m); }
+    private function own($m) { return "own$m[0]"; }
+    static function st($m) { return static::class; }
+    function __call($n, $a) { return "$n!"; }
+    function run() { return preg_replace_callback('/b/', [$this, 'own'], 'abc') . implode(array_map([$this, 'st'], [1])); }
+}
+echo preg_replace_callback('/b/', [new Q(1), 'up'], 'abc'), "\n";
+echo preg_replace_callback('/b/', [new Q(2), 'own'], 'abc'), preg_replace_callback('/b/', [new Q(3), 'st'], 'abc'), "\n";
+echo (new Q(4))->run(), "\n";
+var_dump(ob_start([new Q(5), 'up'])); echo 'text'; ob_end_flush(); echo "\n";
+var_dump(is_callable([new Q(6), 'up']), array_filter([], [new Q(7), 'up'])); echo "after\n";
+set_error_handler([$h = new Q(8), 'up']); restore_error_handler(); unset($h); echo "handler gone\n";
+$q = new Q(9); $cb = [&$q, 'up']; echo preg_replace_callback('/b/', $cb, 'abc'); $m = 'up'; $cb = [1 => &$m, 0 => $q]; echo preg_replace_callback('/b/', $cb, 'abc'), "\n"; unset($cb, $q);
+echo call_user_func_array([new Q(10), 'up'], ['z']), "\n";
+try { preg_replace_callback('/b/', ['Q', 'up'], 'abc'); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }
+spl_autoload_register(function ($c) { echo "load $c\n"; });
+try { preg_replace_callback('/b/', ['Nope', 'up'], 'abc'); } catch (TypeError $e) { echo $e->getMessage(), "\n"; }

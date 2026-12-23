@@ -1606,13 +1606,22 @@ impl Vm {
     /// callable without a deprecation or a scope, so the handler can
     /// resolve it itself (`Z_PARAM_FUNC` would accept it as it is), and the
     /// call need not take the generic path for its check. So is a method
-    /// [`crate::zend_execute::resolve_fast_callable`] knows.
+    /// [`crate::zend_execute::resolve_fast_callable`] or
+    /// [`Vm::quick_method_callable`] knows.
     #[cold]
     #[inline(never)]
-    fn function_name_callable(&self, v: &Value, mask: u32) -> bool {
-        mask & crate::types::mask::CALLABLE != 0
-            && (matches!(v.kind(), Kind::Str(s) if self.functions.contains_key(s.as_bytes()))
-                || crate::zend_execute::resolve_fast_callable(self, v).is_some())
+    fn function_name_callable(&mut self, v: &Value, mask: u32) -> bool {
+        if mask & crate::types::mask::CALLABLE == 0 {
+            return false;
+        }
+        // A method found without running code: the handler gets what was
+        // found ([`Vm::take_checked_callable`]).
+        if let Some(call) = self.quick_method_callable(v) {
+            self.checked_callable = Some((v.clone(), call));
+            return true;
+        }
+        (matches!(v.kind(), Kind::Str(s) if self.functions.contains_key(s.as_bytes()))
+            || crate::zend_execute::resolve_fast_callable(self, v).is_some())
     }
 
     /// Direct `ExecuteData`-native internal call (`ZEND_DO_ICALL` generic
@@ -1637,7 +1646,7 @@ impl Vm {
             std::hint::cold_path();
             return None;
         }
-        let meta = b.direct_meta();
+        let meta = b.direct_meta_ref();
         if meta.state != 1 {
             std::hint::cold_path();
             return None;
@@ -1647,6 +1656,9 @@ impl Vm {
             return None;
         }
         let first_ref = meta.first_ref as usize;
+        if self.checked_callable.is_some() {
+            self.checked_callable = None;
+        }
         let taken = if php_runtime::hint::expected(n <= first_ref && meta.accepts_len != u8::MAX) {
             let mut ok = true;
             let mut i = 0;
@@ -1698,7 +1710,11 @@ impl Vm {
                 while i < n {
                     let v = &sent[i];
                     let mask = if i < tlen { table[i] } else { last };
-                    let (by_ref, prefer_ref) = b.param_ref_at(i);
+                    let (by_ref, prefer_ref) = if i < first_ref {
+                        (false, false)
+                    } else {
+                        b.param_ref_at(i)
+                    };
                     let pass = if by_ref {
                         if let Kind::Reference(r) = v.kind() {
                             r.is_untyped()
@@ -1725,10 +1741,8 @@ impl Vm {
         };
         if !taken {
             std::hint::cold_path();
-            return None;
-        }
-        if self.checked_callable.is_some() {
             self.checked_callable = None;
+            return None;
         }
         if self.magic_call_name.is_some() {
             self.magic_call_name = None;
@@ -1894,6 +1908,10 @@ impl Vm {
                     (Err(old), _) => Err(old),
                 };
             }
+        }
+        // A resolved callable the handler had no use for.
+        if self.checked_callable.is_some() {
+            self.checked_callable = None;
         }
         // `zend_vm_stack_free_args`: release the `n` argument slots directly on
         // `ExecuteData` without pushing or popping an old `Frame`.

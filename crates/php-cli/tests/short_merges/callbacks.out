@@ -53,3 +53,28 @@ Warning: plain_ref(): Argument #1 ($v) must be passed by reference, value given 
 [null]
 {"2":1,"1":2,"0":3}
 [[1,1],[2,2]]
+~1
+aBc
+~2
+aown!c~3
+aQc
+~4
+aownbcQ
+BOOL(TRUE)
+TEXT~5
+
+~6
+~7
+bool(true)
+array(0) {
+}
+after
+~8
+handler gone
+aBcaBc
+~9
+~10
+Z
+preg_replace_callback(): Argument #2 ($callback) must be a valid callback, non-static method Q::up() cannot be called statically
+load Nope
+preg_replace_callback(): Argument #2 ($callback) must be a valid callback, class "Nope" not found
