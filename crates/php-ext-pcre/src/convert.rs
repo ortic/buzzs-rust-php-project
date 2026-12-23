@@ -362,6 +362,32 @@ pub(crate) fn match_all_plain(
     ))
 }
 
+/// [`match_all_plain`]'s table in pattern order and without flags, from
+/// the offsets [`php_pcre::match_all_flat`] recorded: one list after the
+/// other.
+pub(crate) fn match_all_flat_table(
+    flat: &[usize],
+    n: usize,
+    subject: &[u8],
+    num_subpats: usize,
+    utf: bool,
+) -> HashTable {
+    let mut out = HashTable::with_capacity_packed(num_subpats);
+    for i in 0..num_subpats {
+        let list = ZArray::from_list_sized(
+            n,
+            flat.chunks_exact(2 * num_subpats).map(|m| {
+                Value::Str(match php_pcre::flat_span(m, i) {
+                    Some((start, end)) => str_utf(subject.get(start..end).unwrap_or_default(), utf),
+                    None => ZStr::empty(),
+                })
+            }),
+        );
+        let _ = out.push(Value::Array(list));
+    }
+    out
+}
+
 /// [`match_all_plain`]'s table, for a caller that puts it into an array it
 /// already owns.
 pub(crate) fn match_all_plain_table(
@@ -482,6 +508,34 @@ mod tests {
                 assert_eq!(direct.table_size(), general.table_size());
             }
         }
+    }
+
+    #[test]
+    fn flat_offsets_give_the_same_lists() {
+        let cfg = php_pcre::MatchConfig::default();
+        for pattern in [
+            &b"/(a)(x)?(b)?(y)?/"[..],
+            b"/x*/u",
+            b"/(?=(a))/",
+            b"/zz/",
+            b"/$/m",
+        ] {
+            let re = php_pcre::Regex::compile(pattern).unwrap();
+            for subject in [&b""[..], b"zaaxab y", b"\n\n", "\u{e9}xx\u{e9}".as_bytes()] {
+                let mut flat = Vec::new();
+                let (n, error) =
+                    php_pcre::match_all_flat(&re, &cfg, subject, &mut flat).expect("no mark");
+                let groups = re.capture_count() + 1;
+                let spans = php_pcre::match_all_spans(&re, &cfg, subject, true, 0, 0);
+                assert_eq!(spans.result(), Ok(n));
+                assert_eq!(spans.last_error(), Some(error));
+                let a = match_all_flat_table(&flat, n, subject, groups, re.is_utf());
+                let b = match_all_plain_table(&spans, subject, groups, 0, re.is_utf());
+                assert_eq!(format!("{a:?}"), format!("{b:?}"));
+            }
+        }
+        let re = php_pcre::Regex::compile(b"/a(*MARK:M)/").unwrap();
+        assert!(php_pcre::match_all_flat(&re, &cfg, b"a", &mut Vec::new()).is_none());
     }
 
     /// `match_all_plain` must agree with the general `MatchArray` path for

@@ -255,9 +255,10 @@ fn define(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         other => Value::from(other),
     };
     let special = name.as_bytes() == b"__COMPILER_HALT_OFFSET__"
-        || [&b"true"[..], b"false", b"null"]
-            .iter()
-            .any(|k| name.as_bytes().eq_ignore_ascii_case(k));
+        || matches!(name.len(), 4 | 5)
+            && [&b"true"[..], b"false", b"null"]
+                .iter()
+                .any(|k| name.as_bytes().eq_ignore_ascii_case(k));
     if special {
         vm.warning(&format!(
             "Constant {} already defined, this will be an error in PHP 9",

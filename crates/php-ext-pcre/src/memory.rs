@@ -288,8 +288,13 @@ pub(crate) fn spans_size(spans: &MatchSpans<'_>, re: &Regex, global: bool, flags
 /// long as the subject) well inside the limit, so the exact size need not
 /// be worked out. Never records a violation.
 pub(crate) fn spans_fit_cheaply(spans: &MatchSpans<'_>, re: &Regex, subject_len: usize) -> bool {
+    matches_fit_cheaply(spans.match_count(), re, subject_len)
+}
+
+/// [`spans_fit_cheaply`] of `n` matches.
+pub(crate) fn matches_fit_cheaply(n: usize, re: &Regex, subject_len: usize) -> bool {
     let groups = re.capture_count() as u64 + 1;
-    let n = spans.match_count() as u64;
+    let n = n as u64;
     let per = 16 + string_size(subject_len) + 16;
     let upper = (n + 2).saturating_mul(groups).saturating_mul(per) + (groups + 2) * ARRAY_HEADER;
     upper <= 1 << 20 && fits(upper)

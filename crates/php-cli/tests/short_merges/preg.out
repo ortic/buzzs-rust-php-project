@@ -1,0 +1,238 @@
+/a/ 0 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a/ 1 1 No error 6d1e7810c44147821c2a55b448072a69 [["a"]]
+/a/ 2 1 No error 6d1e7810c44147821c2a55b448072a69 [["a"]]
+/a/ 3 1 No error 6d1e7810c44147821c2a55b448072a69 [["a"]]
+/a/ 4 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a/ 5 3 No error 5e7e2d370e042bfe022ddd1a5be3ae3c [["a","a","a"]]
+/a/ 6 50 No error 5d569071ef11a6518f9fde869eeaf0ce
+/a/ 7 1 No error 6d1e7810c44147821c2a55b448072a69 [["a"]]
+/a/ 8 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/(a)(b)?/ 0 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(a)(b)?/ 1 1 No error 8a6b2866ace4c4a0844eb778b3d5ed96 [["ab"],["a"],["b"]]
+/(a)(b)?/ 2 1 No error 1c23839884ff12cbaedb2add603402e5 [["a"],["a"],[""]]
+/(a)(b)?/ 3 1 No error 1c23839884ff12cbaedb2add603402e5 [["a"],["a"],[""]]
+/(a)(b)?/ 4 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(a)(b)?/ 5 3 No error ab7ae2e97f0ffa48c168fa81376c1cc1 [["a","ab","ab"],["a","a","a"],["","b","b"]]
+/(a)(b)?/ 6 50 No error e1df9f91d89ec606df28f9e0f12063c4
+/(a)(b)?/ 7 1 No error 1c23839884ff12cbaedb2add603402e5 [["a"],["a"],[""]]
+/(a)(b)?/ 8 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/x*/ 0 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/x*/ 1 4 No error 829993811e6614542a871c9946769e5a [["","","",""]]
+/x*/ 2 6 No error 1ea964ca929682c651f3d5399592c639 [["","","","","",""]]
+/x*/ 3 9 No error e8668a24b856cedc0b1b780c71695fee [["","","","","","","","",""]]
+/x*/ 4 11 No error 866633a24736ffe0b4e6dd93f16446b6 [["","","","","","","","","","",""]]
+/x*/ 5 9 No error e8668a24b856cedc0b1b780c71695fee [["","","","","","","","",""]]
+/x*/ 6 151 No error 6cb0e645c1c9ad06978c9f3726271c6b
+/x*/ 7 5 No error 8e46028aa81d69a83f1522332af96586 [["","","","",""]]
+/x*/ 8 11 No error dd7481ac1817b244277f297d84b2a548 [["x","","","","","","","","","",""]]
+/x*/u 0 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/x*/u 1 4 No error 829993811e6614542a871c9946769e5a [["","","",""]]
+/x*/u 2 6 No error 1ea964ca929682c651f3d5399592c639 [["","","","","",""]]
+/x*/u 3 5 No error 8e46028aa81d69a83f1522332af96586 [["","","","",""]]
+/x*/u 4 11 No error 866633a24736ffe0b4e6dd93f16446b6 [["","","","","","","","","","",""]]
+/x*/u 5 9 No error e8668a24b856cedc0b1b780c71695fee [["","","","","","","","",""]]
+/x*/u 6 151 No error 6cb0e645c1c9ad06978c9f3726271c6b
+/x*/u 7 false Malformed UTF-8 characters, possibly incorrectly encoded 73980c64749f168015761cd752caacb5 [[]]
+/x*/u 8 11 No error dd7481ac1817b244277f297d84b2a548 [["x","","","","","","","","","",""]]
+/$/m 0 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/$/m 1 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/$/m 2 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/$/m 3 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/$/m 4 3 No error 7d7c2a6a27f7bdd0f393386295bb09eb [["","",""]]
+/$/m 5 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/$/m 6 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c
+/$/m 7 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/$/m 8 1 No error 8917d9d3e3c17cc32f9b54cbe183cd3c [[""]]
+/(?=(a))/ 0 0 No error 4f17451f91ef5818b5e556c07ab741aa [[],[]]
+/(?=(a))/ 1 1 No error 3e7297aaae733ab69cd350b1bffdce01 [[""],["a"]]
+/(?=(a))/ 2 1 No error 3e7297aaae733ab69cd350b1bffdce01 [[""],["a"]]
+/(?=(a))/ 3 1 No error 3e7297aaae733ab69cd350b1bffdce01 [[""],["a"]]
+/(?=(a))/ 4 0 No error 4f17451f91ef5818b5e556c07ab741aa [[],[]]
+/(?=(a))/ 5 3 No error 0639432c6ef63a27fe7ab1ea463fe107 [["","",""],["a","a","a"]]
+/(?=(a))/ 6 50 No error 60655f92f3594ab385e3a055d07c00be
+/(?=(a))/ 7 1 No error 3e7297aaae733ab69cd350b1bffdce01 [[""],["a"]]
+/(?=(a))/ 8 0 No error 4f17451f91ef5818b5e556c07ab741aa [[],[]]
+/\b/ 0 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/\b/ 1 2 No error f9155faf908eb26004b43a43d4342d0f [["",""]]
+/\b/ 2 2 No error f9155faf908eb26004b43a43d4342d0f [["",""]]
+/\b/ 3 2 No error f9155faf908eb26004b43a43d4342d0f [["",""]]
+/\b/ 4 4 No error 829993811e6614542a871c9946769e5a [["","","",""]]
+/\b/ 5 6 No error 1ea964ca929682c651f3d5399592c639 [["","","","","",""]]
+/\b/ 6 100 No error 2fc8672126d8ac873239fea6e8ef91e3
+/\b/ 7 2 No error f9155faf908eb26004b43a43d4342d0f [["",""]]
+/\b/ 8 10 No error e245e4db5485b156bd64803ac1b98e75 [["","","","","","","","","",""]]
+/(\w)=(\d)?;?/ 0 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(\w)=(\d)?;?/ 1 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(\w)=(\d)?;?/ 2 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(\w)=(\d)?;?/ 3 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(\w)=(\d)?;?/ 4 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(\w)=(\d)?;?/ 5 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(\w)=(\d)?;?/ 6 0 No error 98f253ce9cdb4507e97cb627bb660646
+/(\w)=(\d)?;?/ 7 0 No error 98f253ce9cdb4507e97cb627bb660646 [[],[],[]]
+/(\w)=(\d)?;?/ 8 3 No error 9cf0cc75c9ebf1658afe1d126ec31914 [["x=1;","y=;","z=3"],["x","y","z"],["1","","3"]]
+/(?<n>a)(b)?/ 0 0 No error 5602df5e292969738e8807db73b2ebdd {"0":[],"n":[],"1":[],"2":[]}
+/(?<n>a)(b)?/ 1 1 No error f7c5dfa8769773dba2d3c9f3e4da081f {"0":["ab"],"n":["a"],"1":["a"],"2":["b"]}
+/(?<n>a)(b)?/ 2 1 No error 353842fed64aec509a6094222ae9f8fc {"0":["a"],"n":["a"],"1":["a"],"2":[""]}
+/(?<n>a)(b)?/ 3 1 No error 353842fed64aec509a6094222ae9f8fc {"0":["a"],"n":["a"],"1":["a"],"2":[""]}
+/(?<n>a)(b)?/ 4 0 No error 5602df5e292969738e8807db73b2ebdd {"0":[],"n":[],"1":[],"2":[]}
+/(?<n>a)(b)?/ 5 3 No error 88864648e1275f19885c8f50c5c6aaa8 {"0":["a","ab","ab"],"n":["a","a","a"],"1":["a","a","a"],"2":["","b","b"]}
+/(?<n>a)(b)?/ 6 50 No error 1a5227b02303493d2d1014c23a5795ae
+/(?<n>a)(b)?/ 7 1 No error 353842fed64aec509a6094222ae9f8fc {"0":["a"],"n":["a"],"1":["a"],"2":[""]}
+/(?<n>a)(b)?/ 8 0 No error 5602df5e292969738e8807db73b2ebdd {"0":[],"n":[],"1":[],"2":[]}
+/a(*MARK:q)/ 0 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a(*MARK:q)/ 1 1 No error 3e0e84c0014a9d738349a910d84489ed {"0":["a"],"MARK":["q"]}
+/a(*MARK:q)/ 2 1 No error 3e0e84c0014a9d738349a910d84489ed {"0":["a"],"MARK":["q"]}
+/a(*MARK:q)/ 3 1 No error 3e0e84c0014a9d738349a910d84489ed {"0":["a"],"MARK":["q"]}
+/a(*MARK:q)/ 4 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a(*MARK:q)/ 5 3 No error b63fdc2742c66eea795df2f9fa09a493 {"0":["a","a","a"],"MARK":["q","q","q"]}
+/a(*MARK:q)/ 6 50 No error 97e77027d0903443fd0a5b83c816d265
+/a(*MARK:q)/ 7 1 No error 3e0e84c0014a9d738349a910d84489ed {"0":["a"],"MARK":["q"]}
+/a(*MARK:q)/ 8 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/./u 0 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/./u 1 3 No error 5a910a2591fccf25e99fcf070c2d3cdb [["a","b","c"]]
+/./u 2 5 No error d6929ec579b9c783a956dcf3d6fc4508 [["a","X","b","X","c"]]
+/./u 3 4 No error b83e84acb365cc3468f0455cef883fc7 [["\u00e9","\u20ac","a","\u00e9"]]
+/./u 4 8 No error 957fe90abbccbfa173c3442e5a0d3ac1 [["l","i","n","e","l","i","n","e"]]
+/./u 5 8 No error 434fa2a45f0bf33792195dc5424f39ce [["a","a","b"," ","a","b"," ","b"]]
+/./u 6 150 No error eb4f083eff1e466caecd961fcaa1f04c
+/./u 7 false Malformed UTF-8 characters, possibly incorrectly encoded 73980c64749f168015761cd752caacb5 [[]]
+/./u 8 10 No error a494450b0e049361b3a627694895d7a8 [["x","=","1",";","y","=",";","z","=","3"]]
+/nothing/ 0 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/nothing/ 1 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/nothing/ 2 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/nothing/ 3 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/nothing/ 4 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/nothing/ 5 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/nothing/ 6 0 No error 73980c64749f168015761cd752caacb5
+/nothing/ 7 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/nothing/ 8 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a\Kb/ 0 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a\Kb/ 1 1 No error fa9416bc665ab8e9b33b0d2b27be81de [["b"]]
+/a\Kb/ 2 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a\Kb/ 3 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a\Kb/ 4 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a\Kb/ 5 2 No error 88b166c669b22c0554071b3de4c15e3d [["b","b"]]
+/a\Kb/ 6 50 No error 9a61fe111aeacfa6bab31395c202762a
+/a\Kb/ 7 0 No error 73980c64749f168015761cd752caacb5 [[]]
+/a\Kb/ 8 0 No error 73980c64749f168015761cd752caacb5 [[]]
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 0 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 1 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 2 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 3 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 4 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 5 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 6 false Internal error 1f843415d4a08c85475d03d3305defed
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 7 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(?=ab\K)/ 8 false Internal error 1f843415d4a08c85475d03d3305defed "old"
+
+Warning: preg_match_all(): Compilation failed: \K is not allowed in lookarounds (but see PCRE2_EXTRA_ALLOW_LOOKAROUND_BSK) at offset 8 in preg.php on line 7
+/(a)|(b)|(c)/ 0 0 No error 0be9bc41521fedbf19f16e33d0c8690c [[],[],[],[]]
+/(a)|(b)|(c)/ 1 3 No error 1a636a485f2ca240e5a690cab17b4265 [["a","b","c"],["a","",""],["","b",""],["","","c"]]
+/(a)|(b)|(c)/ 2 3 No error 1a636a485f2ca240e5a690cab17b4265 [["a","b","c"],["a","",""],["","b",""],["","","c"]]
+/(a)|(b)|(c)/ 3 1 No error 59f7f7d83d4c3146b80e4b985c3f986e [["a"],["a"],[""],[""]]
+/(a)|(b)|(c)/ 4 0 No error 0be9bc41521fedbf19f16e33d0c8690c [[],[],[],[]]
+/(a)|(b)|(c)/ 5 6 No error f33aedf2e0176e293f62b2d6d649f734 [["a","a","b","a","b","b"],["a","a","","a","",""],["","","b","","b","b"],["","","","","",""]]
+/(a)|(b)|(c)/ 6 100 No error e8040c596896b48f368af8367c437358
+/(a)|(b)|(c)/ 7 2 No error 3581d55bd13fc3689ad636dd9334742a [["b","a"],["","a"],["b",""],["",""]]
+/(a)|(b)|(c)/ 8 0 No error 0be9bc41521fedbf19f16e33d0c8690c [[],[],[],[]]
+array(3) {
+  [0]=>
+  array(2) {
+    [0]=>
+    string(1) "a"
+    [1]=>
+    string(2) "ab"
+  }
+  [1]=>
+  array(2) {
+    [0]=>
+    string(1) "a"
+    [1]=>
+    string(1) "a"
+  }
+  [2]=>
+  array(2) {
+    [0]=>
+    string(0) ""
+    [1]=>
+    string(1) "b"
+  }
+}
+array(3) {
+  [1]=>
+  array(3) {
+    [0]=>
+    string(1) "a"
+    [1]=>
+    string(1) "a"
+    [2]=>
+    string(4) "more"
+  }
+  [2]=>
+  array(2) {
+    [0]=>
+    string(1) "x"
+    [1]=>
+    string(1) "b"
+  }
+  ["k"]=>
+  int(1)
+}
+bool(false)
+string(25) "Backtrack limit exhausted"
+array(1) {
+  [0]=>
+  array(0) {
+  }
+}
+int(1)
+string(8) "No error"
+array(1) {
+  [0]=>
+  array(1) {
+    [0]=>
+    string(2) "aa"
+  }
+}
+1973983 299310031013 11023
+36
+out
+b3
+aBc
+a1A
+c[a]tc[a]t
+class@anonymous preg.php:31$05

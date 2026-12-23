@@ -1,0 +1,237 @@
+strings: array(5) {
+  ["a"]=>
+  float(3.5)
+  ["key"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  ["c"]=>
+  NULL
+  ["b"]=>
+  int(2)
+  [0]=>
+  string(5) "seven"
+}
+mixed first: array(5) {
+  ["b"]=>
+  int(2)
+  ["a"]=>
+  int(1)
+  [0]=>
+  string(5) "seven"
+  ["c"]=>
+  string(4) "xkey"
+  ["key"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+}
+list, strings: array(5) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  ["a"]=>
+  int(1)
+  ["key"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  ["c"]=>
+  string(4) "xkey"
+}
+strings, list: array(5) {
+  ["a"]=>
+  int(1)
+  ["key"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  ["c"]=>
+  string(4) "xkey"
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+hole: array(4) {
+  ["key"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  ["c"]=>
+  string(4) "xkey"
+  ["z"]=>
+  bool(true)
+  ["a"]=>
+  int(1)
+}
+list hole: array(4) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(3)
+  [2]=>
+  int(1)
+  [3]=>
+  int(3)
+}
+list hole and strings: array(5) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(3)
+  ["a"]=>
+  int(1)
+  ["key"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  ["c"]=>
+  string(4) "xkey"
+}
+emptied: array(0) {
+}
+emptied first: array(4) {
+  ["b"]=>
+  int(2)
+  ["a"]=>
+  float(3.5)
+  [0]=>
+  string(5) "seven"
+  ["c"]=>
+  NULL
+}
+int keyed, empty: array(2) {
+  [0]=>
+  string(1) "q"
+  [1]=>
+  string(1) "r"
+}
+three: array(6) {
+  ["a"]=>
+  float(3.5)
+  ["key"]=>
+  array(2) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+  }
+  ["c"]=>
+  NULL
+  ["b"]=>
+  int(2)
+  [0]=>
+  string(5) "seven"
+  [1]=>
+  int(1)
+}
+references: array(4) {
+  ["p"]=>
+  &string(7) "changed"
+  ["q"]=>
+  int(2)
+  ["s"]=>
+  int(3)
+  ["t"]=>
+  &string(7) "changed"
+}
+grown: array(6) {
+  ["q"]=>
+  int(2)
+  ["s"]=>
+  int(3)
+  ["t"]=>
+  &string(7) "changed"
+  ["n"]=>
+  int(1)
+  [0]=>
+  int(2)
+  ["p"]=>
+  string(5) "again"
+}
+1 2 1 true 0 1 bda33c3d70e7bd9dfd99eac4bc0219d8
+0
+7 14 7 true 6 1 bad49353643e417655e36eefb13d84a5
+0
+8 16 8 true 7 1 7707c32ef3d679805102823b91961b25
+0
+9 18 9 true 8 1 64755906345cac095bfc88ab410b4dd0
+0
+16 32 16 true 15 1 60565497cc58f79e888cbe4e138fa2dc
+0
+17 34 17 true 16 1 21919645b3eb1b26dd0a73b385a6f401
+0
+100 200 100 true 99 1 671e6fc4998d7d250c4dc94a9b79df4e
+0
+~1
+unset
+~3
+~2
+end
+string(0) ""
+string(0) ""
+string(0) ""
+string(10) "piechanged"
+string(10) "piechanged"
+string(10) "piechanged"
+string(1) "a"
+string(1) "a"
+string(1) "a"
+string(1) "1"
+string(1) "1"
+string(1) "1"
+string(3) "1.5"
+string(3) "1.5"
+string(3) "1.5"
+string(0) ""
+string(0) ""
+string(0) ""
+string(1) "1"
+string(1) "1"
+string(1) "1"
+string(0) ""
+string(0) ""
+string(0) ""
+string(0) ""
+string(0) ""
+string(0) ""
+string(3) "a,b"
+string(2) "ab"
+string(2) "ab"
+string(10) "piechanged"
+string(10) "piechanged"
+string(10) "piechanged"
+string(1) "z"
+string(1) "z"
+string(1) "z"
+string(1) "r"
+string(1) "2"
+string(0) ""
+string(1) "b"
+string(2) "S!"
+
+Warning: Array to string conversion in merge.php on line 51
+string(5) "Array"
+Object of class stdClass could not be converted to string
+implode(): Argument #1 ($separator) must be of type string, array given
+implode(): Argument #2 ($array) must be of type ?array, string given

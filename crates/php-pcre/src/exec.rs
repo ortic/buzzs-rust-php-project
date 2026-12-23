@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use crate::cache::MatchConfig;
-use crate::ffi::{self, MatchContext, MatchData};
+use crate::ffi::{self, Acquired};
 use crate::regex::Regex;
 use crate::value::{Key, MatchArray, Value};
 use crate::{PREG_OFFSET_CAPTURE, PREG_UNMATCHED_AS_NULL};
@@ -20,25 +20,8 @@ pub(crate) struct Exec<'a> {
     /// matched in place of the subject by every [`Exec::run`] of the call.
     /// The offsets PCRE2 reports are the same, so the copy is invisible.
     padded: Option<Vec<u8>>,
-    md: std::mem::ManuallyDrop<MatchData>,
-    ctx: std::mem::ManuallyDrop<MatchContext>,
-    /// The context's limits and JIT flag, for its return to the pool.
-    limits: (u32, u32, bool),
+    with: Acquired,
     known_valid_utf8: bool,
-}
-
-impl Drop for Exec<'_> {
-    fn drop(&mut self) {
-        // SAFETY: both fields are taken exactly once, here, and never used
-        // again (the value is being dropped).
-        let (md, ctx) = unsafe {
-            (
-                std::mem::ManuallyDrop::take(&mut self.md),
-                std::mem::ManuallyDrop::take(&mut self.ctx),
-            )
-        };
-        ffi::release(md, ctx, self.limits);
-    }
 }
 
 impl<'a> Exec<'a> {
@@ -48,14 +31,12 @@ impl<'a> Exec<'a> {
     pub(crate) fn new(re: &'a Regex, cfg: &MatchConfig, subject: &'a [u8]) -> Option<Self> {
         let pairs = re.capture_count() + 1;
         let limits = (cfg.backtrack_limit, cfg.recursion_limit, cfg.jit);
-        let (md, ctx) = ffi::acquire(re.code(), pairs, limits)?;
+        let with = ffi::acquire(pairs, limits)?;
         Some(Self {
             re,
             subject,
             padded: ffi::ends_on_page_boundary(subject).then(|| ffi::padded_copy(subject)),
-            md: std::mem::ManuallyDrop::new(md),
-            ctx: std::mem::ManuallyDrop::new(ctx),
-            limits,
+            with,
             known_valid_utf8: cfg.known_valid_utf8,
         })
     }
@@ -87,10 +68,14 @@ impl<'a> Exec<'a> {
         // `php_pcre_match_impl`: a pattern with JIT code is matched by
         // `pcre2_jit_match()` when the only option is `PCRE2_NO_UTF_CHECK`.
         if options == ffi::PCRE2_NO_UTF_CHECK && self.re.is_jit() && start <= subject.len() {
-            return self.md.run_jit(self.re.code(), subject, start, &self.ctx);
+            return self
+                .with
+                .md
+                .run_jit(self.re.code(), subject, start, &self.with.ctx);
         }
-        self.md
-            .run(self.re.code(), subject, start, options, &self.ctx)
+        self.with
+            .md
+            .run(self.re.code(), subject, start, options, &self.with.ctx)
     }
 
     /// Plain follow-up match (subject already validated).
@@ -107,7 +92,7 @@ impl<'a> Exec<'a> {
     }
 
     pub(crate) fn ov(&self) -> &[usize] {
-        self.md.ovector()
+        self.with.md.ovector()
     }
 
     /// `(start, end)` of the whole match.
@@ -117,7 +102,12 @@ impl<'a> Exec<'a> {
     }
 
     pub(crate) fn mark(&self) -> Option<Vec<u8>> {
-        self.md.mark()
+        self.with.md.mark()
+    }
+
+    /// Whether the match has a `(*MARK)` name.
+    pub(crate) fn has_mark(&self) -> bool {
+        self.with.md.has_mark()
     }
 
     /// Bytes of the character at `pos` (`calculate_unit_length`).

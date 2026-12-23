@@ -5254,6 +5254,7 @@ impl HashTable {
     pub fn merge_first(&mut self, src: &HashTable) {
         // SAFETY: `src.used <= src.cap`.
         unsafe {
+            let done = self.append_string_keys(src);
             if src.flags & PACKED != 0 {
                 let slots = src.slots();
                 for i in 0..src.used {
@@ -5263,7 +5264,7 @@ impl HashTable {
                     }
                 }
             } else {
-                for i in 0..src.used {
+                for i in done..src.used {
                     let b = src.bucket(i);
                     let vp = ptr::from_ref(&(*b).val);
                     if (*vp).is_undef() {
@@ -5282,6 +5283,67 @@ impl HashTable {
                     }
                 }
             }
+        }
+    }
+
+    /// [`Self::merge_first`] up to the first integer key, into an empty
+    /// hash made for `src`: the buckets written one after the other
+    /// (`_zend_hash_append`), the counts once. The number of places of
+    /// `src` it saw to: none for anything else.
+    ///
+    /// # Safety
+    /// `src.used <= src.cap`, and the two tables are not the same.
+    #[inline]
+    unsafe fn append_string_keys(&mut self, src: &HashTable) -> u32 {
+        if (self.flags | src.flags) & PACKED != 0 || self.used != 0 {
+            return 0;
+        }
+        if self.cap == 0 {
+            self.hash_grow();
+        }
+        let n = src.used;
+        if n > self.cap {
+            return 0;
+        }
+        // SAFETY: the buckets below `src.used` are initialised, there is
+        // room for as many here, and what is written is counted at the end
+        // (nothing in between can panic or drop).
+        unsafe {
+            let mut seen = n;
+            let mut used = 0;
+            let mut counted_key = false;
+            for i in 0..n {
+                let from = src.bucket(i);
+                let vp = ptr::from_ref(&(*from).val);
+                if (*vp).is_undef() {
+                    continue;
+                }
+                let (key, h) = (*b_key(from), *b_h(from));
+                if key == 0 {
+                    seen = i;
+                    break;
+                }
+                if key & 3 == 0 {
+                    // (A counted string: its block starts with the count.)
+                    let rc = key as *mut u32;
+                    *rc = (*rc).wrapping_add(1);
+                    counted_key = true;
+                }
+                let to = self.bucket(used);
+                ptr::write(&raw mut (*to).val, dup_merge_val(vp));
+                let head = self.head(h as u32);
+                *b_next(to) = *head;
+                *b_h(to) = h;
+                *b_key(to) = key;
+                *head = used;
+                used += 1;
+            }
+            self.used = used;
+            self.count = used;
+            if counted_key {
+                self.flags &= !STATIC_KEYS;
+            }
+            seen
         }
     }
 

@@ -49,8 +49,8 @@ mod value;
 pub use cache::{pattern_hash, MatchConfig, Pcre, RegexCache, PCRE_CACHE_SIZE};
 pub use error::{CompileError, PregError};
 pub use matching::{
-    match_all, match_all_spans, match_first, match_one, match_one_spans, FirstMatch, MatchFailure,
-    MatchOutcome, MatchRef, MatchSpans,
+    flat_span, match_all, match_all_flat, match_all_spans, match_first, match_one, match_one_spans,
+    FirstMatch, MatchFailure, MatchOutcome, MatchRef, MatchSpans,
 };
 pub use regex::{parse_pattern, ParsedPattern, Regex};
 pub use replace::{

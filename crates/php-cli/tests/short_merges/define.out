@@ -1,0 +1,108 @@
+A => bool(true)
+A => 
+Warning: Constant A already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+a => bool(true)
+true => 
+Warning: Constant true already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+TRUE => 
+Warning: Constant TRUE already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+False => 
+Warning: Constant False already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+null => 
+Warning: Constant null already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+NULL => 
+Warning: Constant NULL already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+nul => bool(true)
+truely => bool(true)
+E_ALL => 
+Warning: Constant E_ALL already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+PHP_EOL => 
+Warning: Constant PHP_EOL already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+__COMPILER_HALT_OFFSET__ => 
+Warning: Constant __COMPILER_HALT_OFFSET__ already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+__compiler_halt_offset__ => bool(true)
+ => bool(true)
+with space => bool(true)
+1x => bool(true)
+\ => bool(true)
+\Lead => bool(true)
+N\S\C => bool(true)
+n\s\C => 
+Warning: Constant n\s\C already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+n\s\c => bool(true)
+N\true => bool(true)
+Space\Sub\LOCAL => 
+Warning: Constant space\sub\LOCAL already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+space\sub\LOCAL => 
+Warning: Constant space\sub\LOCAL already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+M_PI => 
+Warning: Constant M_PI already defined, this will be an error in PHP 9 in define.php on line 4
+bool(false)
+abc => bool(true)
+four => bool(true)
+fiver => bool(true)
+bool(true)
+bool(true)
+bool(true)
+int(1)
+int(1)
+int(3)
+int(1)
+bool(true)
+bool(true)
+bool(false)
+bool(false)
+
+Warning: Constant GEN_17 already defined, this will be an error in PHP 9 in define.php on line 9
+int(0)
+int(299)
+bool(false)
+bool(false)
+Array
+(
+    [Space\Sub\LOCAL] => 1
+    [A] => 1
+    [a] => 3
+    [nul] => 1
+    [truely] => 1
+    [__compiler_halt_offset__] => 1
+    [] => 1
+    [with space] => 1
+    [1x] => 1
+    [\] => 1
+    [\Lead] => 1
+    [N\S\C] => 1
+    [n\s\c] => 1
+    [N\true] => 1
+    [abc] => 1
+    [four] => 1
+    [fiver] => 1
+    [GEN_0] => 0
+    [GEN_1] => 1
+    [GEN_2] => 2
+    [GEN_3] => 3
+    [GEN_4] => 4
+    [GEN_5] => 5
+    [GEN_6] => 6
+    [GEN_7] => 7
+    [GEN_8] => 8
+    [GEN_9] => 9
+    [GEN_10] => 10
+    [GEN_11] => 11
+    [GEN_12] => 12
+)
+A => handler: Constant A already defined, this will be an error in PHP 9
+bool(false)
+C::D => define(): Argument #1 ($constant_name) cannot be a class constant

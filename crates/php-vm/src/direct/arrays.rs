@@ -301,6 +301,9 @@ pub(crate) fn array_merge(_vm: &Vm, args: &[&Value]) -> Option<Value> {
         if let Some(ret) = sa::merge::merge_two_shared(a, b) {
             return Some(Value::Array(ret.clone()));
         }
+        if !(a.is_packed() && b.is_packed()) {
+            return sa::merge::merge_two_mixed(a, b).map(Value::Array);
+        }
         if sa::merge::merges_as_lists([a.table(), b.table()].into_iter(), a.len() + b.len())
             && (a.is_empty() || a.is_without_holes())
             && (b.is_empty() || b.is_without_holes())

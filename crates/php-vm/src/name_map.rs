@@ -244,6 +244,12 @@ impl<V> NameMap<V> {
         self.push(hash, name, value);
         None
     }
+    /// Adds `name`, which the caller knows is not there.
+    pub fn insert_new(&mut self, name: ZStr, value: V) {
+        let hash = name.hash_value();
+        debug_assert!(self.find(&name, hash).is_none());
+        self.push(hash, name, value);
+    }
     /// Takes `name` out.
     pub fn remove<Q: NameQuery + ?Sized>(&mut self, name: &Q) -> Option<V> {
         let i = self.find(name, name.name_hash())?;

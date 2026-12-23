@@ -515,27 +515,44 @@ impl Vm {
     /// as the same one ([`Vm::find_global_constant`]). The "already
     /// defined" warning names the lowercased form, as php-src's key.
     pub(crate) fn declare_constant(&mut self, name: ZStr, v: Value) -> VmResult<bool> {
-        let short = name
-            .as_bytes()
-            .rsplit(|&c| c == b'\\')
-            .next()
-            .unwrap_or_default();
-        if short == b"_" {
-            self.deprecated("Calling a constant \"_\" is deprecated since 8.6")?;
-        } else if short.eq_ignore_ascii_case(b"let") {
-            self.deprecated("Calling a constant \"let\" is deprecated since 8.6")?;
-        } else if short.eq_ignore_ascii_case(b"is") {
-            self.deprecated("Calling a constant \"is\" is deprecated since 8.6")?;
+        let plain = !name.as_bytes().contains(&b'\\');
+        let short = if plain {
+            name.as_bytes()
+        } else {
+            name.as_bytes()
+                .rsplit(|&c| c == b'\\')
+                .next()
+                .unwrap_or_default()
+        };
+        // (`_`, `is`, `let`: no longer name comes into question.)
+        if short.len() <= 3 {
+            if short == b"_" {
+                self.deprecated("Calling a constant \"_\" is deprecated since 8.6")?;
+            } else if short.eq_ignore_ascii_case(b"let") {
+                self.deprecated("Calling a constant \"let\" is deprecated since 8.6")?;
+            } else if short.eq_ignore_ascii_case(b"is") {
+                self.deprecated("Calling a constant \"is\" is deprecated since 8.6")?;
+            }
         }
-        let key = constant_table_key(&name);
-        if self.find_global_constant(key.as_bytes()).is_some() {
+        let key = if plain {
+            name.clone()
+        } else {
+            constant_table_key(&name)
+        };
+        let known = if plain {
+            self.constants.contains_key(&name)
+                || (matches!(short.len(), 4 | 5) && self.find_special_constant(short).is_some())
+        } else {
+            self.find_global_constant(key.as_bytes()).is_some()
+        };
+        if known {
             self.warning(&format!(
                 "Constant {} already defined, this will be an error in PHP 9",
                 String::from_utf8_lossy(&constant_key(name.as_bytes()))
             ))?;
             return Ok(false);
         }
-        if key != name {
+        if !plain && key != name {
             self.const_names.insert(key.clone(), name.clone());
         }
         self.user_constants.push(key.clone());
@@ -546,7 +563,7 @@ impl Vm {
         php_runtime::ZStr::permanentize(&key);
         let (file, _) = self.current_location();
         self.const_files.insert(key.clone(), file);
-        self.constants.insert(key, v);
+        self.constants.insert_new(key, v);
         Ok(true)
     }
 

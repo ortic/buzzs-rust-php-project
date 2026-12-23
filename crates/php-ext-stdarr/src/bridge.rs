@@ -56,9 +56,14 @@ impl VmCallback {
     /// Resolves the callable at the first call.
     fn resolve(&mut self, vm: &mut Vm) -> RtResult<()> {
         self.state = CallbackState::Dynamic;
-        if needs_resolution(&self.cb) {
+        // The argument check may have resolved it already.
+        let checked = vm.take_checked_callable(&self.cb);
+        if let Some(call) = checked.filter(|_| !matches!(self.cb.kind(), Kind::Object(_))) {
+            self.cb = Value::Null;
+            self.state = settled(vm, call);
+        } else if needs_resolution(&self.cb) {
             match vm.resolve_callable(&self.cb) {
-                Ok(Ok(call)) => self.state = CallbackState::Prepared(call),
+                Ok(Ok(call)) => self.state = settled(vm, call),
                 // Not callable that way: the direct path reports it.
                 Ok(Err(_)) => {}
                 Err(t) => return Err(vm.runtime_error_from(t)),
@@ -68,10 +73,6 @@ impl VmCallback {
             // released as below.
             self.cb = Value::Null;
             self.state = CallbackState::Plain(plain);
-        } else if let Some(call) = vm.take_checked_callable(&self.cb) {
-            // The argument check already resolved this callable.
-            self.cb = Value::Null;
-            self.state = CallbackState::Prepared(call);
         } else {
             match vm.prepare_call_value(&self.cb) {
                 Ok(Some(call)) => {
@@ -79,7 +80,7 @@ impl VmCallback {
                     // callable value itself is no longer needed, so the
                     // callee sees the same refcounts as before caching.
                     self.cb = Value::Null;
-                    self.state = CallbackState::Prepared(call);
+                    self.state = settled(vm, call);
                 }
                 Ok(None) => {}
                 Err(t) => {
@@ -108,6 +109,15 @@ impl ArrayCallback<Vm> for VmCallback {
             _ => vm.call_value(&self.cb, args.iter_mut().map(std::mem::take).collect()),
         };
         r.map_err(|t| vm.runtime_error_from(t))
+    }
+}
+
+/// The state for a resolved call: one of a plain user function or method
+/// needs no pending call.
+fn settled(vm: &Vm, call: PendingCall) -> CallbackState {
+    match vm.plain_call_of(&call) {
+        Some(plain) => CallbackState::Plain(plain),
+        None => CallbackState::Prepared(call),
     }
 }
 
@@ -161,7 +171,7 @@ pub fn check_callable(
         Some(class) if vm.lookup_class(&class)?.is_none() => {
             format!("class \"{}\" not found", class.to_string_lossy())
         }
-        _ if vm.is_callable(value) => return Ok(()),
+        _ if vm.is_callable_kept(value) => return Ok(()),
         _ => vm.callable_error_message(value),
     };
     let label = if named {

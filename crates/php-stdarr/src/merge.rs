@@ -124,6 +124,22 @@ pub fn array_merge_tables(tables: &[&ZArray]) -> RtResult<ZArray> {
     Ok(ZArray::from_table(dest))
 }
 
+/// [`array_merge_tables`] of two arrays that are neither empty
+/// ([`merge_two_shared`]) nor both lists ([`merges_as_lists`]), which the
+/// caller has looked at. `None` when the result is too large or has no
+/// next index: [`array_merge_tables`] reports it.
+#[must_use]
+pub fn merge_two_mixed(a: &ZArray, b: &ZArray) -> Option<ZArray> {
+    let size = a.len() + b.len();
+    if size as u64 >= u64::from(HT_MAX_SIZE) {
+        return None;
+    }
+    let mut dest = merge_dest(a, size);
+    dest.merge_first(a);
+    dest.merge_next(b).ok()?;
+    Some(ZArray::from_table(dest))
+}
+
 /// `php_array_merge_recursive`.
 pub fn php_array_merge_recursive<C: RuntimeContext + ?Sized>(
     ctx: &mut C,

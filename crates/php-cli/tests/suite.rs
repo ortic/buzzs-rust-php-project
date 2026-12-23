@@ -829,3 +829,4 @@ mod own_callables_and_traces;
 mod pack_conversions;
 mod quick_includes;
 mod short_circuit_conditions;
+mod short_merges;

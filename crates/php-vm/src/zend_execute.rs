@@ -28375,6 +28375,16 @@ unsafe fn flf_implode_2(
     _: *const Value,
 ) -> Option<Value> {
     let (a, b) = unsafe { (&*p0, &*p1) };
+    if let (Some(_), Some(p)) = (a.as_str(), b.as_array()) {
+        // No piece, or one string: nothing is joined.
+        if p.len() <= 1 {
+            match p.values().next().map(Value::kind) {
+                None => return Some(Value::Str(ZStr::empty())),
+                Some(php_runtime::Kind::Str(s)) => return Some(Value::Str(s.clone())),
+                Some(_) => {}
+            }
+        }
+    }
     if !flf_budget_ok(&[a, b]) {
         return None;
     }

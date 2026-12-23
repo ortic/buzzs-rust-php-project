@@ -1,0 +1,55 @@
+123
+321
+123
+321123
+hid(2)
+hid(2)
+321
+gone after 2
+freed
+gone after 0
+freed empty
+gone after 0
+temporary
+stop
+usort(): Argument #2 ($callback) must be a valid callback, array callback must have exactly two members
+usort(): Argument #2 ($callback) must be a valid callback, class "No" not found
+usort(): Argument #2 ($callback) must be a valid callback, first array member is not a valid class name or object
+{"a":"a:1:u","b":{"0":"0:2:u","c":"c:3:u"}}
+["0:0:1:0:5","1:1:2:0:5"]
+{"0":3,"2":2}
+none(2)
+none(2)
+123
+aBcaBca<b>c
+astatic own:1caRbcaother:1c
+amagic:1cmagic:1RqR2xR2
+abcccbb
+preg_replace_callback(): Argument #2 ($callback) must be a valid callback, non-static method R::me() cannot be called statically
+preg_replace_callback(): Argument #2 ($callback) must be a valid callback, non-static method C::inst() cannot be called statically
+stop
+-1110
+{"x":["x",1,"u","W2",3],"y":["y",[2,3],"u","W2",3]}2
+{"x":["x",1,"none","W2",2],"y":[[0,2,"none","W2",2],[1,3,"none","W2",2]]}5
+[1,2]8
+["W2W0","W2W1"]
+["W2W0","W2W1"]
+[["W->trace2:-","array_walk2:74"]]
+[["W->trace2:-","array_walk2:75"]]
+[4,5,6]
+["211","100"]
+[2,3]
+W::typed(): Argument #1 ($v) must be of type int, string given
+#0 [internal function]: W->boom('q', 0)
+#1 callbacks.php(79): array_walk(Array, Array)
+#2 {main}
+array_walk(): Argument #2 ($callback) must be a valid callback, cannot access "parent" when current class scope has no parent
+
+Warning: W::on(): Argument #1 ($v) must be passed by reference, value given in callbacks.php on line 81
+
+Warning: W::on(): Argument #1 ($v) must be passed by reference, value given in callbacks.php on line 81
+[null,null]
+Warning: plain_ref(): Argument #1 ($v) must be passed by reference, value given in callbacks.php on line 81
+[null]
+{"2":1,"1":2,"0":3}
+[[1,1],[2,2]]

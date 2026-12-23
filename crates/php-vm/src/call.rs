@@ -3385,7 +3385,7 @@ impl Vm {
                 // (`zend_fcall_info_cache`): `call_user_func[_array]()`
                 // takes it instead of resolving the callable again, when
                 // resolving it cannot raise a callable deprecation.
-                if plain_callable(v) {
+                if plain_callable(v) || class_method_pair(v) {
                     self.checked_callable = Some((v.clone(), call));
                 }
                 return Ok(());
@@ -4398,6 +4398,44 @@ impl Vm {
         }
     }
 
+    /// The [`PlainClosure`] that calls what the resolved `call` does, when
+    /// that is a plain function or method (`$o->m()`, `C::m()`) on C's ops,
+    /// by-reference parameters allowed; `None` for anything else.
+    #[must_use]
+    pub fn plain_call_of(&self, call: &PendingCall) -> Option<PlainClosure> {
+        let Func::User(uf) = &call.func else {
+            return None;
+        };
+        if call.extra.is_some()
+            || call.closure.is_some()
+            || call.has_named
+            || call.is_ctor
+            || call.strict
+            || uf.flags & flags::DEPRECATED != 0
+            || uf.hook_prop.is_some()
+            || (uf.call_shape() <= crate::func::CallShape::NOT_PLAIN && !uf.plain_but_by_ref())
+        {
+            return None;
+        }
+        let oa = uf.zend_op_array()?;
+        let fast_this_word = match (&call.this, &call.called) {
+            (Some(o), _) => crate::zend_execute::obj_word(o),
+            (None, Some(c)) if oa.scope_lc.is_some() => crate::zend_execute::called_scope_word(c),
+            (None, None) if oa.scope_lc.is_none() => 0,
+            _ => return None,
+        };
+        Some(PlainClosure {
+            uf: Rc::clone(uf),
+            this: call.this.clone(),
+            scope: call.scope.clone(),
+            called: call.called.clone(),
+            closure: None,
+            fast_oa: std::ptr::from_ref(oa),
+            fast_this_word,
+            fast_has_this: call.this.is_some(),
+        })
+    }
+
     /// [`Vm::call_prepared`] of a [`PlainClosure`].
     pub fn call_plain(&mut self, call: &PlainClosure, args: &mut [Value]) -> VmResult<Value> {
         // Direct Zend-VM execution for pre-resolved plain closures/functions
@@ -4441,6 +4479,22 @@ impl Vm {
     pub fn take_checked_callable(&mut self, callable: &Value) -> Option<PendingCall> {
         let (v, call) = self.checked_callable.take()?;
         same_callable(&v, callable).then_some(call)
+    }
+
+    /// Whether `v` can be called, for a function that checks its callback
+    /// itself (`usort()`): the resolution is kept for
+    /// [`Vm::take_checked_callable`] when finding it again would give the
+    /// same without a deprecation, a class and a plain method name
+    /// (`['C', 'm']`) included. What the function does not take goes when
+    /// its call is over.
+    pub fn is_callable_kept(&mut self, v: &Value) -> bool {
+        let Ok(Ok(call)) = self.zend_is_callable(v, true) else {
+            return false;
+        };
+        if plain_callable(v) || class_method_pair(v) {
+            self.checked_callable = Some((v.clone(), call));
+        }
+        true
     }
 
     /// Calls a template from [`Vm::prepare_call_value`] (or
@@ -4962,6 +5016,25 @@ pub(crate) fn same_callable(a: &Value, b: &Value) -> bool {
         (Kind::Array(x), Kind::Array(y)) => php_runtime::ZArray::ptr_eq(x, y),
         _ => false,
     }
+}
+
+/// `['Class', 'method']` with the class by its name (not `self`, `parent`
+/// or `static`) and a method name without `::`.
+fn class_method_pair(v: &Value) -> bool {
+    let Kind::Array(a) = v.kind() else {
+        return false;
+    };
+    let at = |i| match a.get(&php_runtime::ArrayKey::Int(i)).map(Value::kind) {
+        Some(Kind::Str(s)) => Some(s.as_bytes()),
+        _ => None,
+    };
+    a.len() == 2
+        && at(0).is_some_and(|c| {
+            ![&b"self"[..], b"parent", b"static"]
+                .iter()
+                .any(|s| c.eq_ignore_ascii_case(s))
+        })
+        && at(1).is_some_and(|m| !m.contains(&b':'))
 }
 
 /// `v.clone()` with the scalar cases inline: the derived `Clone` of

@@ -787,6 +787,15 @@ impl Vm {
         object::internal::<ClosureData, _>(o, |d| d.clone())
     }
 
+    /// The call of `v` when it is a closure, which needs no check.
+    #[must_use]
+    pub fn closure_value_call(&self, v: &Value) -> Option<PendingCall> {
+        match v.kind() {
+            php_runtime::Kind::Object(o) => self.closure_call(o),
+            _ => None,
+        }
+    }
+
     /// A pending call for invoking a closure object. Built from a borrow of
     /// the closure's data: a copy would clone the bound variables and
     /// release the clones afterwards, which php-src never does here (a

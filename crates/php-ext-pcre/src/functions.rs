@@ -12,9 +12,9 @@ use php_vm::vm::PendingCall;
 use php_vm::Vm;
 
 use crate::convert::{
-    match_all_named_table, match_all_plain, match_all_plain_table, named_subpats_table,
-    named_subpats_table_with, split_spans_to_zarray, to_zarray, unnamed_subpats,
-    unnamed_subpats_table,
+    match_all_flat_table, match_all_named_table, match_all_plain, match_all_plain_table,
+    named_subpats_table, named_subpats_table_with, split_spans_to_zarray, to_zarray,
+    unnamed_subpats, unnamed_subpats_table,
 };
 use crate::memory;
 use crate::state;
@@ -418,6 +418,11 @@ fn in_place_all(re: &Regex, cfg: &MatchConfig, subject: &ZStr) -> Option<InPlace
     if !memory::match_all_fits(re, cfg, bytes) {
         return None;
     }
+    if re.name_count() == 0 {
+        if let Some(found) = in_place_all_flat(re, cfg, bytes) {
+            return Some(found);
+        }
+    }
     let spans = php_pcre::match_all_spans(re, cfg, bytes, true, 0, 0);
     if spans.warning().is_some() || !spans.is_recorded() || spans.has_marks() {
         return None;
@@ -444,6 +449,36 @@ fn in_place_all(re: &Regex, cfg: &MatchConfig, subject: &ZStr) -> Option<InPlace
         last_error: spans.last_error(),
         valid_utf8: spans.subject_valid_utf8(),
     })
+}
+
+thread_local! {
+    /// The offsets [`in_place_all_flat`] collects, kept between calls so
+    /// each one does not allocate its own.
+    static FLAT: Cell<Vec<usize>> = const { Cell::new(Vec::new()) };
+}
+
+/// [`in_place_all`] without named groups, for a result that certainly
+/// fits; `None` leaves the call to the general way.
+fn in_place_all_flat(re: &Regex, cfg: &MatchConfig, subject: &[u8]) -> Option<InPlace> {
+    let mut flat = FLAT.try_with(Cell::take).unwrap_or_default();
+    flat.clear();
+    let found = php_pcre::match_all_flat(re, cfg, subject, &mut flat)
+        .filter(|&(n, _)| memory::matches_fit_cheaply(n, re, subject.len()))
+        .map(|(n, error)| InPlace {
+            matches: match_all_flat_table(&flat, n, subject, re.capture_count() + 1, re.is_utf()),
+            result: if error == PregError::NoError {
+                Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
+            } else {
+                Value::Bool(false)
+            },
+            last_error: Some(error),
+            valid_utf8: error == PregError::NoError && re.is_utf(),
+        });
+    // A runaway result is not kept around.
+    if flat.capacity() <= 1 << 14 {
+        let _ = FLAT.try_with(|c| c.set(flat));
+    }
+    found
 }
 
 /// Stores `table` as the new value of the variable: into the old array's
@@ -867,6 +902,13 @@ fn preg_replace_callback_array(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 /// already rejected what does not resolve, unless resolving it again
 /// failed.
 fn resolve_callback(vm: &mut Vm, a: &Args, callback: &Value) -> VmResult<PendingCall> {
+    // What the `callable` check found, when nothing can differ.
+    if let Some(call) = vm.take_checked_callable(callback) {
+        return Ok(dynamic(call));
+    }
+    if let Some(call) = vm.closure_value_call(callback) {
+        return Ok(dynamic(call));
+    }
     match vm.resolve_callable(callback)? {
         Ok(call) => Ok(dynamic(call)),
         Err(reason) => Err(a.type_error(vm, 2, &format!("must be a valid callback, {reason}"))),

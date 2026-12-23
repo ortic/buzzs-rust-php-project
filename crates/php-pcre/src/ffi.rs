@@ -369,13 +369,15 @@ fn nonempty_ptr(bytes: &[u8]) -> *const u8 {
     }
 }
 
-/// The match context and match data of the last match that finished
-/// (php-src's `PCRE_G(mctx)` and `PCRE_G(mdata)`), kept together so that
-/// taking and returning them is one thread-local access each.
+/// The match data and match context every match of this thread uses in
+/// turn (php-src's `PCRE_G(mctx)` and `mdata`, with `mdata_used`).
 struct Pool {
-    /// With its limits and JIT flag.
-    ctx: Option<(u32, u32, bool, MatchContext)>,
-    /// Reused by a pattern with as many groups or fewer.
+    /// A match is running with them: `md` and `ctx` stay as they are.
+    busy: bool,
+    /// The context's limits and JIT flag.
+    limits: (u32, u32, bool),
+    ctx: Option<MatchContext>,
+    /// Used by every pattern with as many groups or fewer.
     md: Option<MatchData>,
 }
 
@@ -385,60 +387,96 @@ struct Pool {
 const MIN_POOLED_PAIRS: usize = 32;
 
 thread_local! {
-    static POOL: UnsafeCell<Pool> = const { UnsafeCell::new(Pool { ctx: None, md: None }) };
+    static POOL: UnsafeCell<Pool> = const {
+        UnsafeCell::new(Pool {
+            busy: false,
+            limits: (0, 0, false),
+            ctx: None,
+            md: None,
+        })
+    };
+}
+
+/// What a running match works with ([`acquire`]).
+pub(crate) struct Acquired {
+    /// Not dropped by themselves: [`Acquired`]'s drop frees its own ones,
+    /// the pool keeps its.
+    pub(crate) md: std::mem::ManuallyDrop<MatchData>,
+    pub(crate) ctx: std::mem::ManuallyDrop<MatchContext>,
+    pooled: bool,
 }
 
 /// Match data for a pattern of `pairs` pairs and a match context with
-/// `limits` (match limit, depth limit, JIT flag), from the pool when it
-/// holds fitting ones, made otherwise; hand them back with [`release`].
-/// A match started while another one runs (from a callback) makes its own.
-/// `None` on allocation failure.
-pub(crate) fn acquire(
-    _code: &Code,
-    pairs: usize,
-    limits: (u32, u32, bool),
-) -> Option<(MatchData, MatchContext)> {
-    let (md, ctx) = POOL.with(|cell| {
-        // SAFETY: thread-local `POOL` is only accessed inside `acquire` and
-        // `release`, neither of which can re-enter while holding `&mut Pool`.
+/// `limits` (match limit, depth limit, JIT flag): the pool's, unless a
+/// match is running with them (this one starts in its callback), which
+/// makes its own. `None` on allocation failure.
+#[inline]
+pub(crate) fn acquire(pairs: usize, limits: (u32, u32, bool)) -> Option<Acquired> {
+    POOL.with(|cell| {
+        // SAFETY: thread-local `POOL` is only accessed here, in `fill_pool`
+        // and in `Acquired::drop`, none of which runs inside another.
         let p = unsafe { &mut *cell.get() };
-        let md = p.md.take_if(|md| md.capacity >= pairs).map(|mut md| {
-            md.pairs = pairs;
-            md
-        });
-        let ctx = p
-            .ctx
-            .take_if(|c| (c.0, c.1, c.2) == limits)
-            .map(|(_, _, _, ctx)| ctx);
-        (md, ctx)
-    });
-    // (On an allocation failure what was taken is simply freed.)
-    let md = match md {
-        Some(md) => md,
-        None => MatchData::with_capacity(pairs)?,
-    };
-    let ctx = match ctx {
-        Some(ctx) => ctx,
-        None => MatchContext::new(limits.0, limits.1, limits.2)?,
-    };
-    Some((md, ctx))
+        if p.busy {
+            return Some(Acquired {
+                md: std::mem::ManuallyDrop::new(MatchData::with_capacity(pairs)?),
+                ctx: std::mem::ManuallyDrop::new(MatchContext::new(limits.0, limits.1, limits.2)?),
+                pooled: false,
+            });
+        }
+        if p.limits != limits || p.ctx.is_none() || p.md.as_ref().is_none_or(|m| m.capacity < pairs)
+        {
+            fill_pool(p, pairs, limits)?;
+        }
+        let (md, ctx) = (p.md.as_ref()?, p.ctx.as_ref()?);
+        // Second handles of the pool's blocks: it neither frees nor hands
+        // them out while `busy` is set, and these are never dropped.
+        let (md, ctx) = (
+            MatchData {
+                ptr: md.ptr,
+                pairs,
+                capacity: md.capacity,
+            },
+            MatchContext { ptr: ctx.ptr },
+        );
+        p.busy = true;
+        Some(Acquired {
+            md: std::mem::ManuallyDrop::new(md),
+            ctx: std::mem::ManuallyDrop::new(ctx),
+            pooled: true,
+        })
+    })
 }
 
-/// Hands what [`acquire`] returned back to the pool: the larger match
-/// data block is kept, and the context when the pool holds none (the rest
-/// are freed).
-pub(crate) fn release(md: MatchData, ctx: MatchContext, limits: (u32, u32, bool)) {
-    POOL.with(|cell| {
-        // SAFETY: as in `acquire`; dropping a replaced `MatchData` only calls
-        // `pcre2_match_data_free_8`, which cannot re-enter `POOL`.
-        let p = unsafe { &mut *cell.get() };
-        if p.md.as_ref().is_none_or(|old| old.capacity < md.capacity) {
-            p.md = Some(md);
+/// Makes what of the pool is missing, too small or has other limits.
+#[cold]
+#[inline(never)]
+fn fill_pool(p: &mut Pool, pairs: usize, limits: (u32, u32, bool)) -> Option<()> {
+    if p.md.as_ref().is_none_or(|m| m.capacity < pairs) {
+        p.md = Some(MatchData::with_capacity(pairs)?);
+    }
+    if p.ctx.is_none() || p.limits != limits {
+        p.ctx = Some(MatchContext::new(limits.0, limits.1, limits.2)?);
+        p.limits = limits;
+    }
+    Some(())
+}
+
+impl Drop for Acquired {
+    #[inline]
+    fn drop(&mut self) {
+        if self.pooled {
+            POOL.with(|cell| {
+                // SAFETY: as in `acquire`.
+                unsafe { (*cell.get()).busy = false };
+            });
+        } else {
+            // SAFETY: this match's own blocks, dropped once, here.
+            unsafe {
+                std::mem::ManuallyDrop::drop(&mut self.md);
+                std::mem::ManuallyDrop::drop(&mut self.ctx);
+            }
         }
-        if p.ctx.is_none() {
-            p.ctx = Some((limits.0, limits.1, limits.2, ctx));
-        }
-    });
+    }
 }
 
 /// Match data (ovector + mark) for one pattern: `pairs` pairs of offsets
@@ -540,6 +578,12 @@ impl MatchData {
             let p = sys::pcre2_get_ovector_pointer_8(self.ptr.as_ptr());
             std::slice::from_raw_parts(p, self.pairs * 2)
         }
+    }
+
+    /// The `(*MARK)` name of the last match, if any.
+    pub(crate) fn has_mark(&self) -> bool {
+        // SAFETY: ptr is valid match data.
+        !unsafe { sys::pcre2_get_mark_8(self.ptr.as_ptr()) }.is_null()
     }
 
     /// The `(*MARK)` name of the last match, if any.
