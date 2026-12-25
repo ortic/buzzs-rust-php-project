@@ -36,6 +36,29 @@ pub fn release_dropped_vm_objects() {
     crate::object::reset_store();
 }
 
+/// Lets go of a value the request owned. Under fast shutdown it is not
+/// destroyed: its blocks go with the request's heap, and the objects it
+/// holds are freed by the object store's pass (`zend_destroy_static_vars`
+/// and the static members are skipped by php-src's `fast_shutdown` too).
+#[inline]
+fn abandon<T>(v: T) {
+    if fast_shutdown() {
+        std::mem::forget(v);
+    } else {
+        drop(v);
+    }
+}
+
+/// Empties a function's static variables at the request's end.
+pub(crate) fn clear_statics(statics: &RefCell<Vec<Option<php_runtime::PhpRef>>>) {
+    let mut statics = statics.borrow_mut();
+    if fast_shutdown() {
+        statics.drain(..).for_each(std::mem::forget);
+    } else {
+        statics.clear();
+    }
+}
+
 /// A user class at the end of its request: what its static variables,
 /// static properties, constants, defaults and enum cases hold is dropped.
 fn clear_user_class(c: &crate::class::Class) {
@@ -46,13 +69,13 @@ fn clear_user_class(c: &crate::class::Class) {
             // Unrun methods' static variables are empty (`clear_function`).
             if let Func::User(u) = &m.func {
                 if u.code.was_used() {
-                    u.statics.borrow_mut().clear();
+                    clear_statics(&u.statics);
                 }
             }
         }
     }
     for p in &c.static_props {
-        *p.cell.borrow_mut() = Value::Null;
+        abandon(std::mem::replace(&mut *p.cell.borrow_mut(), Value::Null));
     }
     // Only what the request wrote: an untouched class keeps its pages
     // shared with the php-fpm master (see `ResetCell`).
@@ -91,7 +114,38 @@ fn reset_internal_class(c: &crate::class::Class) {
     c.enum_cases.clear_with(Default::default);
 }
 
+thread_local! {
+    /// The SAPI frees the request's heap at once after the reset
+    /// ([`Vm::set_fast_shutdown`]).
+    static FAST_SHUTDOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the request's heap is freed at once after the reset.
+pub(crate) fn fast_shutdown() -> bool {
+    FAST_SHUTDOWN.with(std::cell::Cell::get)
+}
+
 impl Vm {
+    /// Whether [`Vm::request_reset`] takes php-src's fast shutdown
+    /// (`zend_mm_shutdown` frees the request's heap at once, so
+    /// `shutdown_executor()` does not destroy the symbol table, the static
+    /// variables and members, nor the property values of live objects):
+    /// what it then leaves is abandoned, for a SAPI that calls
+    /// `php_memlimit::discard_request_heap()` right after the reset and
+    /// then [`Vm::after_heap_discard`]. Only sound on a thread with a
+    /// `php_memlimit::persistent_heap()`, where the request's heap holds
+    /// nothing but its values.
+    pub fn set_fast_shutdown(on: bool) {
+        FAST_SHUTDOWN.with(|f| f.set(on));
+    }
+
+    /// What [`Vm::request_reset`] leaves undone under
+    /// [`Vm::set_fast_shutdown`], once the request's heap is gone: the next
+    /// request's symbol table.
+    pub fn after_heap_discard(&mut self) {
+        self.globals = php_runtime::HashTable::with_capacity_mixed(64);
+    }
+
     /// Whether the class table holds no user class and no alias: it has
     /// the length the last full pass of [`Vm::request_reset`] left this
     /// VM's table with. A request only adds classes (a declaration, an
@@ -328,7 +382,7 @@ impl Vm {
             self.functions.retain_from(clean, |_, f| match f {
                 Func::User(u) => {
                     if u.code.was_used() {
-                        u.statics.borrow_mut().clear();
+                        clear_statics(&u.statics);
                     }
                     false
                 }
@@ -446,7 +500,14 @@ impl Vm {
         *self.const_deprecation_filter.borrow_mut() = (0, Vec::new());
 
         // 4. Superglobals: fresh symbol table.
-        self.globals = php_runtime::HashTable::with_capacity_mixed(64);
+        if FAST_SHUTDOWN.with(std::cell::Cell::get) {
+            // `fast_shutdown`: the symbol table is not destroyed, its
+            // blocks go with the request's heap; the next one's table is
+            // made once that heap is gone (`Vm::after_heap_discard`).
+            std::mem::forget(std::mem::take(&mut self.globals));
+        } else {
+            self.globals = php_runtime::HashTable::with_capacity_mixed(64);
+        }
         self.request_id = crate::vm::next_request_id();
 
         // 5. Autoloaders.
@@ -551,7 +612,9 @@ impl Vm {
         // (`gc_reset()`), without the roots those releases buffered.
         crate::object::free_object_storage();
         #[cfg(debug_assertions)]
-        crate::object::assert_none_left();
+        if !FAST_SHUTDOWN.with(std::cell::Cell::get) {
+            crate::object::assert_none_left();
+        }
         crate::gc::request_startup(self.ini.get_bool("zend.enable_gc"));
         crate::object::reset_store();
     }

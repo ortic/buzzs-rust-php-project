@@ -72,7 +72,8 @@
 )]
 #![allow(clippy::cast_possible_wrap, clippy::cast_sign_loss)]
 
-use std::alloc::{self, Layout};
+use php_memlimit::value_alloc as alloc;
+use std::alloc::Layout;
 use std::borrow::Cow;
 use std::cell::UnsafeCell;
 use std::cmp::Ordering;
@@ -2596,10 +2597,18 @@ fn lower_block_slow(s: &ZStr) -> ZStr {
             add_flags(p, F_LOWER);
             return s.clone();
         }
-        let q = new_block(len, F_LOWER | (flags_of(p) & F_VALID_UTF8));
+        // The lower-case twin of a string that is never freed is kept for
+        // it: it outlives the request, like the string.
+        let keep = !s.is_counted();
+        let flags = F_LOWER | (flags_of(p) & F_VALID_UTF8);
+        let q = if keep {
+            php_memlimit::outside_request(|| new_block(len, flags))
+        } else {
+            new_block(len, flags)
+        };
         area_lower(p.add(HDR), q.add(HDR), ar);
         let out = ZStr::from_block(q);
-        if !s.is_counted() {
+        if keep {
             lower_cache_put(p, &out);
         }
         out

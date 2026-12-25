@@ -27,7 +27,8 @@
 use crate::value::Value;
 #[allow(unused_imports)]
 use crate::value::{Kind, KindMut, Owned};
-use std::alloc::{self, Layout};
+use php_memlimit::value_alloc as alloc;
+use std::alloc::Layout;
 use std::any::Any;
 use std::cell::{Cell, UnsafeCell};
 use std::fmt;

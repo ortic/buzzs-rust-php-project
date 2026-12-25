@@ -356,11 +356,11 @@ impl EncodingCache {
 
 thread_local! {
     /// The keys of `iconv_get_encoding()`'s array, hashed once.
-    static ENCODING_KEYS: [ZStr; 3] = [
+    static ENCODING_KEYS: [ZStr; 3] = php_memlimit::outside_request(|| [
         ZStr::from("input_encoding"),
         ZStr::from("output_encoding"),
         ZStr::from("internal_encoding"),
-    ];
+    ]);
     static ENCODING_CACHE: std::cell::RefCell<EncodingCache> =
         const { std::cell::RefCell::new(EncodingCache {
             generation: u64::MAX,

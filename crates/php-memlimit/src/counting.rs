@@ -1429,6 +1429,38 @@ impl<A> CountingAlloc<A> {
         self.owner.load(Relaxed) == thread_token()
     }
 
+    /// Forgets every block of this allocator's heap and counts none as
+    /// live any more (the caller sees to `inner`'s blocks).
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the allocator, and no block it handed out
+    /// is read, written or freed afterwards.
+    pub unsafe fn discard(&self) {
+        // SAFETY: forwarded contract.
+        unsafe { self.heap.discard() };
+        self.owned.store(0, Relaxed);
+        self.shared.store(0, Relaxed);
+        self.huge.store(0, Relaxed);
+        self.big.store(0, Relaxed);
+        for slot in &self.uncounted_slots {
+            slot.store(0, Relaxed);
+        }
+        self.uncounted_used.store(0, Relaxed);
+        self.uncounted_bytes.store(0, Relaxed);
+    }
+
+    /// The heap's pages that still hold a live block or a free one not
+    /// yet [collected](Self::collect_heap) (0 for a thread that does not
+    /// own the heap).
+    pub fn heap_live_pages(&self) -> usize {
+        if !self.is_owner() {
+            return 0;
+        }
+        // SAFETY: the calling thread owns the heap.
+        unsafe { self.heap.live_pages() }
+    }
+
     /// Adds `size` live bytes, returning the new total; `owner` is
     /// [`is_owner`](Self::is_owner).
     #[inline]

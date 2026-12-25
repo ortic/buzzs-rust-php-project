@@ -650,7 +650,7 @@ impl Vm {
         let uncacheable = !is_eval && UNCACHEABLE_STREAM.with(|c| c.replace(false));
         if !is_eval && !uncacheable {
             if let Some(hook) = COMPILE_HOOK.with(|h| h.get()) {
-                return hook(self, src, filename, skip_shebang);
+                return php_memlimit::outside_request(|| hook(self, src, filename, skip_shebang));
             }
         }
         compile_log(
@@ -672,6 +672,21 @@ impl Vm {
     /// buffer is released before parsing and a large include is not held
     /// twice while its AST is alive.
     pub fn compile_source_default(
+        &mut self,
+        src: Rc<[u8]>,
+        filename: &ZStr,
+        is_eval: bool,
+        skip_shebang: bool,
+    ) -> VmResult<CompileOutcome> {
+        php_memlimit::outside_request(|| {
+            self.compile_source_default_inner(src, filename, is_eval, skip_shebang)
+        })
+    }
+
+    /// [`Vm::compile_source_default`], outside the request's heap.
+    // (`src` by value: the wrapper's argument, kept by the unit.)
+    #[allow(clippy::too_many_lines, clippy::needless_pass_by_value)]
+    fn compile_source_default_inner(
         &mut self,
         src: Rc<[u8]>,
         filename: &ZStr,
@@ -832,20 +847,21 @@ impl Vm {
             (None, Some(t)) => OtherFiles::Told(t.clone()),
             (None, None) => OtherFiles::Seen,
         };
-        let compiled = self
-            .compile_source_standalone(&program, &src, filename, &opts, for_cache, other_files)
-            .unwrap_or_else(|| {
-                let line = crate::zend_compile::unsupported_line();
-                Err(compiler::CompileError::new(
-                    format!(
-                        "Unsupported syntax in compiler ({}): {}",
-                        crate::zend_compile::unsupported_site(),
-                        crate::zend_compile::unsupported_what()
-                    ),
-                    line,
-                    Vec::new(),
-                ))
-            });
+        let compiled = php_memlimit::outside_request(|| {
+            self.compile_source_standalone(&program, &src, filename, &opts, for_cache, other_files)
+        })
+        .unwrap_or_else(|| {
+            let line = crate::zend_compile::unsupported_line();
+            Err(compiler::CompileError::new(
+                format!(
+                    "Unsupported syntax in compiler ({}): {}",
+                    crate::zend_compile::unsupported_site(),
+                    crate::zend_compile::unsupported_what()
+                ),
+                line,
+                Vec::new(),
+            ))
+        });
         drop(compiling);
         if let (Some(asked), Some(told)) = (asked_constants, told) {
             self.eval_asked = Some(evals::Asked {
@@ -3334,11 +3350,15 @@ impl Vm {
         let s = self.to_zstr(v)?;
         if kind == IncludeKind::Eval {
             let (file, line) = self.current_location();
-            let fname = ZStr::from_message(&format!(
-                "{}({}) : eval()'d code",
-                file.to_string_lossy(),
-                line
-            ));
+            // (A kept unit and the eval cache's key hold the name across
+            // requests: it is not a block of the request's heap.)
+            let fname = php_memlimit::outside_request(|| {
+                ZStr::from_message(&format!(
+                    "{}({}) : eval()'d code",
+                    file.to_string_lossy(),
+                    line
+                ))
+            });
             if let Some(unit) = self.kept_eval(s.as_bytes(), &fname) {
                 self.declare_hoisted(&unit)?;
                 self.push_include_frame(&unit, FrameKind::Eval, dst, None);
@@ -3469,7 +3489,8 @@ impl Vm {
             return self.include_failed(kind, kind_name, &s, dst);
         };
         use std::os::unix::ffi::OsStrExt;
-        let real_z = ZStr::from(opened_path(&path).as_os_str().as_bytes());
+        let real_z =
+            php_memlimit::outside_request(|| ZStr::from(opened_path(&path).as_os_str().as_bytes()));
         if matches!(kind, IncludeKind::IncludeOnce | IncludeKind::RequireOnce)
             && self.included_set.contains(&real_z)
         {
@@ -4501,7 +4522,7 @@ pub(crate) fn clear_function(f: &crate::func::UserFunction, keep: bool) {
     // `Code::mark_used`): without a run since the last clear they are
     // empty, and borrowing them would write to the function's page.
     if f.code.was_used() {
-        f.statics.borrow_mut().clear();
+        crate::reset::clear_statics(&f.statics);
     }
     f.code.clear_caches(keep);
     for p in &f.params {

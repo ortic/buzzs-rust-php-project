@@ -121,7 +121,7 @@ impl Vm {
         } else {
             ZStr::from(bytes)
         };
-        let lc = bare.to_ascii_lowercase();
+        let lc = php_memlimit::outside_request(|| bare.to_ascii_lowercase());
         let mut c = None;
         if Self::installing_is_empty() || !self.declare_installing(&lc)? {
             c = self.autoload(&bare, &lc)?;
@@ -207,6 +207,10 @@ impl Vm {
     /// registered or unregistered by a running loader: one added at the
     /// end is still called for this class, a removed one is skipped.
     fn run_class_loaders(&mut self, name: &ZStr, lc: &ZStr) -> VmResult<Option<Rc<Class>>> {
+        php_memlimit::inside_request(|| self.run_class_loaders_inner(name, lc))
+    }
+
+    fn run_class_loaders_inner(&mut self, name: &ZStr, lc: &ZStr) -> VmResult<Option<Rc<Class>>> {
         let mut pos = 0;
         while let Some(loader) = self.autoloaders.get(pos) {
             // The callable kept to find the loader again (`is_same`), the
@@ -1568,10 +1572,20 @@ impl Vm {
         Ok(())
     }
 
-    #[allow(clippy::too_many_lines)]
     /// Links a class; also returns the warnings recorded while linking
     /// (level, message, line), to be emitted after the class is declared.
     fn link_class(
+        &mut self,
+        decl: &Rc<ClassDecl>,
+        is_anon: bool,
+        guard: Option<LinkingGuard>,
+    ) -> VmResult<(Rc<Class>, Recorded)> {
+        php_memlimit::outside_request(|| self.link_class_inner(decl, is_anon, guard))
+    }
+
+    /// [`Vm::link_class`], with the request's values switched off.
+    #[allow(clippy::too_many_lines)]
+    fn link_class_inner(
         &mut self,
         decl: &Rc<ClassDecl>,
         is_anon: bool,
@@ -4268,7 +4282,7 @@ impl FreshState {
         // (`CompiledUnit::clear_runtime_caches`).
         for u in &self.trait_methods {
             if u.code.was_used() {
-                u.statics.borrow_mut().clear();
+                crate::reset::clear_statics(&u.statics);
             }
             u.code.clear_caches(false);
         }
@@ -4606,7 +4620,7 @@ impl Vm {
                 .is_none_or(|c| c.flags & cflags::INTERNAL == 0)
         });
         if keep {
-            if let Some(fresh) = FreshState::take(&cls) {
+            if let Some(fresh) = php_memlimit::outside_request(|| FreshState::take(&cls)) {
                 let entry = LinkedEntry {
                     decl: decl.clone(),
                     cls: cls.clone(),

@@ -1236,7 +1236,7 @@ fn execute_script_ex(vm: &mut Vm, src: &[u8], path: &[u8], named: bool) -> Resul
     } else {
         None
     };
-    let p = ZStr::from(path);
+    let p = php_memlimit::outside_request(|| ZStr::from(path));
     let r = vm.run_main(src, &p).and_then(|()| {
         if let Some(p) = ini_path(vm, "auto_append_file") {
             vm.include_file(&String::from_utf8_lossy(&p))?;

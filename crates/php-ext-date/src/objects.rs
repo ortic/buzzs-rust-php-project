@@ -220,7 +220,7 @@ const K_FROM_STRING: usize = 9;
 const K_DATE_STRING: usize = 10;
 
 thread_local! {
-    static KEYS: [ZStr; 11] = KEY_NAMES.map(ZStr::from);
+    static KEYS: [ZStr; 11] = php_memlimit::outside_request(|| KEY_NAMES.map(ZStr::from));
 }
 
 /// Sets the interval of a `DateInterval` object. Its fields are not

@@ -51,6 +51,10 @@ pub use huge_pages::{huge_pages_from_env, set_huge_pages};
 #[cfg(not(target_arch = "wasm32"))]
 pub use mimalloc::MiMalloc;
 pub use threads::{attach_thread, current, Attached, MiHeap, ThreadAlloc, MAX_THREADS};
+pub use threads::{
+    discard_request_heap, inside_request, is_outside_request, outside_request, persistent_heap,
+    value_alloc,
+};
 
 pub use counting::{
     fallible, uncounted, CountingAlloc, HardLimitHandler, HeapEvent, HeapObserver, PendingHook,
@@ -114,8 +118,8 @@ pub fn set_tracked(tracked: bool) {
 /// `alloc_globals_ctor`): tracked mode when `USE_ZEND_ALLOC` parses (like
 /// `ZEND_ATOL`) to 0 and `USE_TRACKED_ALLOC` to non-zero.
 pub fn tracked_from_env(use_zend_alloc: Option<&[u8]>, use_tracked_alloc: Option<&[u8]>) -> bool {
-    use_zend_alloc.is_some_and(|v| php_support::atol(v) == 0)
-        && use_tracked_alloc.is_some_and(|v| php_support::atol(v) != 0)
+    use_zend_alloc.is_some_and(|v| crate::limit::atol(v) == 0)
+        && use_tracked_alloc.is_some_and(|v| crate::limit::atol(v) != 0)
 }
 
 /// [`CountingAlloc::transient`] on the calling thread's allocator ([`current`]).
@@ -202,7 +206,13 @@ pub fn set_baseline() {
 /// php-src's persistent (`pemalloc`) tables. Wrap only the buffer
 /// operation (a `Vec`'s growth or release) in it.
 pub fn persistent<R>(f: impl FnOnce() -> R) -> R {
-    current().persistent(f)
+    outside_request(|| current().persistent(f))
+}
+
+/// [`CountingAlloc::heap_live_pages`] on the calling thread's allocator ([`current`]).
+pub fn request_heap_live_pages() -> usize {
+    current().collect_heap();
+    current().heap_live_pages()
 }
 
 /// The current soft limit of the calling thread's allocator (`None` =

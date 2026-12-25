@@ -130,6 +130,14 @@ pub(crate) fn trait_method_op_array(
     scope_lc: &[u8],
     owner: *const crate::func::UserFunction,
 ) -> Box<OpArray> {
+    php_memlimit::outside_request(|| trait_method_op_array_inner(base, scope_lc, owner))
+}
+
+fn trait_method_op_array_inner(
+    base: &OpArray,
+    scope_lc: &[u8],
+    owner: *const crate::func::UserFunction,
+) -> Box<OpArray> {
     // SAFETY: `owner` is the live function asking for its op array.
     let function_name = unsafe { (*owner).name.clone() };
     Box::new(OpArray {

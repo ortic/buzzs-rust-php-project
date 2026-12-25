@@ -303,6 +303,12 @@ impl ObjectData {
     /// Takes the object's [`ObjectExtra`] out of [`EXTRAS`] (its
     /// destruction).
     fn take_extra(&mut self) -> Option<Box<ObjectExtra>> {
+        self.take_extra_shared()
+    }
+
+    /// [`Self::take_extra`] of an object that is abandoned rather than
+    /// dropped (fast shutdown): nothing reads its extra afterwards.
+    fn take_extra_shared(&self) -> Option<Box<ObjectExtra>> {
         let f = self.flags.get();
         if f & oflags::EXTRA == 0 {
             return None;
@@ -1356,16 +1362,39 @@ pub(crate) fn free_object_storage() {
         let d = data(o);
         d.flags.set(d.flags.get() | oflags::DESTRUCTED);
     }
+    // `zend_objects_store_free_object_storage(.., fast_shutdown)`: an object
+    // whose whole state is its block (declared slots inline, perhaps a
+    // dynamic table) goes with the request's heap; only its hold on its
+    // class is given back.
+    let fast = crate::reset::fast_shutdown();
+    let plain = |d: &ObjectData| {
+        fast && d.flags.get() & (oflags::EXTRA | oflags::TAIL_STATE | oflags::INLINE_NATIVE) == 0
+            && d.slots.len() <= MAX_INLINE
+    };
     for o in live.iter().rev() {
         let d = data(o);
+        if plain(d) {
+            continue;
+        }
         // Everything is taken out before anything is released; the
         // objects themselves are freed once `live` goes.
-        let slots: Vec<Value> = d
-            .slots
-            .try_borrow_mut()
-            .map(|mut s| s.iter_mut().map(Value::take_undef).collect())
-            .unwrap_or_default();
-        let dynamic = d.dynamic.try_borrow_mut().ok().and_then(|mut t| t.take());
+        // (Fast shutdown: the property values go with the heap; only the
+        // native state below is released. Slots in a buffer of their own
+        // are released as ever.)
+        let keep_props = fast && d.slots.len() <= MAX_INLINE;
+        let slots: Vec<Value> = if keep_props {
+            Vec::new()
+        } else {
+            d.slots
+                .try_borrow_mut()
+                .map(|mut s| s.iter_mut().map(Value::take_undef).collect())
+                .unwrap_or_default()
+        };
+        let dynamic = if keep_props {
+            None
+        } else {
+            d.dynamic.try_borrow_mut().ok().and_then(|mut t| t.take())
+        };
         let (mut internal, lazy) = match d.extra() {
             Some(e) => (
                 e.internal.try_borrow_mut().ok().and_then(|mut t| t.take()),
@@ -1388,15 +1417,47 @@ pub(crate) fn free_object_storage() {
         }
         drop((slots, dynamic, internal, lazy));
     }
-    for r in &refs {
-        if let Some(r) = r.as_php_ref() {
-            r.set(Value::Null);
+    if fast {
+        // The buffered references and arrays are the heap's.
+        refs.into_iter().for_each(std::mem::forget);
+    } else {
+        for r in &refs {
+            if let Some(r) = r.as_php_ref() {
+                r.set(Value::Null);
+            }
         }
+        drop(refs);
     }
-    drop(refs);
-    drop(live);
+    if fast {
+        for o in live {
+            let d = data(&o);
+            // An object something abandoned still holds (a forgotten
+            // global, a static) is never dropped either: its entry in the
+            // side table would be found by the next request's object at
+            // the same address.
+            // One whose property values were kept above must not be
+            // dropped at all: its drop would release them, and through
+            // them objects abandoned here already.
+            if d.slots.len() <= MAX_INLINE || o.strong_count() > 1 {
+                drop(d.take_extra_shared());
+                // SAFETY: the object is never dropped (its count keeps
+                // the reference forgotten here) and its block is not read
+                // again before the heap is discarded, so its class is
+                // released exactly once.
+                unsafe { drop(std::ptr::read(&raw const d.class)) };
+                std::mem::forget(o);
+            }
+        }
+    } else {
+        drop(live);
+    }
     // The references the releases above buffered.
-    drop(php_runtime::ref_roots::take());
+    let late = php_runtime::ref_roots::take();
+    if fast {
+        late.into_iter().for_each(std::mem::forget);
+    } else {
+        drop(late);
+    }
 }
 
 /// Debug builds: nothing holds an object of the request that ends. One

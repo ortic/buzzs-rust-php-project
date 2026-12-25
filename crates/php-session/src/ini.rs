@@ -934,7 +934,8 @@ fn restore_entry(h: &mut dyn SessionHost, idx: usize, stage: IniStage) {
         return;
     }
     let orig = e.orig.clone().unwrap_or_default();
-    let ok = on_modify(h, idx, &orig, stage);
+    // (What a restore stores is the next request's: outside this one's heap.)
+    let ok = php_memlimit::outside_request(|| on_modify(h, idx, &orig, stage));
     if stage == IniStage::Runtime && !ok {
         return;
     }

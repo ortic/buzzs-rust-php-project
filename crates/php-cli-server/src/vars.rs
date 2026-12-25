@@ -944,7 +944,7 @@ pub fn populate(vm: &mut Vm, ctx: &RequestCtx, facts: &ServerFacts<'_>, auth: &A
                     server.make_mut().insert(ArrayKey::from_bytes(&k), v);
                 }
                 VarKind::Filtered => {
-                    filtered_keys.push(ZStr::from(k.as_slice()));
+                    filtered_keys.push(php_memlimit::outside_request(|| ZStr::from(k.as_slice())));
                     register_with(vm, &settings, &k, v, &mut server, false);
                 }
             }

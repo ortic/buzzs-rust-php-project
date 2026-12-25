@@ -533,13 +533,18 @@ impl PhpThread {
                 // request (`request_start`), the heap is given up before the
                 // request's teardown, whose frees then go to the remote
                 // lists, and is collected in full after every request.
-                let _heap = RequestHeap::take();
+                php_memlimit::persistent_heap();
                 // A preload script that fails ends the server at startup.
-                if let Err(status) = crate::sapi::preload_startup(&config) {
+                if let Err(status) =
+                    php_memlimit::outside_request(|| crate::sapi::preload_startup(&config))
+                {
                     std::process::exit(status);
                 }
-                let mut vm = crate::sapi::prepare_vm(&config);
+                let mut vm = php_memlimit::outside_request(|| crate::sapi::prepare_vm(&config));
                 let slot = vm.slot.clone();
+                let _heap = RequestHeap::take();
+                let fast = std::env::var_os("BUZZS_FAST_SHUTDOWN").is_some();
+                php_vm::Vm::set_fast_shutdown(fast);
                 let _ = ready_tx.send(());
                 while let Ok(job) = jrx.recv() {
                     let ctx = Rc::new(RequestCtx::new(job.request, job.stream, job.addr));
@@ -556,13 +561,23 @@ impl PhpThread {
                         break;
                     }
                     drop(ctx);
-                    used.request_reset();
-                    // What a large request took goes back; the blocks an
-                    // ordinary one freed stay for the next.
-                    php_memlimit::collect_at_request_end();
-                    // The reset discards every user declaration, the
-                    // preloaded ones too (php-src keeps them persistent).
-                    crate::sapi::install_preload(&mut used);
+                    ({
+                        used.request_reset();
+                        // What a large request took goes back; the blocks an
+                        // ordinary one freed stay for the next.
+                        php_memlimit::collect_at_request_end();
+                        // The reset discards every user declaration, the
+                        // preloaded ones too (php-src keeps them persistent).
+                        crate::sapi::install_preload(&mut used);
+                    });
+                    if fast {
+                        // SAFETY: the reset released what holds a value of
+                        // the request (or abandoned it, `Vm::set_fast_shutdown`),
+                        // and nothing kept across requests is allocated on the
+                        // request's heap (`php_memlimit::outside_request`).
+                        unsafe { php_memlimit::discard_request_heap() };
+                        used.after_heap_discard();
+                    }
                     vm = crate::sapi::PreparedVm {
                         vm: used,
                         slot: slot.clone(),

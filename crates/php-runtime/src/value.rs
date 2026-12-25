@@ -35,7 +35,8 @@ pub use crate::reference::PhpRef;
 
 use crate::array::ZArray;
 use crate::string::ZStr;
-use std::alloc::{self, Layout};
+use php_memlimit::value_alloc as alloc;
+use std::alloc::Layout;
 use std::any::{Any, TypeId};
 use std::cell::Cell;
 use std::fmt;

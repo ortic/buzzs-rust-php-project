@@ -42,7 +42,7 @@ fn direct_last_error_msg() -> Value {
                 if let Some(s) = &arr[idx] {
                     s.clone()
                 } else {
-                    let s = ZStr::from(err.code.message());
+                    let s = php_memlimit::outside_request(|| ZStr::from(err.code.message()));
                     arr[idx] = Some(s.clone());
                     s
                 }

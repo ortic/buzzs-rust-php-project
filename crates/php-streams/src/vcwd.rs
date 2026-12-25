@@ -179,6 +179,10 @@ fn cache_find_into(
 
 /// `realpath_cache_add()`.
 fn cache_add(path: &[u8], realpath: &[u8], is_dir: bool, t: i64, ttl: i64, limit: i64) {
+    php_memlimit::outside_request(|| cache_add_inner(path, realpath, is_dir, t, ttl, limit));
+}
+
+fn cache_add_inner(path: &[u8], realpath: &[u8], is_dir: bool, t: i64, ttl: i64, limit: i64) {
     let bucket = Bucket {
         key: cache_key(path),
         path: path.to_vec(),

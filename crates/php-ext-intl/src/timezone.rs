@@ -42,7 +42,8 @@ pub(crate) fn direct_call(vm: &Vm, op: u8, args: &[&Value]) -> Option<Value> {
                 return Some(Value::Str(v));
             }
             let ver = lib::tz_data_version().ok()?;
-            let z = ZStr::from(ver);
+            // (Kept across requests: not a block of the request's heap.)
+            let z = php_memlimit::outside_request(|| ZStr::from(ver));
             TZ_DATA_VERSION.with(|c| *c.borrow_mut() = Some(z.clone()));
             Some(Value::Str(z))
         }
@@ -290,7 +291,9 @@ fn get_tz_data_version(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let r = lib::tz_data_version();
     let v = str_result(vm, a, r, Value::Bool(false))?;
     if let Kind::Str(z) = v.kind() {
-        TZ_DATA_VERSION.with(|c| *c.borrow_mut() = Some(z.clone()));
+        // (Kept across requests: a copy outside the request's heap.)
+        let kept = php_memlimit::outside_request(|| ZStr::from(z.as_bytes()));
+        TZ_DATA_VERSION.with(|c| *c.borrow_mut() = Some(kept));
     }
     Ok(v)
 }

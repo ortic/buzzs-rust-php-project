@@ -200,8 +200,10 @@ pub(crate) fn timezone_abbreviations_list(_vm: &mut Vm, _a: &mut Args) -> VmResu
         static ABBREVIATIONS: std::cell::OnceCell<Value> = const { std::cell::OnceCell::new() };
     }
     Ok(ABBREVIATIONS.with(|c| {
-        c.get_or_init(|| to_php(&api::timezone_abbreviations_list()))
-            .clone()
+        c.get_or_init(|| {
+            php_memlimit::outside_request(|| to_php(&api::timezone_abbreviations_list()))
+        })
+        .clone()
     }))
 }
 

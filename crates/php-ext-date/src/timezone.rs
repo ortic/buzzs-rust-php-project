@@ -222,7 +222,7 @@ thread_local! {
     /// The `getLocation()` array of the last zone asked, with the zone it
     /// belongs to (the location of a loaded zone never changes).
     static LOCATION: RefCell<Option<(Arc<TzInfo>, ZArray)>> = const { RefCell::new(None) };
-    static LOCATION_KEYS: [ZStr; 4] = ["country_code", "latitude", "longitude", "comments"].map(ZStr::from);
+    static LOCATION_KEYS: [ZStr; 4] = php_memlimit::outside_request(|| ["country_code", "latitude", "longitude", "comments"].map(ZStr::from));
 }
 
 /// Forgets the cached location array (`RSHUTDOWN`).

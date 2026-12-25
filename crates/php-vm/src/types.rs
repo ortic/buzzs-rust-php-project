@@ -220,13 +220,15 @@ impl TypeDecl {
     #[inline(never)]
     fn init_class_refs(&self) -> &ClassRefs {
         self.lc_cache.get_or_init(|| {
-            Box::new(ClassRefs {
-                classes: self.classes.iter().map(ClassRef::from_name).collect(),
-                intersections: self
-                    .intersections
-                    .iter()
-                    .map(|group| group.iter().map(ClassRef::from_name).collect())
-                    .collect(),
+            php_memlimit::outside_request(|| {
+                Box::new(ClassRefs {
+                    classes: self.classes.iter().map(ClassRef::from_name).collect(),
+                    intersections: self
+                        .intersections
+                        .iter()
+                        .map(|group| group.iter().map(ClassRef::from_name).collect())
+                        .collect(),
+                })
             })
         })
     }

@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 php-runtime = { path = "../php-runtime" }
+php-memlimit = { path = "../php-memlimit", default-features = false }
 php-random = { path = "../php-random" }
 php-support = { path = "../php-support", default-features = false }
 libc = "0.2"

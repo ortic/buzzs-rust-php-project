@@ -12,7 +12,6 @@ zts = []
 
 [dependencies]
 libc = "0.2"
-php-support = { path = "../php-support", default-features = false }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # `local_dynamic_tls`: mimalloc's C code uses the local-dynamic TLS model

@@ -56,6 +56,18 @@ pub const MAX_THREADS: usize = 128;
 #[cfg(not(target_arch = "wasm32"))]
 unsafe extern "C" {
     fn mi_heap_new() -> *mut c_void;
+    fn mi_heap_visit_blocks(
+        heap: *const c_void,
+        visit_all_blocks: bool,
+        visitor: extern "C" fn(
+            *const c_void,
+            *const c_void,
+            *mut c_void,
+            usize,
+            *mut c_void,
+        ) -> bool,
+        arg: *mut c_void,
+    ) -> bool;
     fn mi_heap_main() -> *mut c_void;
     fn mi_heap_of(p: *const c_void) -> *mut c_void;
     fn mi_heap_malloc_aligned(heap: *mut c_void, size: usize, alignment: usize) -> *mut c_void;
@@ -79,13 +91,21 @@ unsafe extern "C" {
 pub struct MiHeap {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     heap: AtomicPtr<c_void>,
+    /// Live blocks of the allocator's own heap (the bin heap's chunks are
+    /// not among them: they come from mimalloc's main heap, so that
+    /// [`renew`](Self::renew) leaves them alone).
+    own_live: std::sync::atomic::AtomicUsize,
 }
+
+/// The alignment of the bin heap's chunks, which no other block has.
+const CHUNK_ALIGN: usize = 1 << 21;
 
 impl MiHeap {
     /// mimalloc's main heap (`mi_malloc`), as [`mimalloc::MiMalloc`].
     pub const fn main() -> Self {
         MiHeap {
             heap: AtomicPtr::new(ptr::null_mut()),
+            own_live: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -110,6 +130,49 @@ impl MiHeap {
             // One thread attaches a slot at a time, so no other heap races in.
             self.heap.store(h, Release);
             true
+        }
+    }
+
+    /// Frees every block left in this allocator's own heap.
+    ///
+    /// # Safety
+    ///
+    /// No block of the heap is used or freed afterwards.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[allow(clippy::items_after_statements)] // the visitor sits by its one use
+    unsafe fn renew(&self) {
+        // Nothing of the request is left in it: the heap stays.
+        if self.own_live.swap(0, Relaxed) == 0 {
+            return;
+        }
+        extern "C" fn collect(
+            _heap: *const c_void,
+            _area: *const c_void,
+            block: *mut c_void,
+            _size: usize,
+            arg: *mut c_void,
+        ) -> bool {
+            if !block.is_null() {
+                // SAFETY: `arg` is the `Vec` `renew` passes.
+                unsafe { (*arg.cast::<Vec<*mut c_void>>()).push(block) };
+            }
+            true
+        }
+        let h = self.heap.load(Relaxed);
+        if h.is_null() {
+            return;
+        }
+        // The blocks are listed first: freeing one while mimalloc walks its
+        // pages would change what it walks. (`mi_heap_destroy` and a new
+        // heap cost some 200,000 instructions a request.)
+        let mut left: Vec<*mut c_void> = Vec::new();
+        // SAFETY: `h` is this allocator's heap, used by this thread; the
+        // listed blocks are live and, by the contract, dead to the program.
+        unsafe {
+            mi_heap_visit_blocks(h, true, collect, (&raw mut left).cast());
+            for p in left {
+                mi_free(p);
+            }
         }
     }
 
@@ -138,9 +201,10 @@ unsafe impl GlobalAlloc for MiHeap {
             let h = self.heap.load(Relaxed);
             // SAFETY: as the impl comment says.
             unsafe {
-                if h.is_null() {
+                if h.is_null() || layout.align() >= CHUNK_ALIGN {
                     mi_malloc_aligned(layout.size(), layout.align()).cast()
                 } else {
+                    self.own_live.fetch_add(1, Relaxed);
                     mi_heap_malloc_aligned(h, layout.size(), layout.align()).cast()
                 }
             }
@@ -159,9 +223,10 @@ unsafe impl GlobalAlloc for MiHeap {
             let h = self.heap.load(Relaxed);
             // SAFETY: as the impl comment says.
             unsafe {
-                if h.is_null() {
+                if h.is_null() || layout.align() >= CHUNK_ALIGN {
                     mi_zalloc_aligned(layout.size(), layout.align()).cast()
                 } else {
+                    self.own_live.fetch_add(1, Relaxed);
                     mi_heap_zalloc_aligned(h, layout.size(), layout.align()).cast()
                 }
             }
@@ -177,7 +242,9 @@ unsafe impl GlobalAlloc for MiHeap {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let _ = layout;
+            if layout.align() < CHUNK_ALIGN && !self.heap.load(Relaxed).is_null() {
+                self.own_live.fetch_sub(1, Relaxed);
+            }
             // SAFETY: `ptr` is a live mimalloc block (contract).
             unsafe { mi_free(ptr.cast()) }
         }
@@ -216,6 +283,26 @@ static TAKEN: [AtomicBool; MAX_THREADS] = [const { AtomicBool::new(false) }; MAX
 /// and reallocations are routed to the block's owner.
 static THREADED: AtomicBool = AtomicBool::new(false);
 
+/// Whether [`ThreadAlloc`] is the process's global allocator: set by its
+/// first allocation (which no thread owns a heap for yet). A process with
+/// another one (a test binary) keeps its PHP values on that allocator too:
+/// [`value_alloc`] serves them from here only when this is set.
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// [`INSTALLED`].
+#[inline]
+fn installed() -> bool {
+    INSTALLED.load(Relaxed)
+}
+
+/// Notes that [`ThreadAlloc`] serves the process ([`INSTALLED`]).
+#[inline]
+fn note_installed() {
+    if !INSTALLED.load(Relaxed) {
+        INSTALLED.store(true, Relaxed);
+    }
+}
+
 thread_local! {
     /// The pool allocator the calling thread is attached to (an element
     /// of [`POOL`]), null for [`GLOBAL`]. Const-initialised and without a
@@ -238,6 +325,136 @@ thread_local! {
     /// for longer than one call ([`refresh_owned`]: an explicit bind,
     /// `request_start`, the end of observing, attaching) sets it after.
     static OWNED: Cell<*const CountingAlloc<MiHeap>> = const { Cell::new(NOT_OWNED) };
+}
+
+thread_local! {
+    /// The calling thread's allocator for what outlives a request
+    /// ([`persistent_heap`]), null without one.
+    static PERSISTENT: Cell<*const CountingAlloc<MiHeap>> = const { Cell::new(ptr::null()) };
+    /// What [`OWNED`] is outside [`outside_request`]: the request's
+    /// allocator while the thread owns it, else [`NOT_OWNED`].
+    static REQ_OWNED: Cell<*const CountingAlloc<MiHeap>> = const { Cell::new(NOT_OWNED) };
+    /// [`OWNED`] for the blocks of PHP values ([`value_alloc`]): the same
+    /// without a [`persistent_heap`]; with one, the request's allocator
+    /// (the persistent one inside [`outside_request`]) while `OWNED` is
+    /// the persistent one throughout.
+    static VALUE_OWNED: Cell<*const CountingAlloc<MiHeap>> = const { Cell::new(NOT_OWNED) };
+}
+
+/// Whether `home` (a chunk's allocator, not the one [`OWNED`] names) is the
+/// calling thread's other allocator, the request's or the persistent one:
+/// the thread owns both, so it frees the block itself.
+#[inline]
+fn other_own(home: *const CountingAlloc<MiHeap>) -> bool {
+    let p = PERSISTENT.with(Cell::get);
+    !p.is_null() && (ptr::eq(home, p) || ptr::eq(home, REQ_OWNED.with(Cell::get)))
+}
+
+/// Gives the calling thread a second allocator, with a heap of its own,
+/// for the blocks made inside [`outside_request`] (`pemalloc(.., 1)`
+/// against `emalloc`): the request heap then holds only what a request
+/// allocates. Whether the thread has one now. Not for attached threads.
+pub fn persistent_heap() -> bool {
+    if !PERSISTENT.with(Cell::get).is_null() {
+        return true;
+    }
+    // The request's allocator becomes one of the pool's, with a bin heap
+    // and a mimalloc heap of its own (large blocks too are then apart
+    // from everything else in the process); what outlives a request goes
+    // to `GLOBAL`, whose bin heap the thread takes as well.
+    let Some(attached) = attach_thread() else {
+        return false;
+    };
+    std::mem::forget(attached);
+    if !GLOBAL.bind_to_current_thread() {
+        return false;
+    }
+    PERSISTENT.with(|p| p.set(&raw const GLOBAL));
+    refresh_owned();
+    true
+}
+
+/// Runs `f` with the calling thread's new blocks served by its
+/// [`persistent_heap`] (nothing changes without one): what is made here
+/// to outlive the request does not sit among the request's blocks. One
+/// thread-local store each way; frees go to the heap that holds the block.
+pub fn outside_request<R>(f: impl FnOnce() -> R) -> R {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            if self.0 {
+                VALUE_OWNED.with(|o| o.set(REQ_OWNED.with(Cell::get)));
+            }
+        }
+    }
+    let p = PERSISTENT.with(Cell::get);
+    let entered = !p.is_null() && !ptr::eq(VALUE_OWNED.with(|o| o.replace(p)), p);
+    let _back = Back(entered);
+    f()
+}
+
+/// Runs `f`, code of the request, on the request's allocator again inside
+/// an [`outside_request`] scope (an autoloader run while a class is linked).
+pub fn inside_request<R>(f: impl FnOnce() -> R) -> R {
+    struct Back(*const CountingAlloc<MiHeap>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                VALUE_OWNED.with(|o| o.set(self.0));
+            }
+        }
+    }
+    let p = PERSISTENT.with(Cell::get);
+    let _back = if !p.is_null() && ptr::eq(VALUE_OWNED.with(Cell::get), p) {
+        VALUE_OWNED.with(|o| o.set(REQ_OWNED.with(Cell::get)));
+        Back(p)
+    } else {
+        Back(ptr::null())
+    };
+    f()
+}
+
+/// The end of a request for a thread with a [`persistent_heap`]: every
+/// block of the request's allocator is gone at once (`zend_mm_shutdown()`),
+/// the small ones with their pages, the others with their mimalloc heap.
+/// `false`, and nothing done, without the two heaps.
+///
+/// # Safety
+///
+/// No block of a PHP value made outside [`outside_request`] is read,
+/// written or freed afterwards.
+pub unsafe fn discard_request_heap() -> bool {
+    let (Some(a), false) = (attached(), PERSISTENT.with(Cell::get).is_null()) else {
+        return false;
+    };
+    if !a.is_owner() {
+        return false;
+    }
+    // SAFETY: forwarded contract; the thread owns `a`.
+    unsafe {
+        a.discard();
+        #[cfg(not(target_arch = "wasm32"))]
+        a.inner().renew();
+    }
+    true
+}
+
+/// Whether the calling thread is inside [`outside_request`].
+pub fn is_outside_request() -> bool {
+    let p = PERSISTENT.with(Cell::get);
+    !p.is_null() && ptr::eq(VALUE_OWNED.with(Cell::get), p)
+}
+
+/// The allocator that serves the calling thread now: the one [`OWNED`]
+/// names, else [`current`].
+#[inline]
+fn active() -> &'static CountingAlloc<MiHeap> {
+    let a = owned();
+    if ptr::eq(a, NOT_OWNED) {
+        return current();
+    }
+    // SAFETY: not `NOT_OWNED`, so a static allocator (`OWNED`'s invariant).
+    unsafe { &*a }
 }
 
 /// [`OWNED`] of a thread that owns no allocator `ThreadAlloc` serves it
@@ -263,7 +480,20 @@ pub(crate) fn refresh_owned() {
     } else {
         NOT_OWNED
     };
-    OWNED.with(|o| o.set(now));
+    REQ_OWNED.with(|o| o.set(now));
+    let p = PERSISTENT.with(Cell::get);
+    if p.is_null() {
+        OWNED.with(|o| o.set(now));
+        // (Not in a process this allocator does not serve: see `INSTALLED`.)
+        VALUE_OWNED.with(|o| o.set(if installed() { now } else { NOT_OWNED }));
+    } else {
+        OWNED.with(|o| o.set(p));
+        VALUE_OWNED.with(|o| {
+            if !ptr::eq(o.get(), p) {
+                o.set(now);
+            }
+        });
+    }
 }
 
 /// Clears the calling thread's [`OWNED`] if it is the allocator at
@@ -271,6 +501,16 @@ pub(crate) fn refresh_owned() {
 /// allocator's ownership is given up.
 pub(crate) fn forget_owned(alloc: *const u8) {
     OWNED.with(|o| {
+        if ptr::eq(o.get().cast::<u8>(), alloc) {
+            o.set(NOT_OWNED);
+        }
+    });
+    REQ_OWNED.with(|o| {
+        if ptr::eq(o.get().cast::<u8>(), alloc) {
+            o.set(NOT_OWNED);
+        }
+    });
+    VALUE_OWNED.with(|o| {
         if ptr::eq(o.get().cast::<u8>(), alloc) {
             o.set(NOT_OWNED);
         }
@@ -440,6 +680,7 @@ unsafe impl GlobalAlloc for ThreadAlloc {
             // allocator the calling thread owns (its invariant).
             return unsafe { (*a).alloc_owned(layout, false) };
         }
+        note_installed();
         // SAFETY: forwarded contract.
         unsafe { alloc_unowned(layout, false) }
     }
@@ -451,6 +692,7 @@ unsafe impl GlobalAlloc for ThreadAlloc {
             // SAFETY: as in `alloc`.
             return unsafe { (*a).alloc_owned(layout, true) };
         }
+        note_installed();
         // SAFETY: forwarded contract.
         unsafe { alloc_unowned(layout, true) }
     }
@@ -476,6 +718,9 @@ unsafe impl GlobalAlloc for ThreadAlloc {
                     unsafe { (*a).free_small_owned(ptr, info) };
                     return;
                 }
+                // SAFETY: forwarded contract; `home` and `info` are the
+                // block's.
+                return unsafe { dealloc_other(ptr, layout, info, home) };
             }
         }
         // SAFETY: forwarded contract.
@@ -484,53 +729,8 @@ unsafe impl GlobalAlloc for ThreadAlloc {
 
     #[inline]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        // As in `dealloc`: a small block of the heap the calling thread
-        // owns, resized to a small size, without the accounting layers.
-        if let Some(info) = heap::small_layout_info(layout) {
-            if heap::is_heap_block(ptr) {
-                // SAFETY: a block of a live heap chunk, held by the caller.
-                // (`home` is only compared, never read through.)
-                #[allow(clippy::cast_ptr_alignment)]
-                let home = unsafe { heap::chunk_home(ptr) }.cast::<CountingAlloc<MiHeap>>();
-                let a = owned();
-                if ptr::eq(home, a) {
-                    // SAFETY: `realloc`'s contract makes this a valid layout.
-                    let new_layout =
-                        unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
-                    // SAFETY: as in `dealloc`, `a` is the static allocator
-                    // the calling thread owns and `ptr` a live small block of
-                    // its heap of `layout`, whose info is `info`.
-                    let q =
-                        unsafe { (*a).realloc_small_owned(ptr, info, layout.size(), new_layout) };
-                    if !q.is_null() {
-                        return q;
-                    }
-                }
-            }
-        }
-        if !THREADED.load(Relaxed) {
-            // SAFETY: as in `dealloc_slow`.
-            return unsafe { GLOBAL.realloc(ptr, layout, new_size) };
-        }
-        let cur = current();
-        if owns(cur, ptr, layout) {
-            // SAFETY: `cur` served the block.
-            return unsafe { cur.realloc(ptr, layout, new_size) };
-        }
-        // Another thread's block: the new one is the calling thread's.
-        // SAFETY: `realloc`'s contract makes this a valid layout.
-        let new_layout = unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
-        // SAFETY: `new_layout` has a non-zero size (contract).
-        let q = unsafe { cur.alloc(new_layout) };
-        if !q.is_null() {
-            // SAFETY: both blocks are live and distinct and hold the bytes
-            // copied; the old one goes back to the allocator that served it.
-            unsafe {
-                ptr::copy_nonoverlapping(ptr, q, layout.size().min(new_size));
-                owner_of(ptr, layout).dealloc(ptr, layout);
-            }
-        }
-        q
+        // SAFETY: forwarded contract.
+        unsafe { realloc_on(owned(), ptr, layout, new_size) }
     }
 }
 
@@ -566,6 +766,195 @@ unsafe fn alloc_unowned(layout: Layout, zeroed: bool) -> *mut u8 {
 /// # Safety
 ///
 /// `GlobalAlloc::dealloc`'s contract, for a block [`ThreadAlloc`] served.
+/// `realloc` for a thread whose allocator of the block's kind is `a`
+/// ([`OWNED`] or [`VALUE_OWNED`]).
+///
+/// # Safety
+///
+/// `GlobalAlloc::realloc`'s contract; `a` is one of the two thread-locals'
+/// values.
+#[inline]
+unsafe fn realloc_on(
+    a: *const CountingAlloc<MiHeap>,
+    ptr: *mut u8,
+    layout: Layout,
+    new_size: usize,
+) -> *mut u8 {
+    // As in `dealloc`: a small block of the heap the calling thread
+    // owns, resized to a small size, without the accounting layers.
+    if let Some(info) = heap::small_layout_info(layout) {
+        if heap::is_heap_block(ptr) {
+            // SAFETY: a block of a live heap chunk, held by the caller.
+            // (`home` is only compared, never read through.)
+            #[allow(clippy::cast_ptr_alignment)]
+            let home = unsafe { heap::chunk_home(ptr) }.cast::<CountingAlloc<MiHeap>>();
+            if ptr::eq(home, a) {
+                // SAFETY: `realloc`'s contract makes this a valid layout.
+                let new_layout =
+                    unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
+                // SAFETY: as in `dealloc`, `a` is the static allocator
+                // the calling thread owns and `ptr` a live small block of
+                // its heap of `layout`, whose info is `info`.
+                let q = unsafe { (*a).realloc_small_owned(ptr, info, layout.size(), new_layout) };
+                if !q.is_null() {
+                    return q;
+                }
+            }
+        }
+    }
+    if !THREADED.load(Relaxed) {
+        // SAFETY: as in `dealloc_slow`.
+        return unsafe { GLOBAL.realloc(ptr, layout, new_size) };
+    }
+    let cur = if ptr::eq(a, NOT_OWNED) {
+        current()
+    } else {
+        // SAFETY: not `NOT_OWNED`, so a static allocator.
+        unsafe { &*a }
+    };
+    if owns(cur, ptr, layout) {
+        // SAFETY: `cur` served the block.
+        return unsafe { cur.realloc(ptr, layout, new_size) };
+    }
+    // Another thread's block: the new one is the calling thread's.
+    // SAFETY: `realloc`'s contract makes this a valid layout.
+    let new_layout = unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
+    // SAFETY: `new_layout` has a non-zero size (contract).
+    let q = unsafe { cur.alloc(new_layout) };
+    if !q.is_null() {
+        // SAFETY: both blocks are live and distinct and hold the bytes
+        // copied; the old one goes back to the allocator that served it.
+        unsafe {
+            ptr::copy_nonoverlapping(ptr, q, layout.size().min(new_size));
+            owner_of(ptr, layout).dealloc(ptr, layout);
+        }
+    }
+    q
+}
+
+/// The allocation functions for the blocks of PHP values (strings, arrays,
+/// objects, references), with `std::alloc`'s signatures: with a
+/// [`persistent_heap`] they come from the request's allocator, which then
+/// holds nothing else, and everything `GlobalAlloc` serves from the
+/// persistent one.
+pub mod value_alloc {
+    use super::{
+        alloc_unowned, dealloc_other, dealloc_slow, heap, installed, realloc_on, Cell,
+        CountingAlloc, Layout, MiHeap, NOT_OWNED, VALUE_OWNED,
+    };
+    pub use std::alloc::handle_alloc_error;
+    use std::ptr;
+
+    /// `std::alloc::alloc`.
+    ///
+    /// # Safety
+    ///
+    /// As `GlobalAlloc::alloc`.
+    #[inline]
+    pub unsafe fn alloc(layout: Layout) -> *mut u8 {
+        let a = VALUE_OWNED.with(Cell::get);
+        if !ptr::eq(a, NOT_OWNED) {
+            // SAFETY: forwarded contract; a static allocator the thread owns.
+            return unsafe { (*a).alloc_owned(layout, false) };
+        }
+        // SAFETY: forwarded contract.
+        unsafe { alloc_slow(layout) }
+    }
+
+    /// [`alloc`] on a thread that owns no heap for values: the process's
+    /// own allocator when [`super::ThreadAlloc`] is not it.
+    #[cold]
+    #[inline(never)]
+    unsafe fn alloc_slow(layout: Layout) -> *mut u8 {
+        if !installed() {
+            // SAFETY: forwarded contract.
+            return unsafe { std::alloc::alloc(layout) };
+        }
+        // SAFETY: forwarded contract.
+        unsafe { alloc_unowned(layout, false) }
+    }
+
+    /// [`dealloc`] of anything but a small block of one of the thread's
+    /// heaps.
+    #[inline(never)]
+    unsafe fn dealloc_rest(ptr: *mut u8, layout: Layout) {
+        if !installed() {
+            // SAFETY: forwarded contract; `alloc` took it from there.
+            return unsafe { std::alloc::dealloc(ptr, layout) };
+        }
+        // SAFETY: forwarded contract.
+        unsafe { dealloc_slow(ptr, layout) }
+    }
+
+    /// `std::alloc::dealloc`.
+    ///
+    /// # Safety
+    ///
+    /// As `GlobalAlloc::dealloc`.
+    #[inline]
+    pub unsafe fn dealloc(ptr: *mut u8, layout: Layout) {
+        if let Some(info) = heap::small_layout_info(layout) {
+            if heap::is_heap_block(ptr) {
+                // SAFETY: a block of a live heap chunk, held by the caller.
+                // (`home` is only compared, never read through.)
+                #[allow(clippy::cast_ptr_alignment)]
+                let home = unsafe { heap::chunk_home(ptr) }.cast::<CountingAlloc<MiHeap>>();
+                let a = VALUE_OWNED.with(Cell::get);
+                if ptr::eq(home, a) {
+                    // SAFETY: as in `ThreadAlloc::dealloc`.
+                    unsafe { (*a).free_small_owned(ptr, info) };
+                    return;
+                }
+                // SAFETY: forwarded contract.
+                return unsafe { dealloc_other(ptr, layout, info, home) };
+            }
+        }
+        // SAFETY: forwarded contract.
+        unsafe { dealloc_rest(ptr, layout) }
+    }
+
+    /// `std::alloc::realloc`.
+    ///
+    /// # Safety
+    ///
+    /// As `GlobalAlloc::realloc`.
+    #[inline]
+    pub unsafe fn realloc(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        if !installed() {
+            // SAFETY: forwarded contract; `alloc` took it from there.
+            return unsafe { std::alloc::realloc(ptr, layout, new_size) };
+        }
+        // SAFETY: forwarded contract.
+        unsafe { realloc_on(VALUE_OWNED.with(Cell::get), ptr, layout, new_size) }
+    }
+}
+
+/// [`ThreadAlloc`]'s `dealloc` of a small heap block whose chunk is not
+/// of the allocator [`OWNED`] names: the thread's other allocator (the
+/// request's inside [`outside_request`], the persistent one outside it)
+/// frees it on its own lists, anything else takes [`dealloc_slow`].
+///
+/// # Safety
+///
+/// `GlobalAlloc::dealloc`'s contract; `home` is [`heap::chunk_home`] of
+/// `ptr` and `info` its layout's size info.
+#[inline(never)]
+unsafe fn dealloc_other(
+    ptr: *mut u8,
+    layout: Layout,
+    info: u32,
+    home: *const CountingAlloc<MiHeap>,
+) {
+    if other_own(home) {
+        // SAFETY: `home` is a static allocator the calling thread owns;
+        // `ptr` a live small block of its heap of `layout`.
+        unsafe { (*home).free_small_owned(ptr, info) };
+        return;
+    }
+    // SAFETY: forwarded contract.
+    unsafe { dealloc_slow(ptr, layout) }
+}
+
 #[cold]
 #[inline(never)]
 unsafe fn dealloc_slow(ptr: *mut u8, layout: Layout) {
@@ -573,7 +962,7 @@ unsafe fn dealloc_slow(ptr: *mut u8, layout: Layout) {
         // SAFETY: every block is `GLOBAL`'s while no thread attached.
         return unsafe { GLOBAL.dealloc_general(ptr, layout) };
     }
-    let cur = current();
+    let cur = active();
     let owner = if owns(cur, ptr, layout) {
         cur
     } else {

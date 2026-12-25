@@ -331,10 +331,10 @@ fn hash_copy(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 thread_local! {
     // The algorithm lists never change, so each is built once and handed out
     // as a copy-on-write handle.
-    static ALGO_LISTS: [ZArray; 2] = [
+    static ALGO_LISTS: [ZArray; 2] = php_memlimit::outside_request(|| [
         ZArray::from_values(php_hash::hash_algos().into_iter().map(Value::string)),
         ZArray::from_values(php_hash::hash_hmac_algos().into_iter().map(Value::string)),
-    ];
+    ]);
 }
 
 fn hash_algos(_vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {

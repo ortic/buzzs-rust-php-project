@@ -488,10 +488,12 @@ const PARSE_URL_MAX: usize = 2048;
 thread_local! {
     /// The keys of `parse_url()`'s array, in the order the components are
     /// added, hashed once.
-    static URL_KEYS: [ZStr; 8] = [
-        "scheme", "host", "port", "user", "pass", "path", "query", "fragment",
-    ]
-    .map(ZStr::from);
+    static URL_KEYS: [ZStr; 8] = php_memlimit::outside_request(|| {
+        [
+            "scheme", "host", "port", "user", "pass", "path", "query", "fragment",
+        ]
+        .map(ZStr::from)
+    });
 }
 
 /// The array `parse_url()` returns: the present components in order,

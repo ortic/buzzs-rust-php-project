@@ -241,6 +241,30 @@ pub fn clamp_to_max_warning(value: u64, max: u64) -> String {
     )
 }
 
+/// `ZEND_ATOL` (`strtol(s, NULL, 10)`): leading white space, a sign, then
+/// digits; saturating.
+pub(crate) fn atol(v: &[u8]) -> i64 {
+    let mut i = 0;
+    while i < v.len() && matches!(v[i], b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r') {
+        i += 1;
+    }
+    let neg = i < v.len() && v[i] == b'-';
+    if i < v.len() && (v[i] == b'-' || v[i] == b'+') {
+        i += 1;
+    }
+    let mut n: i64 = 0;
+    while i < v.len() && v[i].is_ascii_digit() {
+        let d = i64::from(v[i] - b'0');
+        n = if neg {
+            n.saturating_mul(10).saturating_sub(d)
+        } else {
+            n.saturating_mul(10).saturating_add(d)
+        };
+        i += 1;
+    }
+    n
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

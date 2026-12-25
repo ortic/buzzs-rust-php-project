@@ -67,7 +67,8 @@ use crate::string::{self, ZStr};
 use crate::value::{addref_raw_n, drop_raw, ty, Slot, Value};
 #[allow(unused_imports)]
 use crate::value::{Kind, KindMut, Owned};
-use std::alloc::{self, Layout};
+use php_memlimit::value_alloc as alloc;
+use std::alloc::Layout;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt;
@@ -7424,12 +7425,16 @@ impl ZArray {
 
     #[inline]
     fn boxed(table: HashTable) -> ZArray {
-        let b = Box::new(ArrBox {
-            count: Cell::new(1),
-            gc: Cell::new(0),
-            table,
-        });
-        ZArray(NonNull::from(Box::leak(b)))
+        let b = arr_box_uninit();
+        // SAFETY: a fresh block of `ArrBox`'s layout, written whole.
+        unsafe {
+            b.as_ptr().write(ArrBox {
+                count: Cell::new(1),
+                gc: Cell::new(0),
+                table,
+            });
+        }
+        ZArray(b)
     }
 
     /// A new array holding `table`, even an empty one (`array_init`):
@@ -7667,12 +7672,16 @@ impl ZArray {
         debug_assert_eq!(out.used, out.count);
         debug_assert!(out.flags & STATIC_KEYS != 0);
         out.flags |= IMMUTABLE_LEAF;
-        let b = Box::new(ArrBox {
-            count: Cell::new(2),
-            gc: Cell::new(0),
-            table: out,
-        });
-        let raw = Box::leak(b) as *mut ArrBox;
+        let b = arr_box_uninit();
+        // SAFETY: a fresh block of `ArrBox`'s layout, written whole.
+        unsafe {
+            b.as_ptr().write(ArrBox {
+                count: Cell::new(2),
+                gc: Cell::new(0),
+                table: out,
+            });
+        }
+        let raw = b.as_ptr();
         // SAFETY: `raw` is 8-byte aligned and non-null, so `addr | IMMUTABLE_TAG` is non-null.
         let tagged = unsafe { NonNull::new_unchecked(raw.map_addr(|a| a | IMMUTABLE_TAG)) };
         Some(ZArray(tagged))
@@ -7758,15 +7767,15 @@ impl ZArray {
         let src = self.table();
         // `zend_array_dup`: the array's block first, the table copied into
         // it in place.
-        let mut b = Box::<ArrBox>::new_uninit();
-        let p = b.as_mut_ptr();
+        let b = arr_box_uninit();
+        let p = b.as_ptr();
         // SAFETY: every field of the block is written before it is assumed
         // initialised; `dup_into` writes the whole table.
         let new = unsafe {
             (&raw mut (*p).count).write(Cell::new(1));
             (&raw mut (*p).gc).write(Cell::new(0));
             src.dup_into(&raw mut (*p).table);
-            ZArray(NonNull::from(Box::leak(b.assume_init())))
+            ZArray(b)
         };
         if unexpected(src.has_iterators()) {
             let squeezed = !src.is_packed() && !src.is_without_holes();
@@ -8551,6 +8560,21 @@ impl WeakZArray {
         } else {
             None
         }
+    }
+}
+
+/// An array's block, uninitialised: a value's block (`emalloc(sizeof(zend_array))`),
+/// freed by `free_array_with`.
+#[inline]
+fn arr_box_uninit() -> NonNull<ArrBox> {
+    let layout = Layout::new::<ArrBox>();
+    // SAFETY: `ArrBox` is not zero-sized.
+    // (The allocator returns a block aligned for `layout`.)
+    #[allow(clippy::cast_ptr_alignment)]
+    let p = unsafe { alloc::alloc(layout) }.cast::<ArrBox>();
+    match NonNull::new(p) {
+        Some(p) => p,
+        None => alloc::handle_alloc_error(layout),
     }
 }
 

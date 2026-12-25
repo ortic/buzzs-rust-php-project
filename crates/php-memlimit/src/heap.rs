@@ -1071,6 +1071,47 @@ impl Heap {
     /// # Safety
     ///
     /// The calling thread owns the heap.
+    /// `zend_mm_shutdown()` that keeps the chunks: every block is forgotten,
+    /// every page free again, the bins empty.
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the heap, and no block it handed out is
+    /// read, written or freed afterwards.
+    #[allow(clippy::cast_possible_truncation)] // page counts of a chunk
+    pub(crate) unsafe fn discard(&self) {
+        for bin in 0..BINS {
+            self.free[bin].store(ptr::null_mut(), Relaxed);
+            self.remote[bin].swap(ptr::null_mut(), std::sync::atomic::Ordering::AcqRel);
+        }
+        let mut chunk = self.first.load(Relaxed);
+        while !chunk.is_null() {
+            // SAFETY: `chunk` is a live chunk of this heap's list.
+            unsafe {
+                if (*chunk).free_pages as usize != USABLE_PAGES {
+                    (*chunk).free_pages = USABLE_PAGES as u32;
+                    (*chunk).free_tail = FIRST_PAGE as u32;
+                    (*chunk).free_map = [0; BITMAP_WORDS];
+                    (*chunk).map = [0; PAGES];
+                    (*chunk).free_map[0] = (1u64 << FIRST_PAGE) - 1;
+                    (*chunk).map[0] = lrun(FIRST_PAGE);
+                }
+                chunk = (*chunk).next;
+            }
+        }
+        self.current.store(self.first.load(Relaxed), Relaxed);
+    }
+
+    pub(crate) unsafe fn live_pages(&self) -> usize {
+        // SAFETY: forwarded contract.
+        unsafe { self.used_pages() }.saturating_sub(self.chunks() * (PAGES - USABLE_PAGES))
+    }
+
+    /// The pages in use, the chunks' headers among them.
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the heap.
     unsafe fn used_pages(&self) -> usize {
         let mut used = 0;
         let mut chunk = self.first.load(Relaxed);

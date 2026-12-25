@@ -534,6 +534,7 @@ impl Extension for Filter {
             };
         }
         m.on_request_startup(request_startup);
+        m.on_request_shutdown(request_shutdown);
         php_vm::ext::set_filter_has_var_hook(direct_has_var);
         m.ini(IniDirective::new(
             "filter.default",
@@ -563,4 +564,10 @@ impl Extension for Filter {
             .function_static("filter_list(): array", filter_list)
             .function_static("filter_id(string $name): int|false", filter_id);
     }
+}
+
+/// `PHP_RSHUTDOWN_FUNCTION(filter)`: the request's raw input arrays are
+/// freed with the request.
+fn request_shutdown(_vm: &mut Vm) {
+    INPUTS.with(|i| *i.borrow_mut() = None);
 }
