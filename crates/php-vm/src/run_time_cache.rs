@@ -41,6 +41,19 @@ impl RunTimeCache {
         Layout::array::<u64>(slots + 1).expect("a run-time cache's size")
     }
 
+    /// Empties the first `n` slots, without a look at how many there are:
+    /// the number is on a line nothing else may need.
+    ///
+    /// # Safety
+    /// The cache has `n` slots.
+    #[inline]
+    pub(crate) unsafe fn clear_first(&self, n: usize) {
+        for i in 0..n {
+            // SAFETY: the caller's.
+            unsafe { self.0.add(i).as_ref().set(0) };
+        }
+    }
+
     #[inline]
     #[allow(clippy::cast_possible_truncation)] // a `usize` was put there
     fn slots(&self) -> usize {

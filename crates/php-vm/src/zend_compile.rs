@@ -9516,7 +9516,13 @@ impl ZendCompile {
             let o = &mut self.ops[at];
             (o.op1_type, o.op1) = (IS_UNUSED, t);
         }
-        let slot = self.alloc_cache_slot();
+        // (The class a literal names stays while it is declared:
+        // `Class::declared_in`.)
+        let slot = if class_node.is_some() {
+            self.alloc_kept_slots(1)
+        } else {
+            self.alloc_cache_slot()
+        };
         let r = self.get_temporary_variable();
         {
             // (`zend_emit_op_tmp`: the object a `TMP`, GH-20628.)
@@ -9943,17 +9949,16 @@ impl ZendCompile {
             ClassNode::Name(n) => {
                 let lit = self.add_literal(Value::Str(ZStr::from(&n[..])));
                 self.add_literal(Value::Str(ZStr::from(n.to_ascii_lowercase())));
-                let slot = self.alloc_cache_slot();
-                if const_method_str {
-                    self.alloc_cache_slot();
-                }
+                let slot = if const_method_str {
+                    self.alloc_kept_slots(2)
+                } else {
+                    self.alloc_cache_slot()
+                };
                 ((IS_CONST, lit), slot)
             }
             ClassNode::Fetch(t) => {
                 let slot = if const_method_str {
-                    let s = self.alloc_cache_slot();
-                    self.alloc_cache_slot();
-                    s
+                    self.alloc_kept_slots(2)
                 } else {
                     0
                 };
@@ -10124,8 +10129,7 @@ impl ZendCompile {
         } else {
             let mlit = self.add_literal(Value::Str(ZStr::from(method)));
             self.add_literal(Value::Str(ZStr::from(mlc)));
-            let slot = self.alloc_cache_slot();
-            self.alloc_cache_slot();
+            let slot = self.alloc_kept_slots(2);
             ((IS_CONST, mlit), slot)
         };
         {
@@ -14529,8 +14533,9 @@ const KEPT_SLOT: u32 = 1 << 31;
 /// have kept ones. (An `OP_DATA` has those of its `ZEND_ASSIGN_OBJ_OP`.)
 fn kept_slot_of(o: &mut ZendOp) -> Option<&mut u32> {
     match o.opcode {
-        op::INIT_METHOD_CALL | op::INIT_FCALL => Some(&mut o.result),
+        op::INIT_METHOD_CALL | op::INIT_FCALL | op::INIT_STATIC_METHOD_CALL => Some(&mut o.result),
         op::INIT_NS_FCALL_BY_NAME => Some(&mut o.op1),
+        op::NEW => Some(&mut o.op2),
         op::FETCH_OBJ_R
         | op::FETCH_OBJ_W
         | op::FETCH_OBJ_RW

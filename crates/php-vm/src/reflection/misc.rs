@@ -1505,6 +1505,7 @@ pub(crate) fn register_hook_type(vm: &mut Vm) {
         }
         let magic: Magic = crate::classlink::build_magic(&methods);
         Class {
+            declared_in: std::cell::Cell::new(0),
             name: name.clone(),
             lc_name: ZStr::from("propertyhooktype"),
             flags: cflags::INTERNAL | cflags::ENUM | cflags::FINAL | cflags::NO_NEW,

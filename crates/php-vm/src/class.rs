@@ -763,8 +763,11 @@ pub struct Class {
     // found by its name and instantiated;
     /// Name (case preserved).
     pub name: ZStr,
-    /// Lower-case name.
-    pub lc_name: ZStr,
+    /// The request (`Vm::cache_epoch`) in which the class was last seen in
+    /// the class table under its own name: what a site that kept the class
+    /// its literal named in an earlier request asks before it takes it
+    /// (`zend_execute`'s `declared_now`). 0 when it left the table.
+    pub declared_in: Cell<usize>,
     /// Flags (`cflags`).
     pub flags: u32,
     /// Internal class kind.
@@ -806,6 +809,8 @@ pub struct Class {
     // the methods the engine calls (the constructor, the destructor);
     /// Magic methods.
     pub magic: Magic,
+    /// Lower-case name.
+    pub lc_name: ZStr,
     // and what fewer ask for.
     /// All interfaces implemented (direct and inherited), each once.
     pub interfaces: Vec<Rc<Class>>,
