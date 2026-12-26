@@ -544,6 +544,7 @@ impl Vm {
         // goes through `request_startup` (php-server's warm VM does not).
         crate::zend_execute::next_request_epoch();
         self.cache_epoch = crate::zend_execute::request_epoch();
+        self.classes.epoch = self.cache_epoch;
         // (What the run-time caches keep of earlier requests.)
         self.kept_caches.activate(self.internal_fn_gen);
         self.hot_left = jit_templates::countdown();

@@ -15,6 +15,9 @@
 //! earlier request without running the file (`Vm::hand_out_kept`): some
 //! never change, some do, and some requests declare another class of the
 //! name, a parent's or an interface's too, before the loader is asked.
+//! And sites that name a class (`new Name`, `Name::m()`) or a keyword
+//! (`self::`, `parent::`, `static::`), whose name is another class, an
+//! alias or nothing in the next request (`Class::declared_in`).
 //! And requests that end with hundreds of objects alive, held in every
 //! way there is (`object::empty_objects`): the next one starts afresh.
 //! Expected: `/usr/bin/php8.5 -n -d memory_limit=1G -S` with the same
@@ -135,5 +138,13 @@ fn kept_sites_answer_for_classes_handed_out_to_a_loader() {
 fn objects_alive_at_the_end_go_with_their_request() {
     for env in WAYS {
         requests_answer_as_in_php("kept_objects", &[1, 2, 1, 1], env);
+    }
+}
+
+#[test]
+fn kept_sites_ask_again_what_a_class_name_stands_for() {
+    let versions = [1, 1, 2, 2, 3, 3, 4, 1, 5, 5, 2, 5, 4, 5, 1, 3, 1, 1];
+    for env in WAYS {
+        requests_answer_as_in_php("kept_named", &versions, env);
     }
 }

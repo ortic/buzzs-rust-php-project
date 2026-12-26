@@ -433,9 +433,17 @@ pub fn attach_arg_info(
     let ops = unsafe {
         std::slice::from_raw_parts_mut(oa.block.ops().as_ptr().cast_mut(), oa.block.ops().len())
     };
-    for o in ops.iter_mut().filter(|o| o.opcode == op::RECV) {
+    for o in ops.iter_mut() {
+        let of_literal = o.opcode == op::RECV_INIT && o.op2_type == IS_CONST;
+        if o.opcode != op::RECV && !of_literal {
+            continue;
+        }
         if let Some(t) = params.get(o.op1 as usize - 1).and_then(|p| p.ty.as_ref()) {
-            o.op2 = may_be_mask(t);
+            if of_literal {
+                o.extended_value = may_be_mask(t);
+            } else {
+                o.op2 = may_be_mask(t);
+            }
         }
     }
 }
@@ -7042,9 +7050,10 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
                     .cast::<u8>()
                     .add((*opline).op2 as usize)
                     .cast::<usize>();
-                if *cache == 0 {
+                if !declared_now(vm, *cache) {
                     let c = lookup_class_literal(vm, opline, (*opline).op1)?;
                     *cache = std::rc::Rc::as_ptr(&c) as usize;
+                    settle_class_name(ex, opline, (*opline).op1, &c);
                     c
                 } else {
                     class_of_var(cache.cast::<Value>())
@@ -12205,7 +12214,7 @@ unsafe fn settle_method(
     vm: &Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
-    cls: &crate::class::Class,
+    cls: &std::rc::Rc<crate::class::Class>,
 ) {
     // SAFETY: the caller's; a method name literal has its lower case after
     // it.
@@ -12216,6 +12225,14 @@ unsafe fn settle_method(
         }
         if cls.hooks.as_ref().is_some_and(|h| h.get_method.is_some()) {
             void_kept(oa);
+            return;
+        }
+        // (What the memo has for every scope is public, and no ancestor has a
+        // private one: [`remember_method`].)
+        let known = (*rt_constant(opline, (*opline).op2).add(1))
+            .as_str()
+            .and_then(|lc| vm.method_memo.get(cls, lc));
+        if known.is_some_and(|e| e.has(crate::lookup_memo::ANY_SCOPE)) {
             return;
         }
         settle_kept(ex, cls, vm.scope_ptr(), || {
@@ -14668,6 +14685,99 @@ unsafe fn zend_fetch_class_constant_handler(
     }
 }
 
+/// Whether `word`, the class a site keeps for the class name its literal
+/// is ([`settle_class_name`]), is what the name stands for now: it is in
+/// the class table under its own name, seen there in this request. (0, an
+/// empty slot, is not. A slot of an earlier request may have a class that
+/// is gone: its memory is held, `crate::kept_cache`, and says so.)
+///
+/// # Safety
+/// `word` is of a run-time cache slot of the request's generation.
+#[inline(always)]
+unsafe fn declared_now(vm: &Vm, word: usize) -> bool {
+    // SAFETY: the caller's; a cell of an integer, which dropping the class
+    // leaves as it is.
+    word != 0
+        && unsafe { (*(word as *const crate::class::Class)).declared_in.get() } == vm.cache_epoch
+}
+
+/// Settles whether the class `cls` that the class name operand `at` of
+/// `opline` was found to name stays at the site for the next requests: not
+/// when the name is an alias, which is declared apart from its class.
+///
+/// # Safety
+/// `ex` is the live frame of the running op `opline`, `at` a class name
+/// literal of it.
+#[inline]
+unsafe fn settle_class_name(
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    at: u32,
+    cls: &crate::class::Class,
+) {
+    // SAFETY: the caller's; a class name literal has its key after it.
+    unsafe {
+        let own = (*rt_constant(opline, at).add(1))
+            .as_str()
+            .is_some_and(|lc| *lc == cls.lc_name);
+        if !own {
+            void_kept(running_op_array(ex));
+        }
+    }
+}
+
+/// Settles whether what an `INIT_STATIC_METHOD_CALL` of a literal method
+/// name on `self`, `parent`, `static` or a named class (`t1`) just took
+/// into its kept slots, class `cls` and its method, stays for the next
+/// requests: the class by [`settle_class_name`] (a keyword's is compared at
+/// each call), the method as [`settle_kept`] says. A static call finds the
+/// class's own entry whoever asks, so a public one is everybody's; and a
+/// protected one that `parent::` found is any scope's with that parent.
+///
+/// # Safety
+/// As [`settle_class_name`].
+#[inline]
+unsafe fn settle_static_method(
+    vm: &Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    cls: &std::rc::Rc<crate::class::Class>,
+    t1: u8,
+) {
+    use crate::func::flags;
+    // SAFETY: the caller's; a method name literal has its key after it.
+    unsafe {
+        if t1 == IS_VAR {
+            return; // (Not kept slots.)
+        }
+        if t1 == IS_CONST {
+            settle_class_name(ex, opline, (*opline).op1, cls);
+        }
+        if running_op_array(ex).kept_from.get() >= KEPT_VOID {
+            return;
+        }
+        let by_parent = t1 == IS_UNUSED && (*opline).op1 & 0x0f == ZEND_FETCH_CLASS_PARENT_RT;
+        let scope = if vm.fake_scope.is_none() {
+            frame_scope_ptr(vm, ex)
+        } else {
+            None
+        };
+        let lc = (*rt_constant(opline, (*opline).op2).add(1)).as_str();
+        // (What the memo has for every scope is public: [`remember_method`].)
+        let known = lc.and_then(|lc| vm.method_memo.get(cls, lc));
+        if known.is_some_and(|e| e.has(crate::lookup_memo::ANY_SCOPE)) {
+            return;
+        }
+        settle_kept(ex, cls, scope, || {
+            let visibility = lc
+                .and_then(|lc| cls.methods.get(lc))
+                .map(|m| m.visibility());
+            visibility == Some(flags::PUBLIC)
+                || (by_parent && scope.is_some() && visibility == Some(flags::PROTECTED))
+        });
+    }
+}
+
 /// The class a class name literal names (`zend_fetch_class_by_name` with
 /// the literal's key): looked up by its second literal, the name in lower
 /// case (`zend_add_class_name_literal`), else autoloaded or an error.
@@ -14683,8 +14793,17 @@ unsafe fn lookup_class_literal(
     // SAFETY: the caller's; a class name literal has its key after it.
     unsafe {
         let lit = rt_constant(opline, at);
-        if let Some(c) = (*lit.add(1)).as_str().and_then(|lc| vm.class_by_key(lc)) {
-            return Ok(c);
+        if let Some(lc) = (*lit.add(1)).as_str() {
+            if let Some(c) = vm.class_by_key(lc) {
+                // (One an earlier request or the VM's start declared; an
+                // internal one is always there.)
+                if c.declared_in.get() != vm.cache_epoch
+                    && (c.flags & crate::class::cflags::INTERNAL != 0 || *lc == c.lc_name)
+                {
+                    c.declared_in.set(vm.cache_epoch);
+                }
+                return Ok(c);
+            }
         }
         let name = (*lit).as_str().cloned().unwrap_or_else(ZStr::empty);
         vm.lookup_class_or_error(&name)
@@ -15231,7 +15350,7 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
             .cast::<u8>()
             .add((*opline).result as usize)
             .cast::<usize>();
-        if T1 == IS_CONST && by_name && *cache != 0 && *cache.add(1) & SITE_TAGS == 0 {
+        if T1 == IS_CONST && by_name && declared_now(vm, *cache) && *cache.add(1) & SITE_TAGS == 0 {
             let oa = &*(*cache.add(1) as *const OpArray);
             return push_static_call_frame(vm, ex, opline, oa, *cache as u64, false);
         }
@@ -15319,6 +15438,7 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
                     std::rc::Rc::as_ptr(&cls) as usize
                 };
                 *cache.add(1) = oa as usize | usize::from(this.1);
+                settle_static_method(vm, ex, opline, &cls, T1);
                 let oa = &*oa;
                 return push_static_call_frame(vm, ex, opline, oa, this.0, this.1);
             }
@@ -15461,6 +15581,7 @@ unsafe fn zend_init_static_method_call_general(
                     {
                         *cache = std::rc::Rc::as_ptr(cls) as usize;
                         *cache.add(1) = std::ptr::from_ref::<OpArray>(oa) as usize | 1;
+                        settle_static_method(vm, ex, opline, cls, t1);
                     }
                     return push_static_call_frame(vm, ex, opline, oa, obj_word(this), true);
                 }
@@ -15470,12 +15591,14 @@ unsafe fn zend_init_static_method_call_general(
                     if t1 == IS_CONST && by_name && !cls.is_trait() {
                         *cache = called_scope_word(called) as usize;
                         *cache.add(1) = std::ptr::from_ref::<OpArray>(oa) as usize;
+                        settle_static_method(vm, ex, opline, called, t1);
                     } else if by_name
                         && (t1 == IS_UNUSED || (t1 == IS_VAR && std::rc::Rc::ptr_eq(called, cls)))
                         && !cls.is_trait()
                     {
                         *cache = std::rc::Rc::as_ptr(cls) as usize;
                         *cache.add(1) = std::ptr::from_ref::<OpArray>(oa) as usize;
+                        settle_static_method(vm, ex, opline, cls, t1);
                     }
                     return push_static_call_frame(
                         vm,
@@ -15501,6 +15624,8 @@ unsafe fn zend_init_static_method_call_general(
                 if keep && frame_this(ex).is_some_and(|t| php_runtime::Obj::ptr_eq(t, &o)) {
                     *cache = std::rc::Rc::as_ptr(cls) as usize;
                     *cache.add(1) = rec as usize | 3;
+                    settle_builtin_method(ex, rec);
+                    settle_static_method(vm, ex, opline, cls, t1);
                 }
                 push_method_rec_frame(vm, ex, o, rec, argc);
                 return next(opline);
@@ -15512,6 +15637,8 @@ unsafe fn zend_init_static_method_call_general(
             {
                 *cache = std::rc::Rc::as_ptr(cls) as usize;
                 *cache.add(1) = rec as usize | 2;
+                settle_builtin_method(ex, rec);
+                settle_static_method(vm, ex, opline, cls, t1);
             }
             // `EX(This)`: the called scope (`Z_CE`).
             let called = called_scope_word(pending.called.as_ref().unwrap_or(cls));
@@ -23912,17 +24039,12 @@ unsafe fn zend_recv_init_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *con
         if arg_num > (*ex).num_args() {
             ptr::write(param, (*rt_constant(opline, (*opline).op2)).clone());
         }
-        let oa: &OpArray = &*(*ex).func.cast::<OpArray>();
-        if oa.has_type_hints {
-            // `ZEND_TYPE_CONTAINS_CODE` first, as `zend_verify_recv_arg_type`.
-            let passes = oa.arg_info.get(arg_num as usize - 1).is_some_and(|p| {
-                p.ty.as_ref()
-                    .is_none_or(|t| may_be_mask(t) >> (*param).ty() & 1 != 0)
-            });
-            if !passes {
-                (*ex).opline = opline.cast();
-                verify_recv_arg_type(vm, ex, arg_num, param)?;
-            }
+        // `ZEND_TYPE_CONTAINS_CODE` first, as `zend_verify_recv_arg_type`: the
+        // mask is in the op (every type's for an untyped parameter), where
+        // the parameter's `arg_info` is a cache line of its own.
+        if (*opline).extended_value >> (*param).ty() & 1 == 0 {
+            (*ex).opline = opline.cast();
+            verify_recv_arg_type(vm, ex, arg_num, param)?;
         }
         next(opline)
     }
@@ -26650,11 +26772,17 @@ impl OpBody for New {
             (*ex).opline = opline.cast();
             {
                 let raw = if (*opline).op1_type == IS_CONST {
-                    *(*ex)
+                    let word = *(*ex)
                         .run_time_cache
                         .cast::<u8>()
                         .add((*opline).op2 as usize)
-                        .cast::<usize>()
+                        .cast::<usize>();
+                    // (Perhaps an earlier request's.)
+                    if declared_now(vm, word) {
+                        word
+                    } else {
+                        0
+                    }
                 } else if (*opline).op1_type == IS_UNUSED {
                     if vm.fake_scope.is_none() {
                         fetched_class_ptr(ex, (*opline).op1 & 0x0f)
@@ -26726,12 +26854,15 @@ impl OpBody for NewFull {
                     .cast::<u8>()
                     .add((*opline).op2 as usize)
                     .cast::<usize>();
-                if *cache == 0 {
+                if !declared_now(vm, *cache) {
                     (*ex).opline = opline.cast();
                     let c = lookup_class_literal(vm, opline, (*opline).op1)?;
                     // (The class table keeps the class.)
                     *cache = std::rc::Rc::as_ptr(&c) as usize;
-                    return Ok(Flow::Tail(tc::<New> as Handler));
+                    settle_class_name(ex, opline, (*opline).op1, &c);
+                    if declared_now(vm, *cache) {
+                        return Ok(Flow::Tail(tc::<New> as Handler));
+                    }
                 }
             }
             zend_new_handler(vm, ex, opline)
@@ -28866,7 +28997,8 @@ impl<const T1: u8> OpBody for InitStaticMethodCall<T1> {
                     .add((*opline).result as usize)
                     .cast::<usize>();
                 let cached_ce = *cache;
-                if cached_ce != 0 {
+                // (A named class's word is perhaps an earlier request's.)
+                if cached_ce != 0 && (T1 != IS_CONST || declared_now(vm, cached_ce)) {
                     let w1 = *cache.add(1);
                     // Bit 1: a builtin method's record, no op array (the
                     // full handler begins its call).
@@ -36988,13 +37120,13 @@ fn reset_run_time_cache(oa: &OpArray, e: usize) -> bool {
     // (Entries of the thread's last activated VM only.)
     let same = e == request_epoch() && oa.cache_epoch.get() >= crate::kept_cache::since();
     let from = oa.kept_from.get();
-    let clear = if same && from < KEPT_VOID {
-        usize::from(from)
+    if same && from < KEPT_VOID {
+        // SAFETY: the kept slots are behind that many others.
+        unsafe { oa.cache.clear_first(usize::from(from)) };
     } else {
-        oa.cache.len()
-    };
-    for c in oa.cache.iter().take(clear) {
-        c.set(0);
+        for c in oa.cache.iter() {
+            c.set(0);
+        }
     }
     if from != NO_KEPT {
         oa.kept_from.set(from & !KEPT_VOID);
@@ -37005,7 +37137,7 @@ fn reset_run_time_cache(oa: &OpArray, e: usize) -> bool {
 }
 
 /// [`reset_run_time_cache`] of function `oa`, whose frame `ex` is about to
-/// run. Its scope is found again where the object it is called on shows it:
+/// run. Its scope is found again where the object or the class it is called on shows it:
 /// the class it was in an earlier request, when the object is of that class
 /// or a direct subclass. (An object's class is declared in this request, and
 /// so are its ancestors, each under its name: the class of the scope's name
@@ -37020,14 +37152,20 @@ unsafe fn first_call_in_request(oa: &OpArray, e: usize, ex: *mut ExecuteData) {
     let same = reset_run_time_cache(oa, e);
     // SAFETY: the caller's; a frame's `This` of an object's type holds one.
     unsafe {
-        if scope != 0 && same && (*ex).this.type_info & 0xff == u32::from(ty::OBJECT) {
-            let o = &*ptr::addr_of!((*ex).this.word).cast::<php_runtime::Obj>();
-            let cls = crate::object::class_of(o);
-            if std::rc::Rc::as_ptr(cls) as usize == scope
-                || cls
-                    .parent
-                    .as_ref()
-                    .is_some_and(|p| std::rc::Rc::as_ptr(p) as usize == scope)
+        if scope != 0 && same {
+            let cls = if (*ex).this.type_info & 0xff == u32::from(ty::OBJECT) {
+                let o = &*ptr::addr_of!((*ex).this.word).cast::<php_runtime::Obj>();
+                std::rc::Rc::as_ptr(crate::object::class_of(o))
+            } else {
+                // (The called scope of a static method, or 0.)
+                (*ex).this.word as *const crate::class::Class
+            };
+            if cls as usize == scope
+                || (!cls.is_null()
+                    && (*cls)
+                        .parent
+                        .as_ref()
+                        .is_some_and(|p| std::rc::Rc::as_ptr(p) as usize == scope))
             {
                 oa.scope_ptr.set(scope);
             }

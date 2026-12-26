@@ -4225,6 +4225,7 @@ fn build_class(
         methods,
         method_order,
         reflection_methods: std::cell::OnceCell::new(),
+        declared_in: std::cell::Cell::new(0),
         implicit_abstract: std::cell::OnceCell::new(),
         magic,
         defaults: crate::class::ResetCell::new(None),

@@ -1,0 +1,306 @@
+== request 1: v=1
+things: Thing one Thing
+twice: Thing st1-0 Thing; Thing st1-1 Thing; Thing st1-2 Thing; 
+gone: gone1 1 gone1 2
+hidden: h1
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: Stamp 2020-01
+abstracts: Abs abs 1
+defaults: [1,null,[1],2,"x"]
+things: Thing one Thing
+hidden: h1
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 2: v=1
+things: Thing one Thing
+twice: Thing st1-0 Thing; Thing st1-1 Thing; Thing st1-2 Thing; 
+gone: gone1 1 gone1 2
+hidden: h1
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: Stamp 2020-01
+abstracts: Abs abs 1
+defaults: [1,null,[1],2,"x"]
+things: Thing one Thing
+hidden: h1
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 3: v=2
+things: [load Thing]Other other 5
+twice: Other sto-0 Other; Other sto-1 Other; Other sto-2 Other; 
+gone: magic gone 1 magic gone 2
+hidden: magic hidden 
+instance: Error: Non-static method Other::show() cannot be called statically in sites.php:28
+dated: DateTimeImmutable 2020-01
+abstracts: Error: Cannot instantiate enum Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Other other 5
+hidden: magic hidden 
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Other::show() cannot be called statically in sites.php:33
+late: sub [load Late1]Error: Class "Late1" not found in main.php:45
+== request 4: v=2
+things: [load Thing]Other other 5
+twice: Other sto-0 Other; Other sto-1 Other; Other sto-2 Other; 
+gone: magic gone 1 magic gone 2
+hidden: magic hidden 
+instance: Error: Non-static method Other::show() cannot be called statically in sites.php:28
+dated: DateTimeImmutable 2020-01
+abstracts: Error: Cannot instantiate enum Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Other other 5
+hidden: magic hidden 
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Other::show() cannot be called statically in sites.php:33
+late: sub [load Late1]Error: Class "Late1" not found in main.php:45
+== request 5: v=3
+things: Error: Call to private Thing::__construct() from global scope in sites.php:24
+twice: Error: Call to private Thing::__construct() from global scope in sites.php:25
+gone: Error: Call to undefined method Thing::gone() in sites.php:26
+hidden: Error: Call to private method Thing::hidden() from global scope in sites.php:27
+instance: Error: Call to undefined method Thing::show() in sites.php:28
+dated: Stamp own Y-m
+abstracts: Error: Cannot instantiate abstract class Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Error: Call to private Thing::__construct() from global scope in sites.php:24
+hidden: Error: Call to private method Thing::hidden() from global scope in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Call to undefined method Thing::show() in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 6: v=3
+things: Error: Call to private Thing::__construct() from global scope in sites.php:24
+twice: Error: Call to private Thing::__construct() from global scope in sites.php:25
+gone: Error: Call to undefined method Thing::gone() in sites.php:26
+hidden: Error: Call to private method Thing::hidden() from global scope in sites.php:27
+instance: Error: Call to undefined method Thing::show() in sites.php:28
+dated: Stamp own Y-m
+abstracts: Error: Cannot instantiate abstract class Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Error: Call to private Thing::__construct() from global scope in sites.php:24
+hidden: Error: Call to private method Thing::hidden() from global scope in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Call to undefined method Thing::show() in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 7: v=4
+things: [load Thing]Error: Class "Thing" not found in sites.php:24
+twice: [load Thing]Error: Class "Thing" not found in sites.php:25
+gone: [load Thing]Error: Class "Thing" not found in sites.php:26
+hidden: [load Thing]Error: Class "Thing" not found in sites.php:27
+instance: [load Thing]Error: Class "Thing" not found in sites.php:28
+dated: Error: Call to undefined method Site::createFromFormat() in sites.php:29
+abstracts: Error: Cannot instantiate interface Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: [load Thing]Error: Class "Thing" not found in sites.php:24
+hidden: [load Thing]Error: Class "Thing" not found in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: [load Thing]Error: Class "Thing" not found in sites.php:33
+late: sub [load Late1]Error: Class "Late1" not found in main.php:45
+== request 8: v=1
+things: Thing one Thing
+twice: Thing st1-0 Thing; Thing st1-1 Thing; Thing st1-2 Thing; 
+gone: gone1 1 gone1 2
+hidden: h1
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: Stamp 2020-01
+abstracts: Abs abs 1
+defaults: [1,null,[1],2,"x"]
+things: Thing one Thing
+hidden: h1
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 9: v=5
+things: [load Thing]Thing loaded Thingl5
+twice: Thing stl-0 Thing base-prot; Thing stl-1 Thing base-prot; Thing stl-2 Thing base-prot; 
+gone: gonel 1 gonel 2
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: DateTime 2020-01
+abstracts: Error: Cannot instantiate enum Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Thing loaded Thingl5
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 10: v=5
+things: [load Thing]Thing loaded Thingl5
+twice: Thing stl-0 Thing base-prot; Thing stl-1 Thing base-prot; Thing stl-2 Thing base-prot; 
+gone: gonel 1 gonel 2
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: DateTime 2020-01
+abstracts: Error: Cannot instantiate enum Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Thing loaded Thingl5
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 11: v=2
+things: [load Thing]Other other 5
+twice: Other sto-0 Other; Other sto-1 Other; Other sto-2 Other; 
+gone: magic gone 1 magic gone 2
+hidden: magic hidden 
+instance: Error: Non-static method Other::show() cannot be called statically in sites.php:28
+dated: DateTimeImmutable 2020-01
+abstracts: Error: Cannot instantiate enum Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Other other 5
+hidden: magic hidden 
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Other::show() cannot be called statically in sites.php:33
+late: sub [load Late1]Error: Class "Late1" not found in main.php:45
+== request 12: v=5
+things: [load Thing]Thing loaded Thingl5
+twice: Thing stl-0 Thing base-prot; Thing stl-1 Thing base-prot; Thing stl-2 Thing base-prot; 
+gone: gonel 1 gonel 2
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: DateTime 2020-01
+abstracts: Error: Cannot instantiate enum Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Thing loaded Thingl5
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 13: v=4
+things: [load Thing]Error: Class "Thing" not found in sites.php:24
+twice: [load Thing]Error: Class "Thing" not found in sites.php:25
+gone: [load Thing]Error: Class "Thing" not found in sites.php:26
+hidden: [load Thing]Error: Class "Thing" not found in sites.php:27
+instance: [load Thing]Error: Class "Thing" not found in sites.php:28
+dated: Error: Call to undefined method Site::createFromFormat() in sites.php:29
+abstracts: Error: Cannot instantiate interface Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: [load Thing]Error: Class "Thing" not found in sites.php:24
+hidden: [load Thing]Error: Class "Thing" not found in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: [load Thing]Error: Class "Thing" not found in sites.php:33
+late: sub [load Late1]Error: Class "Late1" not found in main.php:45
+== request 14: v=5
+things: [load Thing]Thing loaded Thingl5
+twice: Thing stl-0 Thing base-prot; Thing stl-1 Thing base-prot; Thing stl-2 Thing base-prot; 
+gone: gonel 1 gonel 2
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: DateTime 2020-01
+abstracts: Error: Cannot instantiate enum Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Thing loaded Thingl5
+hidden: Error: Call to protected method Thing::hidden() from global scope in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 15: v=1
+things: Thing one Thing
+twice: Thing st1-0 Thing; Thing st1-1 Thing; Thing st1-2 Thing; 
+gone: gone1 1 gone1 2
+hidden: h1
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: Stamp 2020-01
+abstracts: Abs abs 1
+defaults: [1,null,[1],2,"x"]
+things: Thing one Thing
+hidden: h1
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 16: v=3
+things: Error: Call to private Thing::__construct() from global scope in sites.php:24
+twice: Error: Call to private Thing::__construct() from global scope in sites.php:25
+gone: Error: Call to undefined method Thing::gone() in sites.php:26
+hidden: Error: Call to private method Thing::hidden() from global scope in sites.php:27
+instance: Error: Call to undefined method Thing::show() in sites.php:28
+dated: Stamp own Y-m
+abstracts: Error: Cannot instantiate abstract class Abs in sites.php:30
+defaults: [1,null,[1],2,"x"]
+things: Error: Call to private Thing::__construct() from global scope in sites.php:24
+hidden: Error: Call to private method Thing::hidden() from global scope in sites.php:27
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Call to undefined method Thing::show() in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 17: v=1
+things: Thing one Thing
+twice: Thing st1-0 Thing; Thing st1-1 Thing; Thing st1-2 Thing; 
+gone: gone1 1 gone1 2
+hidden: h1
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: Stamp 2020-01
+abstracts: Abs abs 1
+defaults: [1,null,[1],2,"x"]
+things: Thing one Thing
+hidden: h1
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite
+== request 18: v=1
+things: Thing one Thing
+twice: Thing st1-0 Thing; Thing st1-1 Thing; Thing st1-2 Thing; 
+gone: gone1 1 gone1 2
+hidden: h1
+instance: Error: Non-static method Thing::show() cannot be called statically in sites.php:28
+dated: Stamp 2020-01
+abstracts: Abs abs 1
+defaults: [1,null,[1],2,"x"]
+things: Thing one Thing
+hidden: h1
+types: [7,"5",null,3,1] TypeError: defaults(): Argument #1 ($a) must be of type int, string given, called in %DIR%/main.php on line 39 in sites.php:31 TypeError: defaults(): Argument #2 ($b) must be of type ?string, array given, called in %DIR%/main.php on line 39 in sites.php:31
+site: base-prot Site/base/base base-prot Base/base/base | base-prot SubSite/base/sub base-prot Base/base/base | site-priv Site base site-priv Site | site-priv SubSite sub site-priv Site
+made: Base ArrayObject Base Site Site | Base ArrayObject Base SubSite Site | inst SubSite inst SubSite inst SubSite | inst Site inst Site inst Site
+own: base-own base-own base-own base-own Error: Call to protected method Base::prot() from global scope in main.php:42 Error: Call to private method Site::priv() from global scope in main.php:42
+caller: Error: Non-static method Thing::show() cannot be called statically in sites.php:33
+late: [load Late0]Error: Class "Late0" not found in main.php:45 SubSite

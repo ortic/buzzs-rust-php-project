@@ -37,6 +37,9 @@ pub(crate) const KEPT_NUMBERS: u32 = 1 << 16;
 #[derive(Default)]
 pub struct ClassTable {
     classes: NameMap<Rc<Class>>,
+    /// The VM's request (`Vm::cache_epoch`), noted in the classes declared
+    /// ([`Class::declared_in`]).
+    pub(crate) epoch: usize,
     /// Classes of the table, or null; empty until the first is remembered.
     known: Vec<Cell<*const Class>>,
     /// The places of `known` that hold a class, in its first `taken_len`
@@ -199,6 +202,8 @@ impl ClassTable {
         }
         self.remember_at(name_hash, class);
         self.mark_kept(number);
+        // (On the line the count is on.)
+        class.declared_in.set(self.epoch);
         true
     }
 
@@ -240,10 +245,12 @@ impl ClassTable {
         // class's `lc_name` is its name in lower case.)
         let own = (class.lc_name == lc).then(|| class.clone());
         let old = self.classes.insert(lc, class);
-        if old.is_some() {
+        if let Some(old) = &old {
+            old.declared_in.set(0);
             self.forget();
         }
         if let Some(class) = own {
+            class.declared_in.set(self.epoch);
             self.remember(&class.name, &class);
         }
         old
@@ -264,7 +271,11 @@ impl ClassTable {
     /// Takes class `lc` out of the table.
     pub fn remove(&mut self, lc: &ZStr) -> Option<Rc<Class>> {
         self.forget();
-        self.classes.remove(lc)
+        let gone = self.classes.remove(lc);
+        if let Some(c) = &gone {
+            c.declared_in.set(0);
+        }
+        gone
     }
 
     /// Keeps the first `first` classes, and of the ones declared after them

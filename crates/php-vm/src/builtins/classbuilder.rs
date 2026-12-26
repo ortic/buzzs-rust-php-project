@@ -562,6 +562,7 @@ impl ClassBuilder {
                 cflag |= p.flags & (cflags::NATIVE_STATE | cflags::NO_CLONE);
             }
             Class {
+                declared_in: std::cell::Cell::new(0),
                 lc_name: name.to_ascii_lowercase(),
                 name: name.clone(),
                 flags: cflag,
