@@ -7050,13 +7050,13 @@ unsafe fn zend_new_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *const Zen
                     .cast::<u8>()
                     .add((*opline).op2 as usize)
                     .cast::<usize>();
-                if !declared_now(vm, *cache) {
+                if declared_now(vm, *cache) {
+                    class_of_var(cache.cast::<Value>())
+                } else {
                     let c = lookup_class_literal(vm, opline, (*opline).op1)?;
                     *cache = std::rc::Rc::as_ptr(&c) as usize;
                     settle_class_name(ex, opline, (*opline).op1, &c);
                     c
-                } else {
-                    class_of_var(cache.cast::<Value>())
                 }
             }
             // `zend_fetch_class(NULL, op1.num)`: `self`, `parent`, `static`.
@@ -26771,6 +26771,7 @@ impl OpBody for New {
             // `SAVE_OPLINE()`.
             (*ex).opline = opline.cast();
             {
+                #[allow(clippy::cast_ptr_alignment)] // run-time cache slots are 8-byte words
                 let raw = if (*opline).op1_type == IS_CONST {
                     let word = *(*ex)
                         .run_time_cache
