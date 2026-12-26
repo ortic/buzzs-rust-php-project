@@ -8298,7 +8298,10 @@ impl ZendCompile {
                     let o = &mut self.ops[at];
                     o.op1 = i as u32 + 1;
                     (o.result_type, o.result) = (IS_CV, cv);
-                    o.extended_value = slot;
+                    // (A literal's slot is not used: here is the mask of the
+                    // types that pass at a glance, as `ZEND_RECV`'s op2,
+                    // filled in for a typed parameter with its `arg_info`.)
+                    o.extended_value = if slots == 2 { slot } else { u32::MAX };
                 }
             }
         }

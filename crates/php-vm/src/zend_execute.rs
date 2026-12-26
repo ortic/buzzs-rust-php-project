@@ -433,9 +433,17 @@ pub fn attach_arg_info(
     let ops = unsafe {
         std::slice::from_raw_parts_mut(oa.block.ops().as_ptr().cast_mut(), oa.block.ops().len())
     };
-    for o in ops.iter_mut().filter(|o| o.opcode == op::RECV) {
+    for o in ops.iter_mut() {
+        let of_literal = o.opcode == op::RECV_INIT && o.op2_type == IS_CONST;
+        if o.opcode != op::RECV && !of_literal {
+            continue;
+        }
         if let Some(t) = params.get(o.op1 as usize - 1).and_then(|p| p.ty.as_ref()) {
-            o.op2 = may_be_mask(t);
+            if of_literal {
+                o.extended_value = may_be_mask(t);
+            } else {
+                o.op2 = may_be_mask(t);
+            }
         }
     }
 }
@@ -23912,17 +23920,12 @@ unsafe fn zend_recv_init_handler(vm: &mut Vm, ex: *mut ExecuteData, opline: *con
         if arg_num > (*ex).num_args() {
             ptr::write(param, (*rt_constant(opline, (*opline).op2)).clone());
         }
-        let oa: &OpArray = &*(*ex).func.cast::<OpArray>();
-        if oa.has_type_hints {
-            // `ZEND_TYPE_CONTAINS_CODE` first, as `zend_verify_recv_arg_type`.
-            let passes = oa.arg_info.get(arg_num as usize - 1).is_some_and(|p| {
-                p.ty.as_ref()
-                    .is_none_or(|t| may_be_mask(t) >> (*param).ty() & 1 != 0)
-            });
-            if !passes {
-                (*ex).opline = opline.cast();
-                verify_recv_arg_type(vm, ex, arg_num, param)?;
-            }
+        // `ZEND_TYPE_CONTAINS_CODE` first, as `zend_verify_recv_arg_type`: the
+        // mask is in the op (every type's for an untyped parameter), where
+        // the parameter's `arg_info` is a cache line of its own.
+        if (*opline).extended_value >> (*param).ty() & 1 == 0 {
+            (*ex).opline = opline.cast();
+            verify_recv_arg_type(vm, ex, arg_num, param)?;
         }
         next(opline)
     }
