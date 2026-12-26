@@ -169,6 +169,8 @@ thread_local! {
     /// number: taken when the file is compiled, not when a script cache
     /// serves it (opcache does not open a file it has cached).
     static NUMBER_ON_COMPILE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// See [`take_compiling_include`].
+    static COMPILING_INCLUDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// `ZEND_COMPILE_IGNORE_OTHER_FILES`: while set, the compiler does not
     /// see user functions declared by other files, so the code it produces
     /// does not depend on what happened to be declared before (opcache sets
@@ -177,6 +179,15 @@ thread_local! {
     /// Set while [`Vm::compile_source_unoptimized`] compiles: the file
     /// gets no optimizer pass and no opcache dump, whatever the INI says.
     static UNOPTIMIZED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the file being compiled is the one an include asked for, by a name
+/// the script cache was asked to resolve first; the first call of a compile
+/// hook answers it, and forgets it. Every other script the hook compiles (the
+/// main one, an `auto_prepend_file`, `spl_autoload()`) had no such lookup.
+#[must_use]
+pub fn take_compiling_include() -> bool {
+    COMPILING_INCLUDE.with(|c| c.replace(false))
 }
 
 /// `BUZZS_COMPILE_LOG=<file>`: one line per script parsed and compiled from
@@ -3543,7 +3554,10 @@ impl Vm {
             Err(shared) => shared,
         };
         let zend_src = self.zend_including.then(|| src.clone());
-        let unit = match self.compile_read_file(src, &real_z)? {
+        COMPILING_INCLUDE.with(|c| c.set(true));
+        let compiled = self.compile_read_file(src, &real_z);
+        COMPILING_INCLUDE.with(|c| c.set(false));
+        let unit = match compiled? {
             CompileOutcome::Ok(u) => u,
             CompileOutcome::ParseError(e) => return Err(Throw::Exception(e)),
             CompileOutcome::Fatal => return Err(Throw::Fatal),
