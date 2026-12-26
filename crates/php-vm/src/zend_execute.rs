@@ -23743,7 +23743,7 @@ unsafe fn zend_jmp_frameless_handler(
         if *slot == 0 {
             let found = (*rt_constant(opline, (*opline).op1))
                 .as_str()
-                .is_some_and(|name| vm.functions.get(name.as_bytes()).is_some());
+                .is_some_and(|name| vm.functions.get(name).is_some());
             *slot = if found { JMP_FL_MISS } else { JMP_FL_HIT };
         }
         if *slot == JMP_FL_HIT {
@@ -37121,7 +37121,9 @@ fn reset_run_time_cache(oa: &OpArray, e: usize) -> bool {
     let same = e == request_epoch() && oa.cache_epoch.get() >= crate::kept_cache::since();
     let from = oa.kept_from.get();
     if same && from < KEPT_VOID {
-        // SAFETY: the kept slots are behind that many others.
+        debug_assert!(usize::from(from) <= oa.cache.len());
+        // SAFETY: the kept slots come after the others
+        // (`Compiler::place_kept_slots`), so `from` slots are there.
         unsafe { oa.cache.clear_first(usize::from(from)) };
     } else {
         for c in oa.cache.iter() {

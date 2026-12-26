@@ -41,24 +41,31 @@ impl RunTimeCache {
         Layout::array::<u64>(slots + 1).expect("a run-time cache's size")
     }
 
-    /// Empties the first `n` slots, without a look at how many there are:
-    /// the number is on a line nothing else may need.
-    ///
-    /// # Safety
-    /// The cache has `n` slots.
-    #[inline]
-    pub(crate) unsafe fn clear_first(&self, n: usize) {
-        for i in 0..n {
-            // SAFETY: the caller's.
-            unsafe { self.0.add(i).as_ref().set(0) };
-        }
-    }
-
     #[inline]
     #[allow(clippy::cast_possible_truncation)] // a `usize` was put there
     fn slots(&self) -> usize {
         // SAFETY: the number stands before the first slot.
         unsafe { self.0.cast::<u64>().sub(1).read() as usize }
+    }
+}
+
+impl RunTimeCache {
+    /// Clears the first `n` slots, for the function's first call in a
+    /// request. Their number is not read: where `n` is 0, as mostly, the
+    /// slots, long out of the cache, are only asked for, and the call goes
+    /// on to its first op while they come.
+    ///
+    /// # Safety
+    /// The cache has `n` slots at least.
+    #[inline]
+    pub(crate) unsafe fn clear_first(&self, n: usize) {
+        let first = self.0.as_ptr();
+        php_runtime::hint::prefetch(first);
+        php_runtime::hint::prefetch(first.wrapping_add(n));
+        for i in 0..n {
+            // SAFETY: the caller's.
+            unsafe { (*first.add(i)).set(0) };
+        }
     }
 }
 
