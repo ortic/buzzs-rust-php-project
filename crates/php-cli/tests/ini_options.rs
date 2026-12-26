@@ -236,3 +236,17 @@ fn ri_main_shows_colour_and_boolean_displayers() {
     assert!(s.contains("display_errors => STDOUT => STDOUT\n"));
     assert!(s.contains("zend.enable_gc => On => On\n"));
 }
+
+#[test]
+fn opcaches_directives_belong_to_the_module_of_its_name() {
+    // (php8.5 looks `ini_get_all()`'s name up as it is written, master in
+    // lower case; the reflection's list is the same in both.)
+    let output = php(&[
+        "-r",
+        "echo count(ini_get_all('Zend OPcache')), ' ', count(ini_get_all('zend opcache', false)), ' ', \
+         count((new ReflectionExtension('Zend OPcache'))->getINIEntries()), ' ', \
+         var_export(@ini_get_all('opcache'), true);",
+    ]);
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "54 54 54 false");
+}

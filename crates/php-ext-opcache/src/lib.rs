@@ -961,8 +961,10 @@ fn on_update_enable(vm: &mut Vm, value: &[u8]) -> VmResult<bool> {
 }
 
 fn register_ini(m: &mut ModuleBuilder<'_>) {
+    // (Under the module's name: `ini_get_all()`, `ReflectionExtension` and
+    // [`Directives::own`] find them by it.)
     let d = |name: &'static str, val: Option<&'static str>, acc: Access, handler: ModifyHandler| {
-        IniDirective::new(name, val, acc, handler, "opcache")
+        IniDirective::new(name, val, acc, handler, "Zend OPcache")
     };
 
     m.ini_on_modify("opcache.enable", on_update_enable);
@@ -3825,5 +3827,26 @@ mod tests {
         assert!(lines[1].ends_with("Debug Restart Scheduled! Reason: user"));
         assert!(lines[2].ends_with("Fatal Error Preloading failed to getpwnam(\"nobody-x\")"));
         assert_eq!(lines[0].find(" (").map(|i| i == 24), Some(true));
+    }
+
+    /// What was read of opcache's directives holds while only other
+    /// modules' are changed, in the request and at its end.
+    #[test]
+    fn directives_are_read_again_only_for_opcaches_own() {
+        let mut vm = Vm::with_extensions(
+            &php_vm::VmOptions::default(),
+            Box::new(std::io::sink()),
+            &[&Opcache as &dyn Extension],
+        );
+        let mut d: Vec<php_support::ini::Diagnostic> = Vec::new();
+        let first = Directives::current(&vm);
+        vm.ini.ini_set("precision", b"6", &mut d);
+        assert!(Rc::ptr_eq(&first, &Directives::current(&vm)));
+        vm.ini.deactivate(&mut d);
+        assert!(Rc::ptr_eq(&first, &Directives::current(&vm)));
+        vm.ini.ini_set("opcache.revalidate_freq", b"7", &mut d);
+        let now = Directives::current(&vm);
+        assert!(!Rc::ptr_eq(&first, &now));
+        assert_eq!(now.revalidate_freq, 7);
     }
 }
