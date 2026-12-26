@@ -3838,7 +3838,7 @@ mod tests {
             Box::new(std::io::sink()),
             &[&Opcache as &dyn Extension],
         );
-        let mut d: Vec<php_support::ini::Diagnostic> = Vec::new();
+        let mut d: Vec<php_support::diag::Diagnostic> = Vec::new();
         let first = Directives::current(&vm);
         vm.ini.ini_set("precision", b"6", &mut d);
         assert!(Rc::ptr_eq(&first, &Directives::current(&vm)));
