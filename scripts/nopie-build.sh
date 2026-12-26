@@ -51,7 +51,7 @@ relocs=""
 dir=${CARGO_TARGET_DIR:-$root/target/nopie}
 # Without unwinding (NOPIE_PANIC=unwind keeps it): a panic, always a bug of ours, ends the
 # process as a segmentation fault ends C's. The code that would clean up on the way out is
-# gone and calls bind the compiler less: warm Laravel 21.51 -> 20.93 and 21.93 -> 21.33 ms.
+# gone and calls bind the compiler less: warm Laravel -2.7%, -2.7% and -0.5% in three runs.
 RUSTFLAGS="${RUSTFLAGS:-} -C relocation-model=static$relocs" CARGO_TARGET_DIR="$dir" \
     CARGO_PROFILE_RELEASE_PANIC=${NOPIE_PANIC:-abort} \
     cargo build --release -p php-cli --target "$host" "$@"
