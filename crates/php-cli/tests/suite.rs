@@ -120,6 +120,7 @@ mod php_cli_tests {
     mod globals_key_asked;
     mod globals_key_exists;
     mod held_elements;
+    mod huge_code_pages;
     mod icall_arguments;
     mod implode_gc_roots;
     mod include_again;

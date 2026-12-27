@@ -16,6 +16,7 @@ pub mod preload;
 
 use php_opcache::blacklist::Blacklist;
 use php_opcache::file_cache;
+pub use php_opcache::huge_code;
 use php_opcache::shm::{self, Added, LogEvent, RestartReason, SharedScript, Shm, StartupError};
 use php_opcache::PreloadStats;
 pub use php_opcache::{JitBuffer, JitConfig, JitTraceInfo, JitTraceTracker};
@@ -409,6 +410,23 @@ impl Extension for Opcache {
                 .find(|(k, _)| k == name)
                 .map_or(default, |(_, v)| i64::from(php_support::atoi(v.as_bytes())))
         };
+        // `accel_startup()` does this before it asks whether opcache is on.
+        if get_bool("opcache.huge_code_pages", false) {
+            let shown = |name: &str| {
+                let value = get_str(name, "1");
+                php_support::ini::display_errors_mode(Some(value.as_bytes())) != 0
+            };
+            let logged = get_long("error_reporting", 2) & 2 != 0
+                && (get_bool("log_errors", false)
+                    || !shown("display_errors")
+                    || !get_bool("display_startup_errors", true));
+            for warning in huge_code::move_code_to_huge_pages() {
+                // Displayed, it has no client yet to go to.
+                if logged {
+                    log_startup_warning(&warning);
+                }
+            }
+        }
         if !get_bool("opcache.enable", true) {
             return;
         }
@@ -598,6 +616,17 @@ fn vm_accel_log(vm: &mut Vm, kind: AccelLog, message: &str) {
     );
 }
 
+/// A warning of module startup as `php -S` logs it
+/// (`sapi_cli_server_log_message()`).
+fn log_startup_warning(message: &str) {
+    use std::io::Write as _;
+    let line = format!(
+        "[{}] PHP Warning:  {message} in Unknown on line 0\n",
+        format_ctime(now_secs())
+    );
+    let _ = std::io::stderr().write_all(line.as_bytes());
+}
+
 /// Translates [`shm::LogEvent`] to `zend_accel_error` lines.
 fn log_shm_event(vm: &mut Vm, event: LogEvent<'_>) {
     match event {
@@ -760,6 +789,7 @@ fn check_startup_ini(vm: &mut Vm) {
     if !first {
         return;
     }
+    move_code_to_huge_pages(vm);
     init_startup_shm(vm);
     let mut jit = jit_enabled_at_startup(vm);
     if jit && is_opcache_enabled(vm) && vm.ini_bool("zend_test.replace_zend_execute_ex") {
@@ -774,6 +804,25 @@ fn check_startup_ini(vm: &mut Vm) {
         jit = false;
     }
     JIT_ENABLED.with(|c| c.set(jit));
+}
+
+/// `opcache.huge_code_pages` in `accel_startup()`: for the SAPIs php-src
+/// names, in the process that forks the others. `php -S` has done it
+/// already ([`Extension::process_startup`]).
+fn move_code_to_huge_pages(vm: &mut Vm) {
+    let sapi = vm.constants.get(&ZStr::from("PHP_SAPI"));
+    let moves = sapi.is_none_or(|v| {
+        matches!(v.kind(), Kind::Str(s)
+            if matches!(s.as_bytes(), b"cli" | b"cli-server" | b"cgi-fcgi" | b"fpm-fcgi"))
+    });
+    if !moves || !vm.ini_bool("opcache.huge_code_pages") {
+        return;
+    }
+    for warning in huge_code::move_code_to_huge_pages() {
+        let headers_sent = vm.headers_sent;
+        let _ = vm.error_at(2, &warning, &ZStr::from("Unknown"), 0);
+        vm.headers_sent = headers_sent;
+    }
 }
 
 /// `accel_new_interned_string` hook for `php_runtime::string`: interns

@@ -559,7 +559,7 @@ fn last_errno() -> i32 {
 }
 
 /// `strerror(errno)`.
-fn strerror(errno: i32) -> String {
+pub(crate) fn strerror(errno: i32) -> String {
     // SAFETY: `strerror` returns a NUL-terminated string for any number.
     unsafe { std::ffi::CStr::from_ptr(libc::strerror(errno)) }
         .to_string_lossy()

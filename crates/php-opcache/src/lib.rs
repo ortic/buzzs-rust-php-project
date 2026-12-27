@@ -15,6 +15,7 @@
 
 pub mod blacklist;
 pub mod file_cache;
+pub mod huge_code;
 pub mod shm;
 
 use std::collections::HashMap;
