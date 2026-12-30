@@ -4741,8 +4741,9 @@ unsafe fn zend_incdec_obj_handler<const T1: u8, const DYN: bool>(
 /// `ZEND_POST_INC_STATIC_PROP`, `ZEND_POST_DEC_STATIC_PROP`: the class's
 /// static property incremented in place (its typed-property errors); the
 /// result the new value, or for the post forms the old.
-#[inline(never)]
-unsafe fn zend_incdec_static_prop_handler(
+#[allow(clippy::cast_ptr_alignment)] // run-time cache slots are 8-byte words
+#[inline(always)]
+unsafe fn zend_incdec_static_prop_handler<const CLS: u8>(
     vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -4751,38 +4752,70 @@ unsafe fn zend_incdec_static_prop_handler(
     unsafe {
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
+        let cache = (*ex)
+            .run_time_cache
+            .cast::<u8>()
+            .add((*opline).extended_value as usize)
+            .cast::<usize>();
+        let cell = static_cell_known::<CLS>(vm, ex, opline, cache);
+        if !cell.is_null() && incdec_static_in_place(ex, opline, cell) {
+            return next(opline);
+        }
+        zend_incdec_static_prop_slow(vm, ex, opline)
+    }
+}
+
+/// [`incdec_same_type`] of the static property with the storage slot `cell`,
+/// through a reference it holds.
+///
+/// # Safety
+/// `opline` is the running increment or decrement of the live frame `ex`,
+/// `cell` the slot of its property, which holds a value.
+#[inline(always)]
+unsafe fn incdec_static_in_place(
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    cell: *const std::cell::RefCell<Value>,
+) -> bool {
+    // SAFETY: the caller's.
+    unsafe {
+        let opcode = (*opline).opcode;
+        incdec_same_type(
+            zval_deref((*cell).as_ptr()),
+            matches!(opcode, op::PRE_INC_STATIC_PROP | op::POST_INC_STATIC_PROP),
+            matches!(opcode, op::POST_INC_STATIC_PROP | op::POST_DEC_STATIC_PROP),
+            if (*opline).result_type == IS_UNUSED {
+                ptr::null_mut()
+            } else {
+                ex_var(ex, (*opline).result)
+            },
+        )
+    }
+}
+
+/// [`zend_incdec_static_prop_handler`] past its common case.
+#[inline(never)]
+unsafe fn zend_incdec_static_prop_slow(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+) -> Body {
+    // SAFETY: the op's operands and result slot.
+    unsafe {
         let opcode = (*opline).opcode;
         let inc = matches!(opcode, op::PRE_INC_STATIC_PROP | op::POST_INC_STATIC_PROP);
         let post = matches!(opcode, op::POST_INC_STATIC_PROP | op::POST_DEC_STATIC_PROP);
-        // `zend_fetch_static_property_address`'s `CACHED_PTR`: the cell found
-        // before, untyped (`cache_slot + 2`): a long stepped in place
-        // (`fast_long_increment_function`); anything else the general path.
         let cache = (*ex)
             .run_time_cache
             .cast::<u8>()
             .add((*opline).extended_value as usize)
             .cast::<usize>();
         let cell = static_prop_found(vm, ex, opline, cache);
-        if !cell.is_null() && *cache.add(2) & SP_KIND == SP_PLAIN {
-            if let Ok(mut b) = (*cell).try_borrow_mut() {
-                if let Some(old) = b.as_int().filter(|_| b.ty() == ty::LONG) {
-                    if let Some(n) = if inc {
-                        old.checked_add(1)
-                    } else {
-                        old.checked_sub(1)
-                    } {
-                        *b = Value::Int(n);
-                        drop(b);
-                        if (*opline).result_type != IS_UNUSED {
-                            ptr::write(
-                                ex_var(ex, (*opline).result),
-                                Value::Int(if post { old } else { n }),
-                            );
-                        }
-                        return next(opline);
-                    }
-                }
-            }
+        if !cell.is_null()
+            && *cache.add(2) & SP_KIND != 0
+            && incdec_static_in_place(ex, opline, cell)
+        {
+            return next(opline);
         }
         (*ex).opline = opline.cast();
         let name = static_prop_name(vm, ex, opline)?;
@@ -8530,9 +8563,9 @@ unsafe fn zend_fetch_static_prop_handler<const IS: bool, const CLS: u8>(
         if static_prop_class_fast::<CLS>(vm, ex, opline, class) && *cache.add(2) & SP_ASK == 0 {
             let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
             if let Ok(b) = cell.try_borrow() {
-                let t = b.ty();
-                if t > ty::UNDEF && t != ty::REFERENCE {
-                    zval_copy(ex_var(ex, (*opline).result), &raw const *b);
+                if b.ty() > ty::UNDEF {
+                    let v = zval_deref(cell.as_ptr());
+                    zval_copy(ex_var(ex, (*opline).result), v);
                     return next(opline);
                 }
             }
@@ -8633,11 +8666,21 @@ unsafe fn zend_fetch_static_prop_w_handler<const FUNC_ARG: bool>(
             .cast::<u8>()
             .add(((*opline).extended_value & !7) as usize)
             .cast::<usize>();
-        if !by_ref {
-            let cell = static_prop_found(vm, ex, opline, cache);
-            if !cell.is_null() {
-                let v = (*cell).borrow().deref();
-                ptr::write(ex_var(ex, (*opline).result), v);
+        let mut cell = static_cell_known::<SP_CLS_OTHER>(vm, ex, opline, cache);
+        if cell.is_null() {
+            cell = static_prop_found(vm, ex, opline, cache);
+        }
+        if !cell.is_null() {
+            let slot = (*cell).as_ptr();
+            if !by_ref {
+                zval_copy(ex_var(ex, (*opline).result), zval_deref(slot));
+                return next(opline);
+            }
+            // (The reference a typed property holds knows its type already.)
+            let kind = *cache.add(2) & SP_KIND;
+            if kind == SP_PLAIN || (kind == SP_TYPED && (*slot).is_reference()) {
+                let r = (*slot).make_ref();
+                ptr::write(ex_var(ex, (*opline).result), Value::Reference(r));
                 return next(opline);
             }
         }
@@ -8648,12 +8691,12 @@ unsafe fn zend_fetch_static_prop_w_handler<const FUNC_ARG: bool>(
                 return Ok(Value::Null);
             };
             if by_ref {
-                return vm.zend_static_prop_write(
-                    &cls,
-                    &name,
-                    crate::place::StaticWrite::Indirect,
-                    |_| Ok(crate::place::WOp::MakeRef),
-                );
+                let sw = crate::place::StaticWrite::Indirect;
+                let cell = vm.zend_static_prop_place(&cls, &name, sw, false)?;
+                if let Some(cell) = &cell {
+                    static_prop_keep(vm, ex, opline, cache, &cls, cell);
+                }
+                return vm.zend_static_write_at(cell, |_| Ok(crate::place::WOp::MakeRef));
             }
             let cell = vm.static_prop_cell_read(&cls, &name)?;
             static_prop_keep(vm, ex, opline, cache, &cls, &cell);
@@ -8708,17 +8751,25 @@ unsafe fn zend_fetch_static_prop_addr_handler<const TYPE: u8>(
             .cast::<u8>()
             .add(((*opline).extended_value & !7) as usize)
             .cast::<usize>();
-        // `CACHED_PTR(cache_slot + 1)` of a `_W` fetch: the slot of an
-        // untyped property without set-visibility, which needs no check.
-        if TYPE == SP_W || !by_ref {
-            let cell = static_prop_found(vm, ex, opline, cache);
-            if !cell.is_null() && (!by_ref || *cache.add(2) & SP_KIND == SP_PLAIN) {
-                let v = if by_ref {
-                    Value::indirect((*cell).as_ptr())
-                } else {
-                    (*cell).borrow().deref()
-                };
-                ptr::write(ex_var(ex, (*opline).result), v);
+        // `CACHED_PTR(cache_slot + 1)`: the slot of a property without set
+        // visibility, whose value an element write need not turn into an
+        // array first (`promotes_to_array`), or may in an untyped one.
+        let mut cell = static_cell_known::<SP_CLS_OTHER>(vm, ex, opline, cache);
+        if cell.is_null() {
+            cell = static_prop_found(vm, ex, opline, cache);
+        }
+        if !cell.is_null() {
+            let slot = (*cell).as_ptr();
+            let kind = *cache.add(2) & SP_KIND;
+            if !by_ref {
+                zval_copy(ex_var(ex, (*opline).result), zval_deref(slot));
+                return next(opline);
+            }
+            if kind == SP_PLAIN
+                || (kind == SP_TYPED
+                    && ((*opline).extended_value & 2 == 0 || (*zval_deref(slot)).ty() > ty::FALSE))
+            {
+                ptr::write(ex_var(ex, (*opline).result), Value::indirect(slot));
                 return next(opline);
             }
         }
@@ -8750,9 +8801,7 @@ unsafe fn zend_fetch_static_prop_addr_handler<const TYPE: u8>(
             if TYPE == SP_W && (*opline).extended_value & 2 != 0 {
                 vm.static_dim_write_check(&cell)?;
             }
-            if TYPE == SP_W {
-                static_prop_keep(vm, ex, opline, cache, &cls, &cell);
-            }
+            static_prop_keep(vm, ex, opline, cache, &cls, &cell);
             Ok(Value::indirect(cell.as_ptr()))
         })();
         match r {
@@ -8771,6 +8820,7 @@ unsafe fn zend_fetch_static_prop_addr_handler<const TYPE: u8>(
 /// `ZEND_ISSET_ISEMPTY_STATIC_PROP`: whether the property is set (not
 /// null), or empty (`ZEND_ISEMPTY`: missing or not true).
 #[inline(always)]
+#[allow(clippy::cast_ptr_alignment)] // run-time cache slots are 8-byte words
 unsafe fn zend_isset_isempty_static_prop_handler<const SB: u8, const CLS: u8>(
     vm: &mut Vm,
     ex: *mut ExecuteData,
@@ -8790,11 +8840,13 @@ unsafe fn zend_isset_isempty_static_prop_handler<const SB: u8, const CLS: u8>(
             let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
             if let Ok(b) = cell.try_borrow() {
                 let empty = (*opline).extended_value & 1 != 0;
-                let r = match b.kind() {
+                let r = match (*zval_deref(cell.as_ptr())).kind() {
                     php_runtime::Kind::Null => Some(empty),
                     php_runtime::Kind::Bool(v) => Some(if empty { !*v } else { true }),
                     php_runtime::Kind::Int(i) => Some(if empty { *i == 0 } else { true }),
                     php_runtime::Kind::Str(st) => Some(if empty { !st.truth() } else { true }),
+                    php_runtime::Kind::Array(a) => Some(!empty || a.is_empty()),
+                    php_runtime::Kind::Object(_) if !empty => Some(true),
                     _ => None,
                 };
                 if let Some(r) = r {
@@ -8864,6 +8916,7 @@ unsafe fn zend_assign_static_prop_handler<const T3: u8, const OP: bool, const CL
     // SAFETY: the op's operands, its `OP_DATA`'s, and the cache slots.
     unsafe {
         // `SAVE_OPLINE()`.
+#[allow(clippy::cast_ptr_alignment)] // run-time cache slots are 8-byte words
         (*ex).opline = opline.cast();
         // The cached cell's common case: an uncounted value replaced by a
         // defined one that is not a reference, the result unused.
@@ -8894,11 +8947,23 @@ unsafe fn zend_assign_static_prop_handler<const T3: u8, const OP: bool, const CL
                 }
             }
         }
+        // Any other value for a property the site has.
+        if !OP && T3 != IS_VAR {
+            let cache = (*ex)
+                .run_time_cache
+                .cast::<u8>()
+                .add((*opline).extended_value as usize)
+                .cast::<usize>();
+            let cell = static_cell_known::<CLS>(vm, ex, opline, cache);
+            if !cell.is_null() {
+                return assign_known_static::<T3>(vm, ex, opline, cell, *cache.add(2));
+            }
+        }
         // `ZEND_ASSIGN_STATIC_PROP_OP` of the cached cell (its slot is the
-        // `OP_DATA`'s `extended_value`), untyped: `+=`, `-=`, `*=` of two
-        // longs without overflow in place (`fast_long_add_function` & co.,
-        // as `zend_binary_op` gets to at once); anything else the general
-        // path.
+        // `OP_DATA`'s `extended_value`): `+=`, `-=`, `*=` of two longs
+        // without overflow in place (`fast_long_add_function` & co., as
+        // `zend_binary_op` gets to at once), which keeps the type;
+        // anything else the general path.
         if OP {
             let data = opline.add(1);
             let cache = (*ex)
@@ -8906,31 +8971,25 @@ unsafe fn zend_assign_static_prop_handler<const T3: u8, const OP: bool, const CL
                 .cast::<u8>()
                 .add((*data).extended_value as usize)
                 .cast::<usize>();
-            let class = *cache;
             let vp = operand::<T3>(ex, data, (*data).op1);
-            if static_prop_class_fast::<CLS>(vm, ex, opline, class)
-                && *cache.add(2) & (SP_ASK | SP_KIND) == SP_PLAIN
-                && (*vp).ty() == ty::LONG
-            {
-                let cell = &*(*cache.add(1) as *const std::cell::RefCell<Value>);
-                if let Ok(mut b) = cell.try_borrow_mut() {
-                    if b.ty() == ty::LONG {
-                        let (x, y) = (b.as_int().unwrap_or(0), (*vp).as_int().unwrap_or(0));
-                        #[allow(clippy::cast_possible_truncation)] // an opcode
-                        let n = match (*opline).extended_value as u8 {
-                            op::ADD => x.checked_add(y),
-                            op::SUB => x.checked_sub(y),
-                            op::MUL => x.checked_mul(y),
-                            _ => None,
-                        };
-                        if let Some(n) = n {
-                            *b = Value::Int(n);
-                            drop(b);
-                            if (*opline).result_type != IS_UNUSED {
-                                ptr::write(ex_var(ex, (*opline).result), Value::Int(n));
-                            }
-                            return Ok(Flow::Next(opline.add(2)));
+            let cell = static_cell_known::<CLS>(vm, ex, opline, cache);
+            if !cell.is_null() && (*vp).ty() == ty::LONG {
+                let var = zval_deref((*cell).as_ptr());
+                if (*var).ty() == ty::LONG {
+                    let (x, y) = (ptr::read(var.cast::<i64>()), ptr::read(vp.cast::<i64>()));
+                    #[allow(clippy::cast_possible_truncation)] // an opcode
+                    let n = match (*opline).extended_value as u8 {
+                        op::ADD => x.checked_add(y),
+                        op::SUB => x.checked_sub(y),
+                        op::MUL => x.checked_mul(y),
+                        _ => None,
+                    };
+                    if let Some(n) = n {
+                        ptr::write(var.cast::<i64>(), n);
+                        if (*opline).result_type != IS_UNUSED {
+                            zval_long(ex_var(ex, (*opline).result), n);
                         }
+                        return Ok(Flow::Next(opline.add(2)));
                     }
                 }
             }
@@ -8962,6 +9021,112 @@ unsafe fn poll_destructors_of_result(
         }
     }
     r
+}
+
+/// `ZEND_ASSIGN_STATIC_PROP` of a property the site has, its slot `cell` and
+/// [`SP_KIND`]'s word `word`: the value stored when the property takes it as
+/// it is (`zend_assign_to_typed_prop`), through a reference it holds
+/// (`zend_assign_to_variable`, or `zend_assign_to_typed_ref` when no other
+/// property gives that a type). All else is
+/// [`zend_assign_static_prop_slow`]'s.
+///
+/// # Safety
+/// `opline` is the running op of the live frame `ex`; `cell` and `word` are
+/// from [`static_cell_known`] and its cache.
+#[inline(never)]
+unsafe fn assign_known_static<const T3: u8>(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    cell: *const std::cell::RefCell<Value>,
+    word: usize,
+) -> Body {
+    // SAFETY: the caller's; the op's `OP_DATA` operand and result slot.
+    unsafe {
+        let data = opline.add(1);
+        let vp = operand::<T3>(ex, data, (*data).op1);
+        let slot = (*cell).as_ptr();
+        // (An undefined variable's value is neither.)
+        let taken = word & SP_KIND == SP_PLAIN || static_takes(word & !7, zval_deref(vp));
+        let fits = !(T3 == IS_CV && (*vp).is_undef())
+            && (taken || static_widens(word & !7, zval_deref(vp)))
+            && (*slot)
+                .as_php_ref()
+                .is_none_or(|r| crate::typed_refs::typed_only_by(r, cell));
+        if !fits {
+            return zend_assign_static_prop_slow::<T3, false>(vm, ex, opline);
+        }
+        let v = if !taken {
+            (*vp).deref().as_int().map_or(Value::Null, long_to_double)
+        } else if T3 == IS_TMP_VAR {
+            take_tmp(vp)
+        } else {
+            (*vp).deref()
+        };
+        let r = ((*opline).result_type != IS_UNUSED).then(|| v.clone());
+        let old = std::mem::replace(&mut *zval_deref(slot), v);
+        if let Some(r) = r {
+            ptr::write(ex_var(ex, (*opline).result), r);
+        }
+        if old.is_refcounted() {
+            zval_ptr_dtor(old);
+            poll_destructors_of_result(vm, ex, opline)?;
+        }
+        Ok(Flow::Next(opline.add(2)))
+    }
+}
+
+/// `ZEND_ASSIGN_STATIC_PROP_OP` where the property is, when the result keeps
+/// its type, which then needs no check: strings and numbers appended to a
+/// string (`concat_function` with `result == op1`), a double with a number,
+/// the bits of two longs. `None`, and nothing done, for anything else.
+///
+/// # Safety
+/// `opline` is the running op of the live frame `ex`, `var` its property's
+/// value and `rhs` its operand's, neither a reference.
+#[inline(always)]
+unsafe fn assign_op_static_in_place(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    var: *mut Value,
+    rhs: *const Value,
+) -> Option<VmResult<Value>> {
+    // SAFETY: the caller's.
+    unsafe {
+        #[allow(clippy::cast_possible_truncation)] // an opcode
+        let opc = (*opline).extended_value as u8;
+        match ((*var).ty(), (*rhs).ty()) {
+            (ty::LONG, ty::LONG) => {
+                let (x, y) = (ptr::read(var.cast::<i64>()), ptr::read(rhs.cast::<i64>()));
+                let n = match opc {
+                    op::BW_OR => x | y,
+                    op::BW_AND => x & y,
+                    op::BW_XOR => x ^ y,
+                    _ => return None,
+                };
+                ptr::write(var.cast::<i64>(), n);
+                Some(Ok(Value::Int(n)))
+            }
+            #[allow(clippy::cast_precision_loss)] // as C's `(double)Z_LVAL_P()`
+            (ty::DOUBLE, ty::LONG) => {
+                let rhs = Value::Float(ptr::read(rhs.cast::<i64>()) as f64);
+                assign_op_same_type(vm, ex, opline, var, &raw const rhs)
+            }
+            (ty::STRING, ty::LONG) if opc == op::CONCAT => {
+                let php_runtime::KindMut::Str(mut s) = (*var).kind_mut() else {
+                    return None;
+                };
+                s.append_long(ptr::read(rhs.cast::<i64>()));
+                Some(Ok(if (*opline).result_type == IS_UNUSED {
+                    Value::Null
+                } else {
+                    Value::Str(s.clone())
+                }))
+            }
+            _ => assign_op_same_type(vm, ex, opline, var, rhs),
+        }
+    }
 }
 
 /// [`zend_assign_static_prop_handler`] past its common case.
@@ -9014,6 +9179,19 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
         } else {
             *cache.add(2) & SP_KIND
         };
+        if OP && kind != 0 && T3 != IS_VAR {
+            let var = zval_deref((*cell).as_ptr());
+            if let Some(r) = assign_op_static_in_place(vm, ex, opline, var, zval_deref(vp)) {
+                if T3 == IS_TMP_VAR {
+                    zval_ptr_dtor_nogc(zval_take(vp));
+                }
+                let v = r?;
+                if (*opline).result_type != IS_UNUSED {
+                    ptr::write(ex_var(ex, (*opline).result), v);
+                }
+                return Ok(Flow::Next(opline.add(2)));
+            }
+        }
         // `ZEND_ASSIGN_STATIC_PROP` of an untyped one with no set
         // visibility: the value stored (`zend_assign_to_variable`) unless
         // it holds a reference. So is one of a typed property when the type
@@ -9097,20 +9275,25 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
             } else {
                 Some(held(cell))
             };
-            vm.zend_static_write_at(cell, |vm| {
-                let v = if T3 == IS_TMP_VAR {
-                    take_tmp(vp)
-                } else if T3 == IS_CV && (*vp).is_undef() {
-                    match zval_undefined_cv(vm, ex, opline, (*data).op1) {
-                        // `ASSIGN_STATIC_PROP_OP` goes on with null, the
-                        // exception pending, as C's.
-                        Err(first) if OP => pending.set(Some((first, vm.diagnostics_lost_begin()))),
-                        r => r?,
-                    }
-                    Value::Null
-                } else {
-                    (*vp).deref()
-                };
+            let v = if T3 == IS_TMP_VAR {
+                take_tmp(vp)
+            } else if T3 == IS_CV && (*vp).is_undef() {
+                match zval_undefined_cv(vm, ex, opline, (*data).op1) {
+                    // `ASSIGN_STATIC_PROP_OP` goes on with null, the
+                    // exception pending, as C's.
+                    Err(first) if OP => pending.set(Some((first, vm.diagnostics_lost_begin()))),
+                    r => r?,
+                }
+                Value::Null
+            } else {
+                (*vp).deref()
+            };
+            // The value of a reference is a variable's
+            // (`zend_binary_assign_op_typed_ref`, or `zend_binary_op`).
+            if let Some(cell) = cell.as_ref().filter(|c| OP && (*c.as_ptr()).is_reference()) {
+                return assign_op_apply(vm, ex, opline, cell.as_ptr(), &v);
+            }
+            vm.zend_static_write_at(cell, |_| {
                 Ok(if OP {
                     crate::place::WOp::AssignOp(binary_op_of((*opline).extended_value as u8), v)
                 } else {
@@ -30127,12 +30310,12 @@ impl<const T1: u8, const DYN: bool> OpBody for IncDecObj<T1, DYN> {
         unsafe { zend_incdec_obj_handler::<T1, DYN>(vm, ex, opline) }
     }
 }
-struct IncDecStaticProp;
-impl OpBody for IncDecStaticProp {
+struct IncDecStaticProp<const CLS: u8>;
+impl<const CLS: u8> OpBody for IncDecStaticProp<CLS> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_incdec_static_prop_handler(vm, ex, opline) }
+        unsafe { zend_incdec_static_prop_handler::<CLS>(vm, ex, opline) }
     }
 }
 struct InitArrayEmpty;
@@ -33253,7 +33436,11 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
         op::PRE_INC_STATIC_PROP
         | op::PRE_DEC_STATIC_PROP
         | op::POST_INC_STATIC_PROP
-        | op::POST_DEC_STATIC_PROP => Some(h!(IncDecStaticProp)),
+        | op::POST_DEC_STATIC_PROP => Some(match static_prop_cls(opline) {
+            SP_CLS_CONST => h!(IncDecStaticProp<SP_CLS_CONST>),
+            SP_CLS_SELF => h!(IncDecStaticProp<SP_CLS_SELF>),
+            _ => h!(IncDecStaticProp<SP_CLS_OTHER>),
+        }),
         op::PRE_INC_OBJ | op::PRE_DEC_OBJ | op::POST_INC_OBJ | op::POST_DEC_OBJ => {
             match (opline.op1_type, opline.op2_type == IS_CONST) {
                 (IS_CV, true) => Some(h!(IncDecObj<IS_CV, false>)),
@@ -40825,6 +41012,83 @@ unsafe fn static_prop_class_fast<const CLS: u8>(
     }
 }
 
+/// The storage slot of the static property op `opline` names, when its site
+/// has it (kept slots at `cache`) and nothing stands before its use: the
+/// first branches of `zend_fetch_static_property_address`, for reading and
+/// for writing. Null when the site is new, the class may have constants to
+/// evaluate first, the property has a set visibility, or holds nothing (its
+/// first use in the request, or uninitialized).
+///
+/// # Safety
+/// As [`static_prop_class_fast`], with the op's cache slots at `cache`.
+#[inline(always)]
+unsafe fn static_cell_known<const CLS: u8>(
+    vm: &Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    cache: *const usize,
+) -> *const std::cell::RefCell<Value> {
+    // SAFETY: the caller's; a class that is in use has its properties.
+    unsafe {
+        let word = *cache.add(2);
+        if !static_prop_class_fast::<CLS>(vm, ex, opline, *cache)
+            || word & SP_ASK != 0
+            || word & SP_KIND == 0
+        {
+            return ptr::null();
+        }
+        let cell = *cache.add(1) as *const std::cell::RefCell<Value>;
+        debug_assert!((*cell).try_borrow_mut().is_ok(), "no op runs in a borrow");
+        if (*(*cell).as_ptr()).is_undef() {
+            return ptr::null();
+        }
+        cell
+    }
+}
+
+/// `++` or `--` (`inc`) of the value at `v` where it is, when it keeps its
+/// type, which then needs no check, whatever properties hold it: a long
+/// (`fast_long_increment_function`) but for an overflow, or a double. The
+/// result, the new value or (`post`) the old, goes to `result` unless that
+/// is null.
+///
+/// # Safety
+/// `v` is a live value that is not a reference; `result` as said.
+#[inline(always)]
+unsafe fn incdec_same_type(v: *mut Value, inc: bool, post: bool, result: *mut Value) -> bool {
+    // SAFETY: the caller's.
+    unsafe {
+        match (*v).ty() {
+            ty::LONG => {
+                let old = ptr::read(v.cast::<i64>());
+                let step = if inc {
+                    old.checked_add(1)
+                } else {
+                    old.checked_sub(1)
+                };
+                let Some(new) = step else {
+                    return false;
+                };
+                ptr::write(v.cast::<i64>(), new);
+                if !result.is_null() {
+                    zval_long(result, if post { old } else { new });
+                }
+                true
+            }
+            ty::DOUBLE => {
+                let old = ptr::read(v.cast::<f64>());
+                let new = if inc { old + 1.0 } else { old - 1.0 };
+                ptr::write(v.cast::<f64>(), new);
+                if !result.is_null() {
+                    zval_double(result, if post { old } else { new });
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 /// What a static property site keeps beside the class and the storage slot:
 /// the address of the class's `StaticProp`, and in the bits below it that a
 /// write stores the value as it is ([`SP_PLAIN`]) or checks its type and
@@ -40919,6 +41183,32 @@ unsafe fn static_takes(sp: usize, v: *const Value) -> bool {
             .as_ref()
             .is_some_and(|t| t.took_object(&*v) || crate::call::param_accepts(t, &*v))
     }
+}
+
+/// Whether the type of the static property (`sp` as for [`static_takes`])
+/// makes a double of the long `*v`, as one with `float` and without `int`
+/// does, whatever `strict_types` says (`zend_verify_weak_scalar_type_hint`).
+///
+/// # Safety
+/// As [`static_takes`].
+#[inline(always)]
+unsafe fn static_widens(sp: usize, v: *const Value) -> bool {
+    use crate::types::mask::{DOUBLE, LONG};
+    // SAFETY: the caller's.
+    unsafe {
+        (*v).ty() == ty::LONG
+            && (*(sp as *const crate::class::StaticProp))
+                .ty
+                .as_ref()
+                .is_some_and(|t| t.mask & (DOUBLE | LONG) == DOUBLE)
+    }
+}
+
+/// The double a long becomes where a type wants one.
+#[inline(always)]
+fn long_to_double(n: i64) -> Value {
+    #[allow(clippy::cast_precision_loss)] // as C's `(double)Z_LVAL_P()`
+    Value::Float(n as f64)
 }
 
 /// Keeps at `cache` what op `opline` found: the static property with the

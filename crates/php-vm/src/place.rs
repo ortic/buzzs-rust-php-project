@@ -2447,7 +2447,16 @@ impl Vm {
         };
         step.map_err(|e| self.rt_throw(e))?;
         let _guard = crate::typed_refs::IncDecGuard::new(inc, &old, &nv);
-        let new = self.write_place_inner(base, &[], WOp::Assign(nv), false)?;
+        // (`zend_incdec_typed_ref`: checked against every property the
+        // reference belongs to, as a variable's.)
+        let held = match &base {
+            RBase::Cell(_) => cell.borrow().as_php_ref().cloned(),
+            RBase::Undef => None,
+        };
+        let new = match held {
+            Some(r) => self.assign_ref(&r, nv)?,
+            None => self.write_place_inner(base, &[], WOp::Assign(nv), false)?,
+        };
         Ok((old, new))
     }
 

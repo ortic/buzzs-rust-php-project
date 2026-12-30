@@ -715,19 +715,26 @@ impl Vm {
         if !matches!(err, Throw::Exception(_)) {
             return err;
         }
-        let Some(info) = static_info(cell) else {
+        let mask = match static_info(cell) {
+            Some(info) => info.prop.ty.as_ref().map(|t| t.mask),
+            // (One of type `mixed`, whose writes need no check, is known by
+            // its slot alone.)
+            None => self
+                .classes
+                .values()
+                .flat_map(|c| &c.static_props)
+                .find(|sp| Rc::ptr_eq(&sp.cell, cell))
+                .and_then(|sp| sp.ty.as_ref())
+                .map(|t| t.mask),
+        };
+        let Some(mask) = mask else {
             return err;
         };
         let held = cell.borrow().clone();
         match held.into_owned() {
             Owned::Reference(r) => self.failed_assign_op_ref(&r, err),
             _ if !self.uses_strict_types() => {
-                if let Some(v) = info
-                    .prop
-                    .ty
-                    .as_ref()
-                    .and_then(|t| failed_op_coercion(t.mask))
-                {
+                if let Some(v) = failed_op_coercion(mask) {
                     let old = std::mem::replace(&mut *cell.borrow_mut(), v);
                     drop(old);
                 }
@@ -1169,6 +1176,19 @@ pub(crate) fn note_static_prop(sp: &StaticProp) {
             );
         }
     });
+}
+
+/// Whether nothing but the static property with the slot `cell`, which holds
+/// `r`, gives `r` a type: what the property takes, the reference takes.
+pub(crate) fn typed_only_by(r: &PhpRef, cell: *const RefCell<Value>) -> bool {
+    let Some(meta) = r.meta() else {
+        return true;
+    };
+    meta.downcast_ref::<TypeSources>().is_some_and(|ts| {
+        ts.list.try_borrow().is_ok_and(|l| {
+            matches!(l.as_slice(), [Source { holder: Holder::Static(w), .. }] if w.as_ptr() == cell)
+        })
+    })
 }
 
 /// Whether static property cell `cell` is typed (its writes checked).

@@ -248,6 +248,7 @@ mod php_cli_tests {
     mod static_defaults;
     mod static_method_through_object;
     mod static_prop_sites;
+    mod static_properties;
     mod static_property_writes;
     mod static_props;
     mod static_typed_writes;
