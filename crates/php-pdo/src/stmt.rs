@@ -425,7 +425,14 @@ impl Stmt {
     }
 
     /// `dispatch_param_event()`.
+    #[inline]
     pub fn dispatch_param_event(&self, cx: &mut Ctx<'_>, event: ParamEvent) -> bool {
+        // Each row asks twice, and most statements have nothing bound by then.
+        let bound = self.bound_params.borrow().is_some() || self.bound_columns.borrow().is_some();
+        !bound || self.call_param_hooks(cx, event)
+    }
+
+    fn call_param_hooks(&self, cx: &mut Ctx<'_>, event: ParamEvent) -> bool {
         let Some(dbh) = self.dbh() else {
             return true;
         };
