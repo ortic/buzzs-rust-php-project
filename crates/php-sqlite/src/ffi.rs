@@ -5065,6 +5065,13 @@ impl Connection {
         }
     }
 
+    /// Whether each database is a file that this connection has no lock on:
+    /// [`Self::settle`] has nothing to give up then.
+    fn holds_nothing(&self) -> bool {
+        let rests = |f: &Opened| f.id.is_some() && !f.state.holds(f.hold.get()).0;
+        self.shared.is_none() && self.files.borrow().iter().all(rests)
+    }
+
     /// Gives up what no transaction and no statement needs any more of the
     /// locks on the files.
     fn settle(&self) {
@@ -9074,6 +9081,7 @@ impl RawStatement {
             // It hasn't run since it was prepared or reset.
             return SQLITE_OK;
         }
+        let ended = self.state.get() == StepState::Halted;
         let _busy = BusyGuard::new(&self.conn.busy);
         *self.buffered.borrow_mut() = None;
         self.conn.rules.readings.ends(&self.reading);
@@ -9086,7 +9094,10 @@ impl RawStatement {
             return SQLITE_MISUSE;
         };
         let rc = self.end_run();
-        self.conn.settle();
+        // The step that ended it has given up the locks.
+        if !(ended && self.conn.holds_nothing()) {
+            self.conn.settle();
+        }
         match res {
             Err(err) if rc == SQLITE_OK => self.conn.fail(err),
             Ok(()) | Err(_) => rc,
