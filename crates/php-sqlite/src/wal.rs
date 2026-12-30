@@ -486,7 +486,9 @@ impl SharedLog {
         let one = Header::copy(&self.index, 0)?;
         fence(Ordering::SeqCst);
         let two = Header::copy(&self.index, 48)?;
-        Ok((one == two && one.valid()).then_some(one))
+        // The last one was valid when it was read.
+        let valid = |head: &Header| self.last.as_ref() == Some(head) || head.valid();
+        Ok((one == two && valid(&one)).then_some(one))
     }
 
     /// The header of the index, which is made from the log when it is not
@@ -741,8 +743,10 @@ impl SharedLog {
             match self.set(Kind::Read, READ, 1) {
                 Ok(()) => {
                     fence(Ordering::SeqCst);
-                    let now = self.glance().map_err(io)?;
-                    if now.head == Some(head) && now.moved == first.moved {
+                    // One copy is enough to see that another state is there now.
+                    let now = Header::copy(&self.index, 0).map_err(io)?;
+                    let [moved] = self.index.read(BACKFILL).map_err(io)?;
+                    if now == head && moved == first.moved {
                         return Ok(Some((head, READ)));
                     }
                     self.set(Kind::Free, READ, 1)?;

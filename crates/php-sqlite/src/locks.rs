@@ -500,9 +500,10 @@ impl FileLock {
 
     /// Whether `hold` lets its connection read, and write.
     pub fn holds(&self, hold: Hold) -> (bool, bool) {
-        self.state().map_or((false, false), |s| {
-            (s.has(hold), s.has(hold) && hold.writer)
-        })
+        // Each statement asks this several times. [`State::has`] compares with
+        // the process that [`Self::state`] makes it that of: this one.
+        let has = hold.shared && hold.process == process();
+        (has, has && hold.writer)
     }
 
     /// Keeps the share of this process when no connection reads, or not any
