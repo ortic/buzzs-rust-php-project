@@ -1,0 +1,118 @@
+alnum: 0 ffc0 7fffffe0 7fffffe0 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+alpha: 0 0 7fffffe0 7fffffe0 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+cntrl: ffffffff 0 0 1 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+digit: 0 ffc0 0 0 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+graph: 0 7fffffff ffffffff fffffffe 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+lower: 0 0 0 7fffffe0 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+print: 0 ffffffff ffffffff fffffffe 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+punct: 0 7fff003f 8000001f 8000001e 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+space: 7c0000 80000000 0 0 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+upper: 0 0 7fffffe0 0 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+xdigit: 0 ffc0 7e000000 7e000000 0 0 0 0
+bool(false)
+bool(true)
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+bool(true)
+array(3) {
+  [0]=>
+  bool(true)
+  [1]=>
+  bool(false)
+  [2]=>
+  bool(false)
+}
+array(1) {
+  [0]=>
+  string(1) "1"
+}
+  [8192] ctype_digit(): Argument of type int will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type int will be interpreted as string in the future
+bool(false)
+bool(false)
+  [8192] ctype_digit(): Argument of type int will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type int will be interpreted as string in the future
+bool(true)
+bool(true)
+  [8192] ctype_digit(): Argument of type int will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type int will be interpreted as string in the future
+bool(false)
+bool(false)
+  [8192] ctype_digit(): Argument of type int will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type int will be interpreted as string in the future
+bool(true)
+bool(true)
+  [8192] ctype_digit(): Argument of type float will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type float will be interpreted as string in the future
+bool(false)
+bool(false)
+  [8192] ctype_digit(): Argument of type null will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type null will be interpreted as string in the future
+bool(false)
+bool(false)
+  [8192] ctype_digit(): Argument of type bool will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type bool will be interpreted as string in the future
+bool(false)
+bool(false)
+  [8192] ctype_digit(): Argument of type array will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type array will be interpreted as string in the future
+bool(false)
+bool(false)
+  [8192] ctype_digit(): Argument of type stdClass will be interpreted as string in the future
+  [8192] ctype_alnum(): Argument of type stdClass will be interpreted as string in the future
+bool(false)
+bool(false)
+ArgumentCountError: ctype_alpha() expects exactly 1 argument, 0 given
+ArgumentCountError: ctype_alpha() expects exactly 1 argument, 2 given

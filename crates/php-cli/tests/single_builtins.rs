@@ -30,3 +30,9 @@ fn as_php(name: &str) {
 fn level() {
     as_php("level");
 }
+
+/// `ctype_*()`.
+#[test]
+fn ctype() {
+    as_php("ctype");
+}
