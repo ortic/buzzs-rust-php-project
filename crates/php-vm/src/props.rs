@@ -223,7 +223,9 @@ impl Vm {
     }
 
     fn guard_active(&self, o: &Obj, name: &ZStr, kind: u8) -> bool {
-        if self.prop_guards.is_empty() {
+        // (Whose ever it is: without one of the name there is nothing to
+        // look for in the frames.)
+        if !self.prop_guards.any_of(name, kind) {
             return false;
         }
         self.prop_guards.contains(o.handle(), name, kind)
@@ -281,6 +283,34 @@ impl Vm {
         let m = object::class_of(o).magic.get.clone().expect("__get");
         self.with_guard(o, name, G_GET, |vm| {
             vm.call_known_method(o, &m, &mut [Value::Str(name.clone())])
+        })
+    }
+
+    /// [`Vm::call_magic_get`] of an object the caller holds a handle of
+    /// for the call, and releases after it (`GC_ADDREF(zobj)` and
+    /// `OBJ_RELEASE(zobj)` in `zend_std_read_property`).
+    pub(crate) fn call_magic_get_held(&mut self, o: &Obj, name: &ZStr) -> VmResult<Value> {
+        let plain = match &object::class_of(o).magic.get {
+            Some(m) if !self.has_observers() => self.plain_method(m),
+            _ => None,
+        };
+        let Some(oa) = plain else {
+            return self.call_magic_get(o, name);
+        };
+        self.with_guard(o, name, G_GET, |vm| {
+            let word = crate::zend_execute::obj_word(o);
+            // SAFETY: a method of the object's class, which the object
+            // keeps, as the caller's handle keeps the object; it takes
+            // nothing by reference ([`Vm::plain_method`]).
+            unsafe {
+                crate::zend_execute::call_plain_fast(
+                    vm,
+                    &*oa,
+                    word,
+                    true,
+                    &mut [Value::Str(name.clone())],
+                )
+            }
         })
     }
 

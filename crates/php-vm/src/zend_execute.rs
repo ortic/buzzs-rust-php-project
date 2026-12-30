@@ -14115,6 +14115,20 @@ unsafe fn prop_cache_look_up(
                 // The bucket re-check lives in the hit path
                 // (`prop_cache_read_magic`), not here.
                 if !write && cls.magic.get.is_some() {
+                    // What `zend_get_property_offset` reports and no
+                    // `__get` answers, for this class, name and scope (the
+                    // site's cache is one scope's): a mangled or empty
+                    // name, native handlers, a declaration of the scope's.
+                    let of_scope = scope.is_some_and(|s| {
+                        let s = &*s;
+                        !own && (s.prop_map.contains_key(name) || s.find_static(name).is_some())
+                    });
+                    if !cls.std_props()
+                        || name.as_bytes().first().is_none_or(|&c| c == 0)
+                        || of_scope
+                    {
+                        return None;
+                    }
                     *pair =
                         std::mem::transmute_copy::<std::rc::Rc<crate::class::Class>, usize>(cls);
                     *pair.add(1) = MAGIC_READ_WORD;
@@ -14241,7 +14255,7 @@ unsafe fn prop_cache_read(
                     Ok(None)
                 } else {
                     let owned = (*o_ptr).clone();
-                    prop_cache_read_magic(vm, ex, opline, owned)
+                    prop_cache_read_magic(vm, opline, owned)
                 };
             }
             // (The native word; any other is no slot: the slow path's.)
@@ -14297,16 +14311,15 @@ unsafe fn prop_cache_read_native(
 /// `ZEND_FETCH_OBJ_R`'s hit on [`MAGIC_READ_WORD`]: the `__get` dispatch,
 /// C's VM fast path (zend_vm_def.h's `FETCH_OBJ_R` over
 /// `zend_std_read_property`'s magic-get branch). The dynamic bucket is
-/// re-probed first — a name materialized since the fill is read directly
-/// (C upgrades its cache word to the bucket's position there) — and a name
-/// C would not hand to `__get` (a mangled name, a static of the class or
-/// the calling scope's declaration, a lazy object, a gone or already
-/// guarding `__get`, a non-literal name) is the slow path's. A throw from
+/// re-probed first: a name materialized since the fill is read directly
+/// (C upgrades its cache word to the bucket's position there). A lazy
+/// object and a `__get` already running for the name are the slow path's;
+/// what depends on the class, the name and the code's scope alone was
+/// settled when the word was stored ([`prop_cache_look_up`]). A throw from
 /// `__get` propagates; the caller releases the operands.
 #[inline(never)]
 unsafe fn prop_cache_read_magic(
     vm: &mut Vm,
-    ex: *mut ExecuteData,
     opline: *const ZendOp,
     o: php_runtime::Obj,
 ) -> VmResult<Option<Value>> {
@@ -14339,36 +14352,19 @@ unsafe fn prop_cache_read_magic(
             }
             return Ok(Some(v));
         }
-        let cls = crate::object::class_of(&o);
-        let b = name.as_bytes();
-        // `reads_through_magic`'s gates, which the slow path re-checks:
-        // native handlers (`hooks`) run before `__get`, a mangled name
-        // (`undeclared_prop_check` throws), a static of the class, or a
-        // declaration of the calling scope (the lookup found nothing but
-        // the name is declared where the code runs) all skip `__get` and
-        // warn instead.
-        if !cls.std_props()
-            || b.first().is_none_or(|&c| c == 0)
-            || cls.find_static(b).is_some()
-            || cls.prop_map.contains_key(name)
-        {
-            return Ok(None);
-        }
-        if let Some(sp) = frame_scope_ptr(vm, ex) {
-            let s = &*sp;
-            if !std::ptr::eq(s, std::rc::Rc::as_ptr(cls))
-                && (s.prop_map.contains_key(name) || s.find_static(b).is_some())
-            {
-                return Ok(None);
-            }
-        }
         if !vm.has_magic(&o, name, crate::props::G_GET) {
             return Ok(None);
         }
-        let v = vm.call_magic_get(&o, name);
+        let v = vm.call_magic_get_held(&o, name);
         // `OBJ_RELEASE(zobj)`: its destructor runs before the op is over.
-        drop(o);
-        Ok(Some(poll_after_free(vm, true, v)?.deref()))
+        if o.refcount() >= 2 {
+            crate::gc::possible_root_held_obj(&o);
+            drop(o);
+        } else {
+            release_last_this(o);
+        }
+        let v = poll_after_free(vm, true, v)?;
+        Ok(Some(if v.is_reference() { v.deref() } else { v }))
     }
 }
 

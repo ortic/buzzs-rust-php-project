@@ -5973,6 +5973,15 @@ impl PropGuards {
             .any(|(h, n, k)| *h == handle && *k == kind && n.as_bytes() == name.as_bytes())
     }
 
+    /// Whether a guard `kind` of `name` on any object is in effect.
+    #[inline]
+    #[must_use]
+    pub fn any_of(&self, name: &ZStr, kind: u8) -> bool {
+        self.active
+            .iter()
+            .any(|(_, n, k)| *k == kind && n.as_bytes() == name.as_bytes())
+    }
+
     /// Puts the guard `kind` of `name` on the object `handle` in effect.
     #[inline]
     pub fn insert(&mut self, handle: u32, name: ZStr, kind: u8) {
@@ -5985,6 +5994,21 @@ impl PropGuards {
     /// in effect.
     #[inline]
     pub fn remove(&mut self, handle: u32, name: &ZStr, kind: u8) {
+        // The last one, with the very name it was put in effect with.
+        if let Some((h, n, k)) = self.active.last() {
+            if *h == handle && *k == kind && ZStr::ptr_eq(n, name) {
+                self.active.pop();
+                return;
+            }
+        }
+        self.remove_other(handle, name, kind);
+    }
+
+    /// [`Self::remove`] of a guard that is not the last one, or that was
+    /// given an equal name.
+    #[cold]
+    #[inline(never)]
+    fn remove_other(&mut self, handle: u32, name: &ZStr, kind: u8) {
         if let Some(i) = self
             .active
             .iter()
