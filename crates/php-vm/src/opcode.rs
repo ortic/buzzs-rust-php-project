@@ -330,7 +330,9 @@ impl Code {
     ) -> Option<&crate::zend_execute::OpArray> {
         let (root, scope_lc) = self.trait_origin.as_deref()?;
         let base = root.zend.get()?;
-        let copy = crate::zend_execute::trait_method_op_array(base, scope_lc, owner);
+        let copy = crate::kept_heap::with_its_owner(|| {
+            crate::zend_execute::trait_method_op_array(base, scope_lc, owner)
+        });
         let _ = self.zend.set(copy);
         self.zend.get()
     }

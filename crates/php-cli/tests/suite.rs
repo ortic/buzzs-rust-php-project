@@ -212,6 +212,7 @@ mod php_cli_tests {
     mod property_table_sharing;
     mod quick_includes;
     mod quick_iterators;
+    mod realpath_cache_memory;
     mod reference_append_memory;
     mod reference_element_assign;
     mod reflection_handles;

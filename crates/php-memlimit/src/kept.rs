@@ -120,18 +120,21 @@ impl Drop for Within {
 /// Run no code of a script in `f`, unless in [`lasting`].
 pub fn kept<R>(f: impl FnOnce() -> R) -> R {
     let _within = Within::new();
-    of_a_script(f)
+    of_a_script(true, f)
 }
 
-/// Runs `f`, which makes blocks of a script. (A build with debug assertions
-/// lists them, `of_scripts.rs`.)
+/// Runs `f`; what it makes in the kept heap is a script's, or lasts longer. (A
+/// build with debug assertions lists the blocks of scripts, `of_scripts.rs`.)
 #[inline(always)]
 #[allow(clippy::inline_always)] // Nothing but the call of `f` in a release build.
-fn of_a_script<R>(f: impl FnOnce() -> R) -> R {
+fn of_a_script<R>(is: bool, f: impl FnOnce() -> R) -> R {
     #[cfg(all(debug_assertions, target_os = "linux"))]
-    return crate::of_scripts::listing(true, f);
+    return crate::of_scripts::listing(is, f);
     #[cfg(not(all(debug_assertions, target_os = "linux")))]
-    f()
+    {
+        let _ = is;
+        f()
+    }
 }
 
 /// [`kept`], for compiling: C compiles in the request's memory before the
@@ -145,7 +148,7 @@ pub fn kept_compile<R>(f: impl FnOnce() -> R) -> R {
     }
     // (Ends before `within`.)
     let _account = Account::new(current(), of);
-    of_a_script(f)
+    of_a_script(true, f)
 }
 
 /// While this lives, `kept` counts on top of what `of` has ([`LENT`]).
@@ -220,6 +223,40 @@ pub fn lasting<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Runs `f`, whose allocations are a cache's of the thread (`pemalloc` in C):
+/// `memory_get_usage()` does not count them. A thread that has a kept heap puts
+/// them there at once. Among a request's blocks a few of them would hold many
+/// pages, all of which [`adopt_what_lasts`] would then take over. What drops
+/// them does so in here too.
+///
+/// As in [`kept`], run no code of a script in `f`.
+pub fn cached<R>(f: impl FnOnce() -> R) -> R {
+    at_once(f).unwrap_or_else(|f| lasting(|| crate::persistent(f)))
+}
+
+/// [`cached`] for what a script or an internal function has made of itself when
+/// it is first needed: without a kept heap the request pays for it.
+pub fn with_script<R>(f: impl FnOnce() -> R) -> R {
+    at_once(f).unwrap_or_else(|f| f())
+}
+
+/// Runs `f` in the thread's kept heap, if it has one. What it makes there is no
+/// script's.
+fn at_once<R, F: FnOnce() -> R>(f: F) -> Result<R, F> {
+    // (In `kept_compile` the request pays for what the kept heap serves.)
+    let lent = LENT.with(Cell::take);
+    let pays = lent.is_some();
+    LENT.with(|l| l.set(lent));
+    if pays || mine().is_none() {
+        return Err(f);
+    }
+    let _within = Within::new();
+    if !in_kept() {
+        return Err(f);
+    }
+    Ok(of_a_script(false, f))
+}
+
 /// The bytes in use in the thread's kept heap.
 pub fn kept_usage() -> usize {
     let usage = mine().map_or(0, CountingAlloc::raw_usage);
@@ -286,10 +323,11 @@ pub(crate) fn adopt_what_lasts() {
     }
 }
 
-/// [`CountingAlloc::settle`] of the kept heap.
-pub(crate) fn settle() -> bool {
+/// [`CountingAlloc::settle`] of the kept heap, after a request that loaded no
+/// script; `loaded` if the one before did.
+pub(crate) fn settle(loaded: bool) -> bool {
     mine().is_some_and(|k| {
-        let settled = k.settle();
+        let settled = k.settle(loaded);
         if settled {
             k.inner().collect();
         }

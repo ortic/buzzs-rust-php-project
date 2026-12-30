@@ -56,7 +56,8 @@ mod sealed;
 mod threads;
 
 pub use kept::{
-    as_request, in_kept, kept, kept_compile, kept_restart, kept_usage, lasting, left_of_scripts,
+    as_request, cached, in_kept, kept, kept_compile, kept_restart, kept_usage, lasting,
+    left_of_scripts, with_script,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use mimalloc::MiMalloc;
@@ -321,22 +322,23 @@ pub fn request_end() {
 /// unmaps a huge block when it is freed.)
 ///
 /// After requests that [loaded scripts](note_loading), the first that did not
-/// gives back what loading took.
+/// gives back what loading took. The later ones give back what became free in
+/// the kept heap, once that is much.
 pub fn collect_at_request_end() {
-    let settled = LOADING.with(|l| {
+    let (settled, loads) = LOADING.with(|l| {
         let n = l.get();
-        if n > 0 {
-            l.set(n - 1);
-        }
-        n == 1
+        l.set(n.saturating_sub(1));
+        (n == 1, n > 1)
     });
     let mut collect = LARGE.with(|l| l.replace(false));
     collect |= current().collect_at_request_end(collect);
     if LASTING.with(|l| l.take_over(settled, current().small_blocks())) {
         kept::adopt_what_lasts();
     }
+    if !loads {
+        collect |= kept::settle(settled);
+    }
     if settled {
-        kept::settle();
         current().settle_requests();
         collect = true;
     }

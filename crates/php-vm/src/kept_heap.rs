@@ -57,6 +57,16 @@ pub fn of_a_script<R>(f: impl FnOnce() -> R) -> R {
     }
 }
 
+/// [`of_a_script`] for what a class or function has made of itself when it is
+/// first needed: a preloaded or an internal one keeps it over every restart.
+pub(crate) fn with_its_owner<R>(f: impl FnOnce() -> R) -> R {
+    if is_on() {
+        php_memlimit::with_script(f)
+    } else {
+        f()
+    }
+}
+
 /// [`of_a_script`] for compiling a script.
 pub fn compiling_a_script<R>(f: impl FnOnce() -> R) -> R {
     if is_on() {

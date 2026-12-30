@@ -1785,16 +1785,19 @@ fn what_loading_took_goes_back_however_little() {
     a.collect_at_request_end(false);
     assert_eq!(a.heap_used_pages(), loaded, "the next request's");
     std::thread::scope(|s| {
-        s.spawn(|| (a.settle_requests(), assert!(!a.settle())));
+        s.spawn(|| (a.settle_requests(), assert!(!a.settle(true))));
     });
     assert_eq!(
         a.heap_used_pages(),
         loaded,
         "only the heap's owner settles it"
     );
+    // (The heap of the scripts, asked at the end of every request, waits for
+    // more than that, unless some were loaded.)
+    assert!(!a.settle(false));
     a.settle_requests();
     assert_eq!(a.heap_used_pages(), before);
-    assert!(a.settle());
+    assert!(a.settle(true));
     drop(stays);
     a.unbind_current_thread();
 }

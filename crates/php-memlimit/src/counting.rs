@@ -2543,9 +2543,11 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
     }
 
     /// Gives back what the thread's kept heap holds beyond what is in use,
-    /// after scripts were loaded; whether the thread owns it.
-    pub(crate) fn settle(&self) -> bool {
-        let settles = self.is_owner();
+    /// after scripts were `loaded`, or if that is much more than after the last
+    /// collection; whether it was.
+    pub(crate) fn settle(&self, loaded: bool) -> bool {
+        // SAFETY: the calling thread owns the heap.
+        let settles = self.is_owner() && (loaded || unsafe { self.heap.has_loosened() });
         if settles {
             self.give_back();
         }

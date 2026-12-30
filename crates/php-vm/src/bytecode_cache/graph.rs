@@ -1558,7 +1558,7 @@ fn one_list(members: Few<TypeMember>) -> Few<TypeMember> {
     thread_local! {
         // (No script's: it stays when they are given up.)
         static ONE_CLASS: Few<TypeMember> =
-            php_memlimit::lasting(|| vec![TypeMember::Class(0)].into());
+            php_memlimit::cached(|| vec![TypeMember::Class(0)].into());
     }
     if members == [TypeMember::Class(0)] {
         return ONE_CLASS.with(Few::clone);

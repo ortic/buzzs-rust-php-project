@@ -3009,8 +3009,13 @@ impl Vm {
         // php-src builds `default_properties_table` when it compiles the
         // class: the cached copy is not request memory the first `new`
         // allocates (cloning the values only shares them).
-        let saved = php_memlimit::persistent(|| out.clone());
-        let last = defaults_last(cls, &saved);
+        let last = defaults_last(cls, &out);
+        let copy = || php_memlimit::persistent(|| out.clone());
+        let saved = if last {
+            crate::kept_heap::with_its_owner(copy)
+        } else {
+            copy()
+        };
         *cls.defaults.borrow_mut() = Some(saved);
         cls.sync_defaults_raw();
         cls.defaults_last.set(last);

@@ -5196,7 +5196,7 @@ fn include_name(kind: IncludeKind) -> &'static str {
 /// the request's: `memory_get_usage()` does not count them. Not to be
 /// nested: what the inner one allocates would be left out twice.
 pub fn beyond_request<R>(f: impl FnOnce() -> R) -> R {
-    php_memlimit::persistent(f)
+    php_memlimit::cached(f)
 }
 
 fn declares_anything(unit: &CompiledUnit) -> bool {

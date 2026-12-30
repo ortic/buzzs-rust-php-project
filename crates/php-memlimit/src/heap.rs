@@ -874,7 +874,8 @@ pub(crate) struct Heap {
     /// Large blocks freed by other threads, as [`remote`](Self::remote).
     remote_large: AtomicPtr<u8>,
     /// Pages of the large blocks in use; the most since the last request
-    /// ended. Owner only.
+    /// ended or, in a kept heap, since it was last [trimmed](Self::trim).
+    /// Owner only.
     large: AtomicUsize,
     large_top: AtomicUsize,
     /// The chunk a large block was last taken from or freed in, where the
@@ -897,6 +898,10 @@ pub(crate) struct Heap {
     gc_pages: AtomicUsize,
     /// The pages the last request had in use. Owner only.
     last_pages: AtomicUsize,
+    /// Bytes in use as [`has_loosened`](Self::has_loosened) was last asked, and
+    /// those the last collection left free in runs with a block in use.
+    seen_live: AtomicUsize,
+    gc_free: AtomicUsize,
     /// The allocator this heap is a field of, type-erased, with the whole
     /// allocator's provenance ([`set_home`](Self::set_home)); copied into
     /// every chunk header ([`chunk_home`]). Null until set.
@@ -914,6 +919,8 @@ const GC_SLACK_PAGES: usize = 16384;
 /// [`Heap::gc_at_request_end`] keeps cached for subsequent requests before
 /// walking free lists.
 const GC_SLACK_CHUNKS: usize = 32;
+/// The bytes that may become free in a kept heap before it is collected.
+const LOOSE_BYTES: usize = 256 << 10;
 
 /// Places of [`Heap::near`]: chunks that lie within 256 MiB have one each. (Of
 /// two with one place, every free in one of them after a free in the other goes
@@ -941,6 +948,8 @@ impl Heap {
             chunks: AtomicUsize::new(0),
             gc_chunks: AtomicUsize::new(0),
             gc_pages: AtomicUsize::new(0),
+            seen_live: AtomicUsize::new(0),
+            gc_free: AtomicUsize::new(0),
             last_pages: AtomicUsize::new(0),
             home: AtomicPtr::new(ptr::null_mut()),
         }
@@ -1479,8 +1488,12 @@ impl Heap {
             freed
         };
         self.gc_chunks.store(self.chunks(), Relaxed);
+        let live = self.live_bytes();
+        self.seen_live.store(live, Relaxed);
         // SAFETY: forwarded contract.
-        self.gc_pages.store(unsafe { self.used_pages() }, Relaxed);
+        let (pages, free) = unsafe { (self.used_pages(), self.free_bytes(live)) };
+        self.gc_pages.store(pages, Relaxed);
+        self.gc_free.store(free, Relaxed);
         freed
     }
 
@@ -1720,6 +1733,47 @@ impl Heap {
         self.note_near(chunk.cast());
     }
 
+    /// Whether [`LOOSE_BYTES`] more are free among the blocks in use than the
+    /// last collection left there: what it could not give back is not looked
+    /// for again. Or whether large blocks took that much more since then than
+    /// they do now: their pages are no run's (what compiling a pattern takes for
+    /// a moment). For the end of each request, most of which change nothing in
+    /// the heap.
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the heap.
+    pub(crate) unsafe fn has_loosened(&self) -> bool {
+        let live = self.live_bytes();
+        let changed = self.seen_live.swap(live, Relaxed) != live;
+        let top = self.large_top.load(Relaxed);
+        let freed = top.saturating_sub(self.large.load(Relaxed)) * PAGE_SIZE;
+        if freed > LOOSE_BYTES {
+            return true;
+        }
+        // SAFETY: forwarded contract.
+        changed && unsafe { self.free_bytes(live) } > self.gc_free.load(Relaxed) + LOOSE_BYTES
+    }
+
+    /// Bytes of the blocks handed out and not freed.
+    fn live_bytes(&self) -> usize {
+        let small: usize = (0..BINS)
+            .map(|bin| self.live[bin].load(Relaxed) as usize * usize::from(BIN_SIZE[bin]))
+            .sum();
+        small + self.large.load(Relaxed) * PAGE_SIZE
+    }
+
+    /// Bytes in runs beside the `live` ones in use.
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the heap.
+    unsafe fn free_bytes(&self, live: usize) -> usize {
+        // SAFETY: forwarded contract.
+        let used = unsafe { self.used_pages() } - self.chunks() * FIRST_PAGE;
+        (used * PAGE_SIZE).saturating_sub(live)
+    }
+
     /// Gives the memory of the pages not in use back to the system; the
     /// chunks keep their places.
     ///
@@ -1727,6 +1781,7 @@ impl Heap {
     ///
     /// The calling thread owns the heap.
     pub(crate) unsafe fn trim(&self) {
+        self.large_top.store(self.large.load(Relaxed), Relaxed);
         let mut chunk = self.first.load(Relaxed);
         while !chunk.is_null() {
             // SAFETY: `chunk` is a live chunk of this heap's list.
@@ -2817,7 +2872,10 @@ mod tests {
         }
         // SAFETY: this thread owns `heap`, here and below.
         unsafe {
+            // (Asked again, with nothing changed, it does not count anew.)
+            assert!(heap.has_loosened() && !heap.has_loosened());
             heap.gc(&System);
+            assert!(!heap.has_loosened());
             heap.trim();
         }
         assert!(resident() < PAGES / 4, "{}", resident());

@@ -3,8 +3,8 @@
 //! The kept heap behind the program's allocator.
 
 use php_memlimit::{
-    as_request, collect_heap, in_kept, kept, kept_compile, kept_usage, lasting, limit, persistent,
-    usage,
+    as_request, cached, collect_heap, in_kept, kept, kept_compile, kept_usage, lasting, limit,
+    persistent, usage,
 };
 
 /// Whether the build knows what a script left.
@@ -69,6 +69,31 @@ fn a_thread_keeps_scripts_apart_from_its_requests() {
     drop(wide);
     assert_eq!((usage(), kept_usage()), (before, held));
 
+    // What a cache keeps is there at once, and a restart does not take it for
+    // a script's that is still in use, whoever frees what.
+    kept_restart(|| ());
+    let (one, two) = kept(|| (vec![1u8; 1000], vec![1u8; 1000]));
+    cached(|| drop(one));
+    let three = cached(|| kept(|| vec![1u8; 1000]));
+    drop((two, three));
+    let mut list = cached(|| vec![1u64; 10]);
+    cached(|| list.resize(100, 1));
+    assert_eq!(kept_restart(|| ()), 0);
+    let grown = kept(|| {
+        list.resize(300, 1);
+        list
+    });
+    // (Told once.)
+    assert_eq!(kept_restart(|| ()) != 0, TOLD);
+    assert_eq!(kept_restart(|| ()), 0);
+    drop(grown);
+    let entries = cached(|| vec![vec![1u8; 100]; 50]);
+    assert_eq!(usage(), before);
+    assert!(kept_usage() >= held + 50 * 100);
+    assert_eq!(kept_restart(|| ()), 0);
+    cached(|| drop(entries));
+    assert_eq!(kept_usage(), held);
+
     // A persistent scope is one of the allocator it was opened on.
     let scopes = [
         kept(|| persistent(|| lasting(|| persistent(|| vec![1u8; 50_000])))),
@@ -130,8 +155,6 @@ fn a_thread_keeps_scripts_apart_from_its_requests() {
     // A restart: all goes back when nothing is in use, else what is free.
     let left = kept(|| std::hint::black_box(Box::new([1u64; 4])));
     assert_eq!(kept_restart(|| ()), LEFT);
-    // (Told once.)
-    assert_eq!(kept_restart(|| ()), 0);
     assert_eq!(left[3], 1);
     assert_eq!(kept_restart(move || drop(left)), 0);
     assert_eq!(kept_usage(), there);
@@ -224,4 +247,90 @@ fn a_restart_does_not_count_what_another_thread_had_left() {
         assert_eq!(kept_restart(move || drop(script)), 0);
     });
     next.join().expect("the next thread");
+}
+
+/// What becomes free in the kept heap after the scripts were loaded goes back
+/// to the system at the end of a request, once it is much; what a request that
+/// loads some frees does not.
+#[cfg(target_os = "linux")]
+#[test]
+fn what_is_freed_in_the_kept_heap_goes_back() {
+    let _memlimit_guard = crate::lock();
+    let attached = php_memlimit::attach_thread().expect("a slot");
+    let mut none = Vec::new();
+    // `n` entries of a cache, of 256 bytes, of which every 400th stays.
+    let entries = |n| {
+        let mut all: Vec<Option<Box<[u64; 32]>>> =
+            cached(|| (0..n).map(|i| Some(Box::new([i; 32]))).collect());
+        let at: Vec<usize> = (all.iter().flatten())
+            .map(|b| std::ptr::from_ref(&**b).addr() & !4095)
+            .collect();
+        let of = all.iter_mut().enumerate();
+        of.filter(|(i, _)| i % 400 != 0)
+            .for_each(|(_, b)| *b = None);
+        (all, at)
+    };
+    // Pages of `at` that still are in memory.
+    let resident = |at: &[usize]| {
+        let mut pages = at.to_vec();
+        pages.sort_unstable();
+        pages.dedup();
+        let of = pages.iter().filter(|&&page| {
+            let mut is = 0u8;
+            // SAFETY: tells about a page; one that is not mapped is an error.
+            let rc = unsafe { libc::mincore(page as *mut libc::c_void, 4096, &raw mut is) };
+            rc == 0 && is & 1 != 0
+        });
+        (of.count(), pages.len())
+    };
+    request(&mut none, false);
+    php_memlimit::note_loading();
+    let (mut loaded, at) = entries(16_000);
+    request(&mut none, false);
+    let (are, were) = resident(&at);
+    assert!(were > 900 && are > were * 9 / 10, "{are} of {were}");
+    // The first request that loads none, then a later one.
+    for _ in 0..2 {
+        request(&mut none, false);
+        let (are, were) = resident(&at);
+        assert!(are < were / 4, "{are} of {were}");
+    }
+    // (Much is 256 KB: this is 600. The first of them fill the 40 pages of
+    // `loaded` again, which stay.)
+    let (stay, at) = entries(2_400);
+    request(&mut none, false);
+    let (are, were) = resident(&at);
+    assert!(were > 140 && are < were / 3, "{are} of {were}");
+    // Large blocks, of which every tenth stays, so that no chunk is empty: the
+    // pages of the others are no run's.
+    let (large, at) = cached(|| {
+        let mut large: Vec<Option<Vec<u8>>> = (1..=40).map(|i| Some(vec![i; 100_000])).collect();
+        let mut at = Vec::with_capacity(36 * 24);
+        for (_, block) in large.iter_mut().enumerate().filter(|(i, _)| i % 10 != 0) {
+            let first = block
+                .take()
+                .map(|b| b.as_ptr().addr().next_multiple_of(4096));
+            at.extend(
+                first
+                    .into_iter()
+                    .flat_map(|p| (0..24).map(move |i| p + i * 4096)),
+            );
+        }
+        (large, at)
+    });
+    let (are, were) = resident(&at);
+    assert!(were == 36 * 24 && are > were * 9 / 10, "{are} of {were}");
+    request(&mut none, false);
+    let (are, were) = resident(&at);
+    assert!(are < were / 4, "{are} of {were}");
+    let whole = large.iter().flatten().all(|b| b.iter().all(|&x| x == b[0]));
+    assert!(whole && large.iter().flatten().count() == 4);
+    drop(large);
+    let left = loaded.iter().chain(&stay).flatten();
+    assert!(left
+        .enumerate()
+        .all(|(i, b)| b[31] == (i as u64 % 40) * 400));
+    cached(|| loaded.clear());
+    cached(|| drop(stay));
+    drop((loaded, attached));
 }

@@ -189,7 +189,7 @@ mod fl {
 /// side-index allocations and deallocations outside `memory_get_usage()` and
 /// `memory_limit`.
 fn in_array_persistent_scope(f: &mut dyn FnMut()) {
-    php_memlimit::persistent(f);
+    php_memlimit::cached(f);
 }
 
 /// The frameless-call class bits ([`flags::FRAMELESS`]) of the builtin

@@ -215,7 +215,8 @@ impl TypeDecl {
     #[cold]
     #[inline(never)]
     fn init_class_refs(&self) -> &ClassRefs {
-        self.lc_cache.get_or_init(|| {
+        // (It stays as long as the function: not among the request's blocks.)
+        let make = || {
             One::new(ClassRefs {
                 classes: self.classes.iter().map(ClassRef::from_name).collect(),
                 intersections: self
@@ -224,7 +225,9 @@ impl TypeDecl {
                     .map(|group| group.iter().map(ClassRef::from_name).collect())
                     .collect(),
             })
-        })
+        };
+        self.lc_cache
+            .get_or_init(|| php_memlimit::with_script(make))
     }
 
     /// `mixed`.

@@ -91,7 +91,7 @@ impl Default for Cache {
 }
 
 thread_local! {
-    static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
+    static CACHE: RefCell<Cache> = RefCell::new(php_memlimit::cached(Cache::default));
 }
 
 /// The clock of one resolution (`t` of `virtual_file_ex()`): the time now, or -1
@@ -135,7 +135,15 @@ fn chain_of(key: u64) -> usize {
 
 /// `realpath_cache_clean()`.
 pub fn cache_clean() {
-    CACHE.with(|c| *c.borrow_mut() = Cache::default());
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        php_memlimit::cached(|| {
+            c.chains
+                .iter_mut()
+                .for_each(|chain| drop(std::mem::take(chain)))
+        });
+        c.size = 0;
+    });
 }
 
 /// `realpath_cache_del()`.
@@ -150,6 +158,7 @@ pub fn cache_del(path: &[u8]) {
         {
             let b = c.chains[n].remove(pos);
             c.size -= b.size();
+            php_memlimit::cached(|| drop(b));
         }
     });
 }
@@ -180,9 +189,9 @@ fn cache_probe_with<R, F: FnOnce(&[u8]) -> R>(key: u64, path: &[u8], f: F) -> Re
         let mut i = 0;
         while let Some(b) = c.chains[n].get(i) {
             if ttl != 0 && b.expires < t {
-                let size = b.size();
-                c.chains[n].remove(i);
-                c.size -= size;
+                let b = c.chains[n].remove(i);
+                c.size -= b.size();
+                php_memlimit::cached(|| drop(b));
             } else if b.key == key && b.path == path {
                 return Ok(f(b.resolved()));
             } else {
@@ -216,6 +225,7 @@ fn cache_find_into(
             if ttl != 0 && c.chains[n][i].expires < t {
                 let b = c.chains[n].remove(i);
                 c.size -= b.size();
+                php_memlimit::cached(|| drop(b));
             } else if c.chains[n][i].key == key && c.chains[n][i].path == buf[..len] {
                 let b = &c.chains[n][i];
                 if need_dir && !b.is_dir {
@@ -235,23 +245,26 @@ fn cache_find_into(
     })
 }
 
-/// `realpath_cache_add()`.
+/// `realpath_cache_add()`. (`pemalloc`, like the table: `memory_get_usage()`
+/// counts none of it.)
 fn cache_add(path: &[u8], realpath: &[u8], is_dir: bool, t: i64, ttl: i64, limit: i64) {
-    let bucket = Bucket {
-        key: cache_key(path),
-        path: path.to_vec(),
-        realpath: (realpath != path).then(|| realpath.to_vec()),
-        is_dir,
-        expires: t.saturating_add(ttl),
-    };
-    let size = bucket.size();
-    CACHE.with(|c| {
-        let mut c = c.borrow_mut();
-        if c.size + size <= limit {
-            let n = chain_of(bucket.key);
-            c.chains[n].insert(0, bucket);
-            c.size += size;
-        }
+    php_memlimit::cached(|| {
+        let bucket = Bucket {
+            key: cache_key(path),
+            path: path.to_vec(),
+            realpath: (realpath != path).then(|| realpath.to_vec()),
+            is_dir,
+            expires: t.saturating_add(ttl),
+        };
+        let size = bucket.size();
+        CACHE.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.size + size <= limit {
+                let n = chain_of(bucket.key);
+                c.chains[n].insert(0, bucket);
+                c.size += size;
+            }
+        });
     });
 }
 
