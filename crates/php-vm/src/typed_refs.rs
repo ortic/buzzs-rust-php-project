@@ -171,9 +171,11 @@ fn add_source(r: &PhpRef, holder: Holder, prop: Rc<PropInfo>, decl: Option<Rc<Cl
     list.push(Source { holder, prop, decl });
 }
 
-/// Whether a property type makes a reference typed (`mixed` accepts all).
+/// Whether a property type makes a reference typed (`ZEND_TYPE_IS_SET`).
+/// `mixed` does as well: it takes every value, but not one another property
+/// that holds the reference would convert.
 fn is_checked_type(pi: &PropInfo) -> bool {
-    pi.ty.as_ref().is_some_and(|t| !t.is_mixed())
+    pi.ty.is_some()
 }
 
 /// The data of a VM object (`None` for other `PhpObject` implementations).
@@ -715,19 +717,7 @@ impl Vm {
         if !matches!(err, Throw::Exception(_)) {
             return err;
         }
-        let mask = match static_info(cell) {
-            Some(info) => info.prop.ty.as_ref().map(|t| t.mask),
-            // (One of type `mixed`, whose writes need no check, is known by
-            // its slot alone.)
-            None => self
-                .classes
-                .values()
-                .flat_map(|c| &c.static_props)
-                .find(|sp| Rc::ptr_eq(&sp.cell, cell))
-                .and_then(|sp| sp.ty.as_ref())
-                .map(|t| t.mask),
-        };
-        let Some(mask) = mask else {
+        let Some(mask) = static_info(cell).and_then(|i| i.prop.ty.as_ref().map(|t| t.mask)) else {
             return err;
         };
         let held = cell.borrow().clone();
@@ -1152,7 +1142,7 @@ fn cell_key(cell: &Rc<RefCell<Value>>) -> usize {
 /// Records a typed static property when its cell is fetched (so writes
 /// through the cell can be checked).
 pub(crate) fn note_static_prop(sp: &StaticProp) {
-    if sp.ty.as_ref().is_none_or(TypeDecl::is_mixed) {
+    if sp.ty.is_none() {
         return;
     }
     let key = cell_key(&sp.cell);
@@ -1191,9 +1181,10 @@ pub(crate) fn typed_only_by(r: &PhpRef, cell: *const RefCell<Value>) -> bool {
     })
 }
 
-/// Whether static property cell `cell` is typed (its writes checked).
+/// Whether what is written to static property cell `cell` is checked: it is
+/// typed, and not `mixed`.
 pub(crate) fn static_prop_is_typed(cell: &Rc<RefCell<Value>>) -> bool {
-    static_info(cell).is_some()
+    static_info(cell).is_some_and(|i| i.prop.ty.as_ref().is_some_and(|t| !t.is_mixed()))
 }
 
 fn static_info(cell: &Rc<RefCell<Value>>) -> Option<Rc<StaticInfo>> {

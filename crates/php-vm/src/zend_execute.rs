@@ -4703,7 +4703,25 @@ unsafe fn zend_incdec_obj_handler<const T1: u8, const DYN: bool>(
                 return Err(err);
             }
             let _guard = crate::typed_refs::IncDecGuard::new(inc, &old, &nv);
-            let new = match cur.as_php_ref() {
+            // (A result of another type, of a property holding a reference
+            // others give a type: checked against each, as `zend_incdec_typed_ref`
+            // does, not converted for this one first.)
+            let held = object
+                .as_ref()
+                .filter(|_| nv.ty() != old.ty() && cur.as_php_ref().is_none())
+                .and_then(|o| {
+                    let scope = vm.scope();
+                    match vm.lookup_prop(crate::object::class_of(o), &name, scope.as_ref()) {
+                        crate::props::PropLookup::Found(pi)
+                            if pi.hooks.is_none()
+                                && pi.flags & crate::func::flags::SET_MASK == 0 =>
+                        {
+                            crate::typed_refs::slot_typed_ref(o, pi.slot as usize)
+                        }
+                        _ => None,
+                    }
+                });
+            let new = match cur.as_php_ref().or(held.as_ref()) {
                 Some(rf) => vm.assign_ref(rf, nv)?,
                 None => walk(vm, crate::place::WOp::Assign(nv))?,
             };
