@@ -11307,7 +11307,6 @@ unsafe fn push_static_magic_call_frame(
     cls: &std::rc::Rc<crate::class::Class>,
     argc: u32,
 ) -> bool {
-    use crate::vm_stack::{call_info, CALL_FRAME_SLOT};
     // (One pointer test for the calls without a cold part.)
     if pending.extra.is_none()
         || pending.this.is_some()
@@ -11338,6 +11337,26 @@ unsafe fn push_static_magic_call_frame(
     let called = pending.called.as_ref().unwrap_or(cls);
     // SAFETY: the caller's frame; the magic method's op array lives as long
     // as its class.
+    unsafe { push_static_trampoline(vm, ex, oa, name, called, argc) };
+    true
+}
+
+/// [`push_static_magic_call_frame`]'s frame, for the `__callStatic` that
+/// `oa` is, called for `name` with the called scope `called`.
+///
+/// # Safety
+/// `ex` is the live frame of the running op; `oa` is a static method of two
+/// parameters or more, alive as long as its class.
+unsafe fn push_static_trampoline(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    oa: &OpArray,
+    name: &ZStr,
+    called: &std::rc::Rc<crate::class::Class>,
+    argc: u32,
+) {
+    use crate::vm_stack::{call_info, CALL_FRAME_SLOT};
+    // SAFETY: the caller's.
     unsafe {
         // `zend_vm_calc_used_stack` of the two the trampoline packs, even
         // when fewer arguments were sent.
@@ -11359,7 +11378,6 @@ unsafe fn push_static_magic_call_frame(
         (*frame).prev_execute_data = (*ex).call;
         (*ex).call = frame;
     }
-    true
 }
 
 /// The trampoline frame itself, given the resolved magic method's op array
@@ -17354,6 +17372,85 @@ unsafe fn zend_init_static_method_call_handler<const T1: u8>(
     }
 }
 
+/// `zend_std_get_static_method` of the two answers a site cannot keep and
+/// frameworks ask for all the time: a public static method by a computed
+/// name (`$class::$method()`), and `__callStatic()` for a literal name the
+/// class does not have (a facade's). The frame is pushed and a computed
+/// name released. `false`, with nothing done, for everything else: the
+/// general way finds that, and the errors.
+///
+/// # Safety
+/// As [`zend_init_static_method_call_general`].
+#[inline(never)]
+unsafe fn push_static_call_by_name(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    cls: &std::rc::Rc<crate::class::Class>,
+    t1: u8,
+) -> bool {
+    use crate::func::{flags, Func};
+    if cls.is_trait() || vm.called_from_old_code() || vm.has_observers() {
+        return false;
+    }
+    // SAFETY: the caller's; a method's op array lives as long as its class;
+    // a method name literal has its key after it.
+    unsafe {
+        let t2 = (*opline).op2_type;
+        if matches!(t2, IS_CV | IS_TMP_VAR | IS_VAR) {
+            let p = get_zval_ptr(ex, opline, t2, (*opline).op2);
+            let Some(name) = (*zval_deref(p)).as_str() else {
+                return false;
+            };
+            let found =
+                crate::classlink::with_lc(name.as_bytes(), |lc| cls.methods.get(lc).cloned());
+            let Some(m) = found else { return false };
+            let Func::User(u) = &m.func else { return false };
+            if !m.is_static() || m.is_abstract() || m.visibility() != flags::PUBLIC {
+                return false;
+            }
+            let Some(oa) = u.zend_op_array() else {
+                return false;
+            };
+            let called = static_call_called(vm, ex, opline, cls, t1);
+            if t2 & (IS_TMP_VAR | IS_VAR) != 0 {
+                zval_ptr_dtor_nogc(zval_take(p));
+            }
+            let word = called_scope_word(&called);
+            return push_static_call_frame(vm, ex, opline, oa, word, false).is_ok();
+        }
+        // `$this`'s own `__call()` would come first.
+        if t2 != IS_CONST
+            || frame_this(ex).is_some()
+            || (*ex).call_info() & crate::vm_stack::call_info::CODE != 0
+        {
+            return false;
+        }
+        let literal = rt_constant(opline, (*opline).op2);
+        let (Some(name), Some(lc)) = ((*literal).as_str(), (*literal.add(1)).as_str()) else {
+            return false;
+        };
+        let Some(m) = &cls.magic.call_static else {
+            return false;
+        };
+        let Func::User(u) = &m.func else { return false };
+        let special = flags::NODISCARD | flags::DEPRECATED | flags::ABSTRACT;
+        if (m.flags | u.flags) & special != 0
+            || u.flags & flags::STATIC == 0
+            || name.as_bytes().contains(&0)
+            || cls.methods.get(lc).is_some()
+        {
+            return false;
+        }
+        let Some(oa) = u.zend_op_array().filter(|oa| oa.num_args >= 2) else {
+            return false;
+        };
+        let called = static_call_called(vm, ex, opline, cls, t1);
+        push_static_trampoline(vm, ex, oa, name, &called, (*opline).extended_value);
+        true
+    }
+}
+
 /// [`zend_init_static_method_call_handler`] of what is not a plain method or
 /// constructor: a name computed, a builtin method, `__callStatic`, a method
 /// the caller may not call (the errors), one that needs a [`PreparedCall`].
@@ -17373,6 +17470,9 @@ unsafe fn zend_init_static_method_call_general(
     use crate::vm_stack::{call_info, CALL_FRAME_SLOT};
     // SAFETY: the caller's; the op's operands and cache slots.
     unsafe {
+        if push_static_call_by_name(vm, ex, opline, cls, t1) {
+            return next(opline);
+        }
         let argc = (*opline).extended_value;
         let by_name = (*opline).op2_type == IS_CONST;
         let dynamic = matches!((*opline).op2_type, IS_CV | IS_TMP_VAR | IS_VAR);
