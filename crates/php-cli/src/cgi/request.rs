@@ -279,6 +279,17 @@ pub(crate) fn fastcgi_request(
     done
 }
 
+/// The end of a request for the worker's memory (`zend_mm_shutdown()`), after
+/// the last of it is dropped, its environment and headers too: what a large
+/// one took goes back, and the next starts on an empty heap. A block still
+/// there keeps all pages of its size as this request left them.
+pub(crate) fn request_memory_ends(conn: &mut Option<Rc<fastcgi::Connection>>) {
+    if conn.as_ref().is_some_and(|c| c.is_closed()) {
+        *conn = None;
+    }
+    php_memlimit::collect_at_request_end();
+}
+
 /// A worker's VM and the INI settings it was made from.
 pub(crate) type KeptVm = (IniList, PreparedVm);
 
@@ -336,9 +347,6 @@ pub(crate) fn adopt_worker_vm(kept: KeptVm) {
 pub(crate) fn keep_worker_vm(ini: IniList, mut prepared: PreparedVm) {
     prepared.vm.log_hook = None;
     prepared.vm.request_reset();
-    // What a large request took goes back, as `zend_mm_shutdown()` gives it
-    // back; the blocks an ordinary one freed stay for the next.
-    php_memlimit::collect_at_request_end();
     // Preloaded declarations stay installed across `request_reset()`.
     WORKER_VM.with(|w| *w.borrow_mut() = Some((ini, prepared)));
 }

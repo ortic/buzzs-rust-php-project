@@ -902,6 +902,11 @@ pub(crate) struct Heap {
     /// those the last collection left free in runs with a block in use.
     seen_live: AtomicUsize,
     gc_free: AtomicUsize,
+    /// How many pages requests usually take, and how many of the first chunks
+    /// have the memory of what they took
+    /// ([`keep_the_usual`](Self::keep_the_usual)).
+    usual_pages: AtomicUsize,
+    held_chunks: AtomicUsize,
     /// The allocator this heap is a field of, type-erased, with the whole
     /// allocator's provenance ([`set_home`](Self::set_home)); copied into
     /// every chunk header ([`chunk_home`]). Null until set.
@@ -921,11 +926,39 @@ const GC_SLACK_PAGES: usize = 16384;
 const GC_SLACK_CHUNKS: usize = 32;
 /// The bytes that may become free in a kept heap before it is collected.
 const LOOSE_BYTES: usize = 256 << 10;
+/// The bytes the few blocks a request left in its heap may hold
+/// ([`Heap::start_anew`]).
+const HELD_BYTES: usize = 256 << 10;
+/// The pages in use of a chunk from which on it counts as one a request took
+/// ([`Heap::keep_the_usual`]), not as one with only a few blocks left in it.
+const TAKEN_PAGES: usize = 64;
 
 /// Places of [`Heap::near`]: chunks that lie within 256 MiB have one each. (Of
 /// two with one place, every free in one of them after a free in the other goes
 /// the long way.)
 const NEAR: usize = 128;
+
+/// Gives the memory of the pages of `chunk` that no run has back to the system.
+///
+/// # Safety
+///
+/// `chunk` is a live chunk of a heap the calling thread owns.
+unsafe fn trim_chunk(chunk: *mut Chunk) {
+    // SAFETY: the owner's header.
+    let c = unsafe { &*chunk };
+    let mut from = FIRST_PAGE;
+    while let Some(run) = next_free_run(&c.free_map, from) {
+        from = run.end;
+        // SAFETY: pages of the chunk that no run has: nothing reads them
+        // before a run is carved there, which writes them first.
+        unsafe {
+            crate::huge_pages::give_back(
+                chunk.cast::<u8>().add(run.start * PAGE_SIZE),
+                run.len() * PAGE_SIZE,
+            );
+        }
+    }
+}
 
 /// Empty chunks a heap keeps when a freed large block leaves one more
 /// (`heap->cached_chunks`); that goes back to the inner allocator.
@@ -950,6 +983,8 @@ impl Heap {
             gc_pages: AtomicUsize::new(0),
             seen_live: AtomicUsize::new(0),
             gc_free: AtomicUsize::new(0),
+            usual_pages: AtomicUsize::new(0),
+            held_chunks: AtomicUsize::new(0),
             last_pages: AtomicUsize::new(0),
             home: AtomicPtr::new(ptr::null_mut()),
         }
@@ -1507,10 +1542,16 @@ impl Heap {
     /// # Safety
     ///
     /// As for [`gc`](Self::gc).
-    pub(crate) unsafe fn gc_at_request_end<A: GlobalAlloc>(&self, inner: &A) -> usize {
+    pub(crate) unsafe fn gc_at_request_end<A: GlobalAlloc>(
+        &self,
+        inner: &A,
+        for_once: bool,
+    ) -> usize {
         // SAFETY: forwarded contract.
         let used = unsafe {
             self.request_ends();
+            self.start_anew();
+            self.keep_the_usual(for_once);
             self.used_pages()
         };
         let gc_chunks = self.gc_chunks.load(Relaxed);
@@ -1573,16 +1614,86 @@ impl Heap {
         }
         let mut chunk = self.first.load(Relaxed);
         self.current.store(chunk, Relaxed);
+        let (mut place, mut held) = (0, self.held_chunks.load(Relaxed));
         while !chunk.is_null() {
             // SAFETY: `chunk` is a live chunk of this heap's list, and no
             // block of an idle bin is in use or on a list.
             unsafe {
+                place += 1;
+                if top > large || PAGES - (*chunk).free_pages as usize > TAKEN_PAGES {
+                    held = held.max(place);
+                }
                 if all {
                     chunk_empty(chunk);
                 } else {
                     chunk_release_bins(chunk, &idle);
                 }
                 chunk = (*chunk).next;
+            }
+        }
+        self.held_chunks.store(held, Relaxed);
+    }
+
+    /// Gives back the memory of the chunks beyond those that requests usually
+    /// take: half of that is what the last one took, half what it was before
+    /// (`avg_chunks_count` in `zend_mm_shutdown`). Requests that take as much
+    /// as the ones before them keep all of it, and one that took it `for_once`
+    /// doesn't count. The chunks stay in the heap.
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the heap, whose [request ended](Self::request_ends).
+    unsafe fn keep_the_usual(&self, for_once: bool) {
+        let took = self.last_pages.load(Relaxed);
+        let usual = match self.usual_pages.load(Relaxed) {
+            0 => took,
+            before if for_once => before,
+            before => usize::midpoint(before, took),
+        };
+        self.usual_pages.store(usual, Relaxed);
+        let keep = usual.div_ceil(PAGES).max(1);
+        if self.held_chunks.load(Relaxed) <= keep {
+            return;
+        }
+        let held = self.held_chunks.swap(keep, Relaxed);
+        let mut chunk = self.first.load(Relaxed);
+        for place in 0..held {
+            if chunk.is_null() {
+                break;
+            }
+            // SAFETY: `chunk` is a live chunk of this heap's list.
+            unsafe {
+                if place >= keep {
+                    trim_chunk(chunk);
+                }
+                chunk = (*chunk).next;
+            }
+        }
+    }
+
+    /// The rest of [`request_ends`](Self::request_ends) where a few blocks
+    /// that outlive the request hold more than [`HELD_BYTES`]: one of a bin is
+    /// enough for all its runs to stay. Those without a block in use go back
+    /// to their chunks. Otherwise each bin would keep the most any request
+    /// needed of it, in the order the last one freed it, and every request
+    /// write to all of that. The memory stays with the chunks: the next request
+    /// takes no page fault for it.
+    ///
+    /// Where much is in use nothing happens: the walk over the free blocks
+    /// would come after every request.
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the heap; nothing is on a remote list.
+    unsafe fn start_anew(&self) {
+        let live = self.live_bytes();
+        // SAFETY: forwarded contract.
+        unsafe {
+            let free = self.free_bytes(live);
+            if free > HELD_BYTES && live < free / 8 {
+                self.gc_count_and_unlink();
+                self.gc_release_runs();
+                self.current.store(self.first.load(Relaxed), Relaxed);
             }
         }
     }
@@ -1785,27 +1896,10 @@ impl Heap {
         let mut chunk = self.first.load(Relaxed);
         while !chunk.is_null() {
             // SAFETY: `chunk` is a live chunk of this heap's list.
-            let c = unsafe { &*chunk };
-            let mut i = FIRST_PAGE;
-            while i < PAGES {
-                let from = i;
-                while i < PAGES && !bitmap_is_set(&c.free_map, i) {
-                    i += 1;
-                }
-                if i > from {
-                    // SAFETY: pages of the chunk that no run has: nothing
-                    // reads them before a run is carved there, which writes
-                    // them first.
-                    unsafe {
-                        crate::huge_pages::give_back(
-                            chunk.cast::<u8>().add(from * PAGE_SIZE),
-                            (i - from) * PAGE_SIZE,
-                        );
-                    }
-                }
-                i += 1;
+            unsafe {
+                trim_chunk(chunk);
+                chunk = (*chunk).next;
             }
-            chunk = c.next;
         }
     }
 
@@ -2638,7 +2732,7 @@ mod tests {
             give(&heap, large, &shuffled(&blocks[1]));
             assert_eq!(heap.live_blocks(), 0);
             // SAFETY: this thread owns `heap`.
-            assert_eq!(unsafe { heap.gc_at_request_end(&System) }, 0);
+            assert_eq!(unsafe { heap.gc_at_request_end(&System, false) }, 0);
             assert_eq!(free_list(&heap, small), [] as [*mut u8; 0]);
             assert_eq!(heap.chunks(), chunks);
             // SAFETY: as above.
@@ -2649,7 +2743,7 @@ mod tests {
         let big = take(&heap, large, runs * usize::from(BIN_ELEMENTS[large]));
         give(&heap, large, &big);
         // SAFETY: as above.
-        unsafe { heap.gc_at_request_end(&System) };
+        unsafe { heap.gc_at_request_end(&System, false) };
         assert_eq!(heap.chunks(), 1);
     }
 
@@ -2669,7 +2763,7 @@ mod tests {
         give(&heap, b, &others);
         give(&heap, c, &more);
         // SAFETY: this thread owns `heap`, here and below.
-        unsafe { heap.gc_at_request_end(&System) };
+        unsafe { heap.gc_at_request_end(&System, false) };
         assert_eq!(heap.live_blocks(), 1);
         let kept = free_list(&heap, a);
         assert!(blocks.iter().all(|p| kept.contains(p)) && !kept.contains(&lasts));
@@ -2685,7 +2779,7 @@ mod tests {
         give(&heap, b, &again);
         give(&heap, a, &[lasts]);
         // SAFETY: as above.
-        unsafe { heap.gc_at_request_end(&System) };
+        unsafe { heap.gc_at_request_end(&System, false) };
         assert_eq!(heap.live_blocks(), 0);
         // SAFETY: as above.
         assert_eq!(unsafe { heap.used_pages() }, FIRST_PAGE);
@@ -2703,7 +2797,7 @@ mod tests {
         unsafe { heap.free(blocks[0], bin, false) };
         assert_eq!(heap.live_blocks(), 1);
         // SAFETY: this thread owns `heap`.
-        unsafe { heap.gc_at_request_end(&System) };
+        unsafe { heap.gc_at_request_end(&System, false) };
         assert_eq!(heap.live_blocks(), 0);
         assert_eq!(take(&heap, bin, 10), blocks);
     }
@@ -2755,7 +2849,7 @@ mod tests {
             }
             // SAFETY: this thread owns both heaps, whose chunks are `System`'s.
             unsafe {
-                requests.gc_at_request_end(&System);
+                requests.gc_at_request_end(&System, false);
                 assert_eq!(requests.live_blocks(), bins.len());
                 lasting.adopt(&requests);
                 lasting.gc(&System);
@@ -2813,7 +2907,7 @@ mod tests {
         give(&requests, b, &others);
         // SAFETY: this thread owns both heaps, here and below; `System` serves
         // the chunks of both.
-        unsafe { requests.gc_at_request_end(&System) };
+        unsafe { requests.gc_at_request_end(&System, false) };
         // SAFETY: as above.
         assert_eq!(unsafe { lasting.adopt(&requests) }, 48);
         assert_eq!((requests.live_blocks(), lasting.live_blocks()), (0, 2));
@@ -2833,13 +2927,154 @@ mod tests {
         unsafe { requests.free(blocks[299], a, false) };
         give(&requests, a, &next);
         // SAFETY: as above.
-        unsafe { requests.gc_at_request_end(&System) };
+        unsafe { requests.gc_at_request_end(&System, false) };
         assert_eq!((requests.live_blocks(), lasting.live_blocks()), (0, 2));
         // SAFETY: as above.
         unsafe { lasting.gc(&System) };
         assert_eq!((lasting.live_blocks(), lasting.chunks()), (1, 1));
         give(&lasting, a, &was);
         assert_eq!(lasting.live_blocks(), 0);
+    }
+
+    /// The chunks of `heap` with memory for more than half their pages.
+    #[cfg(target_os = "linux")]
+    fn held_chunks(heap: &Heap) -> usize {
+        let mut chunk = heap.first.load(Relaxed);
+        let mut held = 0;
+        while !chunk.is_null() {
+            let mut pages = [0u8; PAGES];
+            // SAFETY: a mapped chunk, one byte for each page.
+            unsafe {
+                let at = chunk.cast::<libc::c_void>();
+                assert_eq!(libc::mincore(at, CHUNK_SIZE, pages.as_mut_ptr()), 0);
+                chunk = (*chunk).next;
+            }
+            held += usize::from(pages.iter().filter(|&&p| p & 1 != 0).count() > PAGES / 2);
+        }
+        held
+    }
+
+    /// As `zend_mm_shutdown` does it: what one large request took goes back
+    /// after some small ones, and requests that are all as large keep it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_heap_keeps_what_requests_usually_take() {
+        const MB: usize = 1 << 20;
+        let heap = Heap::new();
+        let bin = small_size_to_bin(3072);
+        let request = |bytes: usize| {
+            let blocks: Vec<*mut u8> = (0..bytes / 3072)
+                .map(|_| {
+                    // SAFETY: this thread owns `heap`; a block of 3072 bytes.
+                    unsafe {
+                        let p = heap.alloc(&System, bin);
+                        p.write_bytes(1, 3072);
+                        p
+                    }
+                })
+                .collect();
+            for p in blocks {
+                // SAFETY: a block in use, freed once, by the owner.
+                unsafe { heap.free(p, bin, true) };
+            }
+            // SAFETY: as above.
+            assert_eq!(unsafe { heap.gc_at_request_end(&System, false) }, 0);
+            held_chunks(&heap)
+        };
+        assert!((0..5).all(|_| request(3 * MB) == 2));
+        assert_eq!(request(9 * MB), 4);
+        let after: Vec<usize> = (0..5).map(|_| request(3 * MB)).collect();
+        assert_eq!(after, [3, 2, 2, 2, 2]);
+        // Now all are large: from the second on nothing goes back.
+        (0..6).for_each(|_| _ = request(9 * MB));
+        assert!((0..5).all(|_| request(9 * MB) == 5));
+        assert_eq!(heap.chunks(), 5);
+    }
+
+    /// The pages of large blocks are part of what requests usually take, though
+    /// none is left when a request ends. One that had them for once gives them
+    /// back and counts for nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn large_blocks_are_part_of_what_requests_usually_take() {
+        let heap = Heap::new();
+        // Each block takes a chunk of its own.
+        let request = |blocks: usize, for_once: bool| {
+            let blocks: Vec<*mut u8> = (0..blocks)
+                .map(|_| {
+                    // SAFETY: this thread owns the heap; the block's pages.
+                    unsafe {
+                        let p = heap.alloc_large(&System, 400);
+                        p.write_bytes(1, 400 * PAGE_SIZE);
+                        p
+                    }
+                })
+                .collect();
+            for p in blocks {
+                // SAFETY: a block in use, freed once, by the owner.
+                unsafe { heap.free_large(&System, p, true) };
+            }
+            // SAFETY: as above.
+            unsafe { heap.gc_at_request_end(&System, for_once) };
+            held_chunks(&heap)
+        };
+        assert!((0..5).all(|_| request(1, false) == 1));
+        assert_eq!(request(2, true), 1);
+        assert_eq!(request(1, false), 1);
+        assert_eq!((0..5).map(|_| request(2, false)).last(), Some(2));
+        assert_eq!(request(2, true), 2);
+        assert_eq!((0..8).map(|_| request(1, false)).last(), Some(1));
+    }
+
+    /// One block that outlives the request does not keep the pages of its bin
+    /// from the next: that one starts on the first pages, and writes to no more
+    /// than it needs.
+    #[test]
+    fn a_block_left_does_not_hold_what_the_request_used() {
+        let heap = Heap::new();
+        let bin = small_size_to_bin(320);
+        let take = |n: usize| -> Vec<*mut u8> {
+            (0..n)
+                // SAFETY: this thread owns `heap`, here and below.
+                .map(|_| unsafe { heap.alloc(&System, bin) })
+                .collect()
+        };
+        let give = |blocks: &[*mut u8]| {
+            for &p in blocks {
+                // SAFETY: a block in use, freed once, by the owner.
+                unsafe { heap.free(p, bin, true) };
+            }
+        };
+        let page = |p: *mut u8| p.addr() / PAGE_SIZE;
+        // 3 MB, the block in the middle stays.
+        let blocks = take(10_000);
+        let left = blocks[5000];
+        // SAFETY: a block of 320 bytes in use.
+        unsafe { left.write_bytes(7, 320) };
+        give(&blocks[..5000]);
+        give(&blocks[5001..]);
+        let chunks = heap.chunks();
+        // SAFETY: as above.
+        assert_eq!(unsafe { heap.gc_at_request_end(&System, false) }, 0);
+        assert_eq!((heap.live_blocks(), heap.chunks()), (1, chunks));
+        // The free blocks beside it are served first, then the first pages.
+        let next = take(1000);
+        let first = page(heap.first.load(Relaxed).cast());
+        assert!(next
+            .iter()
+            .all(|&p| page(p) - first < 100 || page(p).abs_diff(page(left)) < 5));
+        give(&next);
+        // SAFETY: as above; the block is still in use.
+        unsafe {
+            assert!(std::slice::from_raw_parts(left, 320)
+                .iter()
+                .all(|&b| b == 7));
+            heap.gc_at_request_end(&System, false);
+        }
+        give(&[left]);
+        // SAFETY: as above.
+        unsafe { heap.gc_at_request_end(&System, false) };
+        assert_eq!(page(take(1)[0]), first + 1);
     }
 
     #[cfg(target_os = "linux")]
@@ -2863,7 +3098,7 @@ mod tests {
         let resident = || resident(&heap);
         assert!(resident() > PAGES - 8);
         // One block of every eighth run stays.
-        let stays = |i: usize| i % (8 * per_run) == 0;
+        let stays = |i: usize| i.is_multiple_of(8 * per_run);
         for (i, &p) in blocks.iter().enumerate() {
             if !stays(i) {
                 // SAFETY: allocated above, freed once, by the owner.

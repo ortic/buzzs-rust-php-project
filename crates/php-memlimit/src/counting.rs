@@ -2486,11 +2486,11 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
     /// heap across requests (an [attached](crate::attach_thread) PHP
     /// thread): the heap starts anew
     /// ([`request_ends`](heap::Heap::request_ends)), and its empty chunks go
-    /// back when the thread holds much more than its requests usually take.
+    /// back when the thread holds much more than its requests usually take. A
+    /// request that freed large blocks it had `for_once`
+    /// ([`crate::note_large_freed`]) doesn't count for what they take.
     /// Whether that was so: the caller then has the inner allocator give
-    /// back what it holds for other blocks. The memory of the free pages goes
-    /// back then too, as it does if the request freed large blocks it had
-    /// `for_once` ([`crate::note_large_freed`]).
+    /// back what it holds for the larger blocks.
     pub fn collect_at_request_end(&self, for_once: bool) -> bool {
         if !self.is_owner() {
             return false;
@@ -2503,10 +2503,7 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
                 self.heap.request_ends();
                 self.heap.gc(&self.inner);
             } else {
-                self.heap.gc_at_request_end(&self.inner);
-            }
-            if for_once || outgrown {
-                self.heap.trim();
+                self.heap.gc_at_request_end(&self.inner, for_once);
             }
         }
         outgrown

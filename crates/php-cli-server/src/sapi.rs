@@ -419,7 +419,7 @@ impl RequestCtx {
         READ.with(|r| {
             let mut r = r.borrow_mut();
             if r.generation != vm.ini.generation() {
-                *r = php_memlimit::persistent(|| Read {
+                *r = php_memlimit::cached(|| Read {
                     generation: vm.ini.generation(),
                     mimetype: vm.ini_string("default_mimetype").unwrap_or_default(),
                     charset: vm.ini_string("default_charset").unwrap_or_default(),
@@ -1250,10 +1250,10 @@ pub enum Outcome {
     ServeStatic,
 }
 
-/// Makes `php://input` read the request body.
-fn install_input_hook(ctx: &Rc<RequestCtx>) {
+/// Makes `php://input` read the request body: of the [`current`] request, which
+/// the hook does not keep. (It stays installed until the next request.)
+fn install_input_hook() {
     use php_ext_streams::bridge::with_vm;
-    let body_ctx = ctx.clone();
     php_streams::state::set_hooks(php_streams::state::Hooks {
         output: Some(Box::new(|data: &[u8]| {
             let data = data.to_vec();
@@ -1262,7 +1262,7 @@ fn install_input_hook(ctx: &Rc<RequestCtx>) {
         executed_filename: Some(Box::new(|| {
             with_vm(|vm| vm.current_location().0.as_bytes().to_vec())
         })),
-        request_body: Some(Box::new(move || body_ctx.input())),
+        request_body: Some(Box::new(|| with_ctx(RequestCtx::input).unwrap_or_default())),
     });
     php_streams::state::update_settings(|s| s.sapi_is_cli = false);
 }
@@ -1666,7 +1666,7 @@ pub fn worker_request_begin(
     for name in [&b"_SERVER"[..], b"_REQUEST"] {
         vm.is_auto_global(name);
     }
-    install_input_hook(ctx);
+    install_input_hook();
     started
 }
 
@@ -1764,7 +1764,7 @@ pub fn worker_request_end(
     vm.worker_ini_restore(&started.ini);
     vm.worker_run_hooks(WorkerPhase::IniRestored);
     output_startup(vm);
-    install_input_hook(boot);
+    install_input_hook();
 }
 
 fn run_request_inner(
@@ -1852,7 +1852,7 @@ fn run_request_inner(
         failure = startup_failure(vm);
         i += 1;
     }
-    install_input_hook(ctx);
+    install_input_hook();
     if let Some(r) = failure {
         finish(vm, ctx, r);
         return Outcome::Done;

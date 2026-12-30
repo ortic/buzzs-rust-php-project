@@ -150,7 +150,7 @@ fn input_settings(vm: &Vm) -> Rc<InputSettings> {
         if let Some((_, settings)) = r.as_ref().filter(|(g, _)| *g == generation) {
             return settings.clone();
         }
-        let settings = php_memlimit::persistent(|| {
+        let settings = php_memlimit::cached(|| {
             let sep = ini_bytes(vm, "arg_separator.input");
             Rc::new(InputSettings {
                 arg_separator_input: if sep.is_empty() { b"&".to_vec() } else { sep },

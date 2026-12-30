@@ -753,7 +753,8 @@ impl Vm {
         self.request_info = php_sapi::RequestInfo::default();
         self.magic_call_name = None;
         self.main_return = Value::Null;
-        self.call_bufs.renew();
+        // (The buffers are the VM's, not the next request's.)
+        php_memlimit::cached(|| self.call_bufs.renew());
         self.prop_guards.clear();
         // The hooks and the opcode handlers are the process's: an extension
         // installs them once, at module startup.
