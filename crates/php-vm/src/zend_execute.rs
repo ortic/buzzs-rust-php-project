@@ -2020,33 +2020,17 @@ unsafe fn zend_rope_handler<const T2: u8, const KIND: u8>(
         if KIND != 2 {
             return next(opline);
         }
-        let parts = std::slice::from_raw_parts(rope, n + 1);
-        // The measured length allocated once, a copy per part, propagating
-        // `F_VALID_UTF8` across all parts (`ZSTR_COPYABLE_CONCAT_PROPERTIES`).
-        let mut len: usize = 0;
-        let mut all_valid_utf8 = true;
-        for p in parts {
-            len += p.len();
-            if all_valid_utf8 && !p.is_valid_utf8() {
-                all_valid_utf8 = false;
-            }
-        }
-        let r = if parts[0].is_unique_counted()
-            && (len == parts[0].len() || len <= parts[0].realloc_room())
+        // The measured length, and `F_VALID_UTF8` when every part has it
+        // (`ZSTR_COPYABLE_CONCAT_PROPERTIES`).
+        let first = &*rope;
+        let (len, all_valid_utf8) = ZStr::rope_size(std::slice::from_raw_parts(rope, n + 1));
+        let r = if first.is_unique_counted() && (len == first.len() || len <= first.realloc_room())
         {
-            // `parts[0]` is uniquely counted (`rc == 1`, cannot alias
-            // `parts[1..=n]`) and fits `len` in place without reallocation.
+            // `rope[0]` is uniquely counted (`rc == 1`, cannot alias
+            // `rope[1..=n]`) and fits `len` in place without reallocation.
             rope_extend_in_place(rope, n, all_valid_utf8)
         } else {
-            let r = ZStr::fill_exact(len, all_valid_utf8, |w| {
-                for p in parts {
-                    w.push(p.as_bytes());
-                }
-            });
-            for i in 0..=n {
-                ptr::drop_in_place(rope.add(i));
-            }
-            r
+            ZStr::from_rope(rope, n + 1, len, all_valid_utf8)
         };
         ptr::write(ex_var(ex, (*opline).result), Value::Str(r));
         next(opline)

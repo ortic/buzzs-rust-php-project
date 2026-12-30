@@ -1979,6 +1979,107 @@ impl ZStr {
         })
     }
 
+    /// The length of `parts` together, and whether each is known to be
+    /// valid UTF-8, for [`from_rope`](Self::from_rope).
+    #[inline(always)]
+    #[must_use]
+    pub fn rope_size(parts: &[ZStr]) -> (usize, bool) {
+        let (mut len, mut valid) = (0usize, true);
+        for s in parts {
+            // (Strings in memory: the sum does not overflow.)
+            len += s.len();
+            valid = valid && s.is_valid_utf8();
+        }
+        (len, valid)
+    }
+
+    /// The `n` strings at `parts` joined in one allocation
+    /// (`ZEND_ROPE_END`: `zend_string_alloc` of the measured length, a
+    /// `memcpy` per part) and released. `len` and `valid_utf8` are their
+    /// [`rope_size`](Self::rope_size).
+    ///
+    /// # Safety
+    /// `parts` holds `n` strings of `len` bytes together, which are moved
+    /// out of it.
+    #[inline(always)]
+    #[must_use]
+    pub unsafe fn from_rope(parts: *mut ZStr, n: usize, len: usize, valid_utf8: bool) -> ZStr {
+        // SAFETY: the caller's; every part is read once. A part in the
+        // handle is stored as its word and one in a block (eight bytes and
+        // more, its area 16 at least) as two words where that much of the
+        // string is left to write: the parts behind it cover the rest.
+        unsafe {
+            if INLINE_SHORT && len <= INLINE_MAX {
+                // In the handle, as its parts are: 56 bits at most, and the
+                // bytes behind a short string's end are zero.
+                let (mut w, mut at) = (0u64, 0);
+                for i in 0..n {
+                    let s = &*parts.add(i);
+                    if !s.is_inline() {
+                        return ZStr::from_rope_slow(parts, n, len, valid_utf8);
+                    }
+                    w |= (s.bits() as u64 >> 8) << at;
+                    at += 8 * ((s.bits() >> IN_LEN_SHIFT) & 7);
+                }
+                return ZStr::from_bits(inline_bits(w, len, 0));
+            }
+            if !INLINE_SHORT || len > MAX_LEN {
+                return ZStr::from_rope_slow(parts, n, len, valid_utf8);
+            }
+            let p = new_block_bin(len, if valid_utf8 { F_VALID_UTF8 } else { 0 });
+            let mut at = p.add(HDR);
+            let mut left = len;
+            for i in 0..n {
+                let s = ptr::read(parts.add(i));
+                let k;
+                if s.is_inline() {
+                    let w = s.bits() as u64 >> 8;
+                    k = (s.bits() >> IN_LEN_SHIFT) & 7;
+                    if left >= 8 {
+                        wr64(at, w);
+                    } else {
+                        copy_bytes(w.to_le_bytes().as_ptr(), at, k);
+                    }
+                    std::mem::forget(s);
+                } else {
+                    let src = s.0.as_ptr().add(HDR).cast_const();
+                    k = len_of(s.0.as_ptr());
+                    if left >= 16 && k <= 16 {
+                        at.cast::<u128>()
+                            .write_unaligned(src.cast::<u128>().read_unaligned());
+                    } else {
+                        copy_bytes(src, at, k);
+                    }
+                    drop(s);
+                }
+                at = at.add(k);
+                left -= k;
+            }
+            ZStr::from_new_block(p)
+        }
+    }
+
+    /// [`from_rope`](Self::from_rope) of a string that is too long, or of
+    /// short parts that aren't in their handles.
+    ///
+    /// # Safety
+    /// As there.
+    #[inline(never)]
+    unsafe fn from_rope_slow(parts: *mut ZStr, n: usize, len: usize, valid_utf8: bool) -> ZStr {
+        // SAFETY: the caller's.
+        unsafe {
+            let r = ZStr::fill_exact(len, valid_utf8, |w| {
+                for s in slice::from_raw_parts(parts, n) {
+                    w.push(s.as_bytes());
+                }
+            });
+            for i in 0..n {
+                ptr::drop_in_place(parts.add(i));
+            }
+            r
+        }
+    }
+
     /// A string of exactly `len` bytes that `fill` writes, part after part,
     /// into one allocation (`ZEND_ROPE_END`: `zend_string_alloc` of the
     /// measured length, then a `memcpy` per part). Nothing is zeroed first
@@ -6169,6 +6270,99 @@ mod tests {
         let mut s = ZStr::from("abc");
         assert!(!s.extend_steps([&y, &y]));
         assert_eq!(x, "a string in a block");
+    }
+
+    /// `ZEND_ROPE_END`: the string of the parts, in the block of a new
+    /// string that long, its parts released.
+    #[test]
+    fn a_rope_is_its_parts_joined() {
+        let mut r = Rng(5);
+        let sizes = [0usize, 1, 2, 7, 8, 9, 15, 16, 17, 32, 33, 100, 1500, 5000];
+        let shared = ZStr::from("held by the test as well");
+        for _ in 0..20_000 {
+            let n = 1 + (r.next() % 7) as usize;
+            let mut parts: Vec<ManuallyDrop<ZStr>> = (0..n)
+                .map(|_| {
+                    let l = sizes[(r.next() % sizes.len() as u64) as usize];
+                    ManuallyDrop::new(if r.next() % 8 == 0 {
+                        shared.clone()
+                    } else {
+                        ZStr::new(r.bytes(l))
+                    })
+                })
+                .collect();
+            let want: Vec<u8> = parts.iter().flat_map(|s| s.as_bytes().to_vec()).collect();
+            // SAFETY: the strings are not used, nor dropped, again.
+            let got = unsafe {
+                let first = parts.as_mut_ptr().cast::<ZStr>();
+                let (len, valid) = ZStr::rope_size(slice::from_raw_parts(first, n));
+                ZStr::from_rope(first, n, len, valid)
+            };
+            check(&got);
+            assert_eq!(got.as_bytes(), &want[..]);
+            if got.is_counted() {
+                // SAFETY: a counted string's block.
+                let size = unsafe { block_size(got.0.as_ptr()) };
+                assert_eq!(charged(size), charged(exact_size(want.len())));
+                let mut got = got;
+                got.append(b"!");
+                check(&got);
+                assert_eq!(got.as_bytes(), [&want[..], b"!"].concat());
+            }
+            assert_eq!(shared.refcount(), 1);
+        }
+    }
+
+    /// Two and three parts of 0 to 8 bytes, with NUL and high bytes, are
+    /// joined in the handle as the filler joins them; a part in a block too.
+    #[test]
+    fn a_short_rope_is_joined_in_the_handle() {
+        let bytes = [0u8, 0x80, 0xff, b'a', 0, 0xc3, 0xa4, 1];
+        let part = |l: usize, at: usize, block: bool| {
+            let b: Vec<u8> = (0..l).map(|i| bytes[(at + i) % 8]).collect();
+            ManuallyDrop::new(if block {
+                // SAFETY: a new block with room for the bytes.
+                unsafe {
+                    let p = new_block(l, 0);
+                    ptr::copy_nonoverlapping(b.as_ptr(), p.add(HDR), l);
+                    ZStr::from_new_block(p)
+                }
+            } else {
+                ZStr::new(b)
+            })
+        };
+        for n in [2usize, 3] {
+            for sizes in 0..9usize.pow(n as u32) {
+                for kinds in 0..8 * (1usize << n) {
+                    let make = || -> Vec<ManuallyDrop<ZStr>> {
+                        (0..n)
+                            .map(|i| {
+                                let l = sizes / 9usize.pow(i as u32) % 9;
+                                part(l, kinds / (1 << n) + 3 * i, kinds >> i & 1 != 0)
+                            })
+                            .collect()
+                    };
+                    let (mut a, mut b) = (make(), make());
+                    let want: Vec<u8> = a.iter().flat_map(|s| s.as_bytes().to_vec()).collect();
+                    // SAFETY: the strings are not used, nor dropped, again.
+                    let (got, slow) = unsafe {
+                        let first = a.as_mut_ptr().cast::<ZStr>();
+                        let (len, valid) = ZStr::rope_size(slice::from_raw_parts(first, n));
+                        (
+                            ZStr::from_rope(first, n, len, valid),
+                            ZStr::from_rope_slow(b.as_mut_ptr().cast::<ZStr>(), n, len, valid),
+                        )
+                    };
+                    check(&got);
+                    assert_eq!(got.as_bytes(), &want[..]);
+                    assert_eq!(got, slow);
+                    assert_eq!(got.is_inline(), slow.is_inline());
+                    if got.is_inline() {
+                        assert_eq!(got.bits(), slow.bits());
+                    }
+                }
+            }
+        }
     }
 
     #[test]
