@@ -3233,7 +3233,7 @@ impl ZendCompile {
 
     /// Places the kept slots after the others in the run-time cache, when
     /// all ops are there. Returns the number of the first
-    /// ([`crate::zend_execute::OpArray::kept_from`]).
+    /// ([`crate::run_time_cache::RequestState::kept_from`]).
     pub(crate) fn place_kept_slots(&mut self) -> u16 {
         let kept = std::mem::take(&mut self.kept_size);
         if kept == 0 {
@@ -15413,8 +15413,6 @@ mod tests {
         let first = ops.as_ptr();
         let oa = OpArray {
             ty: crate::zend_execute::ZEND_USER_FUNCTION,
-            cache_epoch: std::cell::Cell::new(0),
-            kept_from: std::cell::Cell::new(crate::zend_execute::NO_KEPT),
             try_catch: crate::few::Few::new(),
             live_range: crate::few::Few::new(),
             decls: None,
@@ -15428,12 +15426,10 @@ mod tests {
             return_type: None,
             strict_types: false,
             returns_ref: false,
-            code_scope: std::cell::Cell::new(crate::zend_execute::CODE_SCOPE_OPEN),
             return_mask: 0,
             closure_data: std::ptr::null(),
             closure_obj: 0,
             lambdas: std::cell::Cell::new(std::ptr::null()),
-            scope_ptr: std::cell::Cell::new(0),
             block,
             vars: c.vars.into(),
             last_var,

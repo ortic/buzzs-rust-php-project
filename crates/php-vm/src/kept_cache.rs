@@ -4,7 +4,7 @@
 //! request that filled it.
 //!
 //! php-src gives every request empty run-time caches. Here the entries of
-//! some sites stay (the slots from `OpArray::kept_from` on): a method call's
+//! some sites stay (the slots from `RequestState::kept_from` on): a method call's
 //! and a property access's by a literal name, whose hit is guarded by the
 //! class of the object at hand, and a call's of an internal function the
 //! compiler knew. An entry is an address of a class beside what the class
@@ -15,7 +15,7 @@
 //!   address, from being given to another class after it is gone. The memory of the classes that went is
 //!   given back from time to time, and with it a new *generation* begins;
 //!   a function's kept entries are of the generation it notes
-//!   (`OpArray::cache_epoch`, [`since`]) and are cleared with the rest in another one;
+//!   (`RequestState::epoch`, [`since`]) and are cleared with the rest in another one;
 //! * the class's answer depends on nothing else a later request may have
 //!   otherwise, the scope that asks above all: checked when a site is
 //!   filled (`zend_execute`'s `settle_kept`), and a function with an entry

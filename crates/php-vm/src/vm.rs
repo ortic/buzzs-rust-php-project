@@ -140,9 +140,9 @@ impl DirectLoader {
         if self.scope != 0 {
             // (Emptied with the run-time cache, once a request.)
             // SAFETY: the caller's.
-            let at = unsafe { &(*self.oa).scope_ptr };
-            match at.get() {
-                0 => at.set(self.scope),
+            let oa = unsafe { &*self.oa };
+            match oa.state().scope() {
+                0 => oa.own_state().set_scope(self.scope),
                 same if same == self.scope => {}
                 _ => return None,
             }
@@ -4833,7 +4833,7 @@ pub struct Vm {
     /// its own, as C runs it), for `get_active_function_name()` and its
     /// arguments in an error's origin ([`Vm::running_bare_icall`]).
     pub(crate) zend_bare_icall: BareIcall,
-    /// Current request epoch for `OpArray::cache_epoch` checks (mirrors
+    /// Current request epoch for `RequestState::epoch` checks (mirrors
     /// `REQUEST_EPOCH` without a TLS read on every `ZEND_DO_UCALL`).
     pub(crate) cache_epoch: usize,
     /// The last class `class_exists()` found by name

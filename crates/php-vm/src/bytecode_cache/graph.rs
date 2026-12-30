@@ -360,8 +360,6 @@ impl<'w> Encoder<'w> {
             num_args,
             required_num_args,
             cache,
-            cache_epoch: _,
-            kept_from,
             try_catch,
             live_range,
             decls,
@@ -369,7 +367,6 @@ impl<'w> Encoder<'w> {
             arg_info,
             has_type_hints,
             return_type,
-            scope_ptr: _,
             closure_data,
             closure_obj,
             lambdas: _,
@@ -380,7 +377,6 @@ impl<'w> Encoder<'w> {
             fn_flags,
             strict_types,
             returns_ref,
-            code_scope: _,
         } = oa;
         if !closure_data.is_null() || *closure_obj != 0 {
             return Err(EncodeError("a closure's op array in compiled data"));
@@ -450,12 +446,12 @@ impl<'w> Encoder<'w> {
             w.u32(*required_num_args);
             // (Not a count of what follows: it has no bound in the input.)
             w.u32(
-                u32::try_from(cache.len())
+                u32::try_from(cache.slots())
                     .ok()
                     .filter(|&n| n <= MAX_CACHE_SLOTS)
                     .ok_or(EncodeError("run-time cache size"))?,
             );
-            w.u32(u32::from(crate::zend_execute::first_kept(kept_from)));
+            w.u32(u32::from(cache.first_kept()));
             w.count(try_catch.len());
             for tc in try_catch {
                 w.u32(tc.try_op);
@@ -1403,9 +1399,7 @@ pub(super) fn decode_op_array(
         function_name,
         num_args,
         required_num_args,
-        cache: crate::run_time_cache::RunTimeCache::new(cache_len),
-        cache_epoch: Cell::new(0),
-        kept_from: Cell::new(kept_from),
+        cache: crate::run_time_cache::RunTimeCache::kept(cache_len, kept_from),
         try_catch: try_catch.into(),
         live_range: live_range.into(),
         decls,
@@ -1413,7 +1407,6 @@ pub(super) fn decode_op_array(
         arg_info,
         has_type_hints,
         return_type,
-        scope_ptr: Cell::new(0),
         closure_data: std::ptr::null(),
         closure_obj: 0,
         lambdas: Cell::new(std::ptr::null()),
@@ -1424,7 +1417,6 @@ pub(super) fn decode_op_array(
         fn_flags,
         strict_types,
         returns_ref,
-        code_scope: Cell::new(crate::zend_execute::CODE_SCOPE_OPEN),
     };
     Ok(Box::new(oa))
 }

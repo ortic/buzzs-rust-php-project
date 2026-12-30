@@ -28,7 +28,7 @@ use php_runtime::value::ty;
 use php_runtime::{ops, ArrayKey, FeStep, Value, ZStr};
 use std::ptr;
 
-use crate::run_time_cache::RunTimeCache;
+use crate::run_time_cache::{OwnState, RequestState, RunTimeCache};
 
 /// What a frame's `EX(func)` points to while its ops are C's: the op
 /// array's ops and literals (`pass_two`'s block), its compiled variables'
@@ -37,9 +37,9 @@ use crate::run_time_cache::RunTimeCache;
 #[repr(C)]
 pub struct OpArray {
     // The first 64 bytes are what every call reads (`ZEND_DO_FCALL`,
-    // `i_init_func_execute_data`, the `ZEND_SEND_*_EX`s) and a function's first
-    // call of a request writes (`reset_run_time_cache`): one cache line or two,
-    // where the fields in C's order were in five.
+    // `i_init_func_execute_data`, the `ZEND_SEND_*_EX`s): one cache line or
+    // two, where the fields in C's order were in five. What a request
+    // writes is not here but with the run-time cache ([`OpArray::state`]).
     /// `type`: [`ZEND_USER_FUNCTION`], first as in every `zend_function`.
     pub ty: u8,
     /// `fn_flags`: the owning function's [`crate::func::flags`], of which
@@ -63,32 +63,12 @@ pub struct OpArray {
     pub has_type_hints: bool,
     /// `ZEND_ACC_STRICT_TYPES`: the file declared `strict_types=1`.
     pub strict_types: bool,
-    /// The number of the cache's first slot whose entry may stay for the
-    /// next requests ([`crate::kept_cache`]): those from it on are not
-    /// cleared when the cache was last filled under the same generation.
-    /// With [`KEPT_VOID`] added the next request clears them with the
-    /// others, a site's entry being this one's only ([`settle_kept`]);
-    /// [`NO_KEPT`] when all are the request's.
-    pub kept_from: std::cell::Cell<u16>,
-    /// The request the cache was filled in ([`request_epoch`]): as C's
-    /// run-time caches are, it is the request's alone (but for the slots
-    /// from `kept_from` on), cleared when a frame of a new request enters
-    /// it ([`fresh_run_time_cache`]).
-    pub cache_epoch: std::cell::Cell<usize>,
-    /// The run-time cache (`RUN_TIME_CACHE(op_array)`).
+    /// The run-time cache (`RUN_TIME_CACHE(op_array)`) and what else a
+    /// request writes ([`OpArray::state`]).
     pub cache: RunTimeCache,
-    /// `scope`: the class `scope_lc` names, found once a request (a class
-    /// stays in the class table until the request ends; cleared with the
-    /// run-time cache).
-    pub scope_ptr: std::cell::Cell<usize>,
     /// `opcodes` and `literals`.
     pub block: OpBlock,
     // Then what the ops of the body and a method's or closure's calls read.
-    /// A file's code: the class scope the cache was filled in this request
-    /// (its first includer's; 0 for none), [`CODE_SCOPE_OPEN`] before its
-    /// first run. A run from another scope has a cache of its own
-    /// ([`code_run_time_cache`]).
-    pub code_scope: std::cell::Cell<usize>,
     /// The `MAY_BE_*` bits of `return_type` (`ZEND_TYPE_FULL_MASK`), which
     /// `ZEND_VERIFY_RETURN_TYPE` tests first.
     pub return_mask: u32,
@@ -142,16 +122,22 @@ pub struct OpArray {
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<OpArray>() <= 216);
 
-/// [`OpArray::kept_from`] of a cache that is the request's as a whole.
+/// [`RequestState::kept_from`] of a cache that is the request's as a whole.
 pub const NO_KEPT: u16 = u16::MAX;
-/// Added to [`OpArray::kept_from`] while no slot is to be kept.
+/// Added to [`RequestState::kept_from`] while no slot is to be kept.
 pub const KEPT_VOID: u16 = 1 << 15;
 
-/// The [`OpArray::kept_from`] of a copy with a cache of its own.
-pub(crate) fn first_kept(of: &std::cell::Cell<u16>) -> u16 {
-    match of.get() {
-        NO_KEPT => NO_KEPT,
-        n => n & !KEPT_VOID,
+impl OpArray {
+    /// What the request wrote of the op array.
+    #[inline(always)]
+    pub fn state(&self) -> &RequestState {
+        self.cache.state()
+    }
+
+    /// [`Self::state`] to write to.
+    #[inline(always)]
+    pub fn own_state(&self) -> OwnState<'_> {
+        self.cache.own_state()
     }
 }
 
@@ -178,7 +164,7 @@ impl OpArray {
     }
 }
 
-/// [`OpArray::code_scope`] of a cache no code has run on in this request.
+/// [`RequestState::code_scope`] of a cache no code has run on in this request.
 pub const CODE_SCOPE_OPEN: usize = usize::MAX;
 
 /// `zend_add_trait_method`'s copy of trait method `base` for the class
@@ -202,9 +188,7 @@ pub(crate) fn trait_method_op_array(
         function_name,
         num_args: base.num_args,
         required_num_args: base.required_num_args,
-        cache: RunTimeCache::new(base.cache.len()),
-        cache_epoch: std::cell::Cell::new(0),
-        kept_from: std::cell::Cell::new(first_kept(&base.kept_from)),
+        cache: RunTimeCache::kept(base.cache.slots(), base.cache.first_kept()),
         try_catch: base.try_catch.clone(),
         live_range: base.live_range.clone(),
         decls: base.decls.clone(),
@@ -212,7 +196,6 @@ pub(crate) fn trait_method_op_array(
         arg_info: base.arg_info.clone(),
         has_type_hints: base.has_type_hints,
         return_type: base.return_type.clone(),
-        scope_ptr: std::cell::Cell::new(0),
         closure_data: ptr::null(),
         closure_obj: 0,
         lambdas: std::cell::Cell::new(ptr::null()),
@@ -227,7 +210,6 @@ pub(crate) fn trait_method_op_array(
         fn_flags: base.fn_flags,
         strict_types: base.strict_types,
         returns_ref: base.returns_ref,
-        code_scope: std::cell::Cell::new(CODE_SCOPE_OPEN),
     })
 }
 
@@ -246,7 +228,7 @@ pub unsafe fn frame_scope_ptr(vm: &Vm, ex: *mut ExecuteData) -> Option<*const cr
     // SAFETY: the caller's.
     unsafe {
         if !ex.is_null() && *(*ex).func == ZEND_USER_FUNCTION {
-            let p = (*(*ex).func.cast::<OpArray>()).scope_ptr.get();
+            let p = (*(*ex).func.cast::<OpArray>()).state().scope();
             if p != 0 {
                 return Some(p as *const crate::class::Class);
             }
@@ -272,7 +254,7 @@ unsafe fn frame_scope_walk(
                 ZEND_USER_FUNCTION => {
                     let oa: &OpArray = &*(*ex).func.cast::<OpArray>();
                     // `EX(func)->op_array.scope`.
-                    let p = oa.scope_ptr.get();
+                    let p = oa.state().scope();
                     if p != 0 {
                         return Some(p as *const crate::class::Class);
                     }
@@ -282,7 +264,7 @@ unsafe fn frame_scope_walk(
                         .and_then(|lc| vm.classes.get(lc.as_bytes()))
                     {
                         let p = std::rc::Rc::as_ptr(c);
-                        oa.scope_ptr.set(p as usize);
+                        oa.own_state().set_scope(p as usize);
                         return Some(p);
                     }
                     // An included file's or `eval()`'d code (`ZEND_CALL_CODE`)
@@ -299,7 +281,7 @@ unsafe fn frame_scope_walk(
                 MAGIC_CALL => {
                     let rec = &*(*ex).func.cast::<MagicCallRec>();
                     let oa: &OpArray = &*rec.magic_oa;
-                    let p = oa.scope_ptr.get();
+                    let p = oa.state().scope();
                     if p != 0 {
                         return Some(p as *const crate::class::Class);
                     }
@@ -309,7 +291,7 @@ unsafe fn frame_scope_walk(
                         .and_then(|lc| vm.classes.get(lc.as_bytes()))
                     {
                         let p = std::rc::Rc::as_ptr(c);
-                        oa.scope_ptr.set(p as usize);
+                        oa.own_state().set_scope(p as usize);
                         return Some(p);
                     }
                     return None;
@@ -758,11 +740,8 @@ const _: () = {
 const _: () = {
     assert!(std::mem::offset_of!(OpArray, fn_flags) == 4);
     assert!(std::mem::offset_of!(OpArray, has_type_hints) == 28);
-    assert!(std::mem::offset_of!(OpArray, kept_from) == 30);
-    assert!(std::mem::offset_of!(OpArray, cache_epoch) == 32);
-    assert!(std::mem::offset_of!(OpArray, cache) == 40);
-    assert!(std::mem::offset_of!(OpArray, scope_ptr) == 48);
-    assert!(std::mem::offset_of!(OpArray, block) == 56);
+    assert!(std::mem::offset_of!(OpArray, cache) == 32);
+    assert!(std::mem::offset_of!(OpArray, block) == 48);
     assert!(crate::zend_opcode::OpBlock::BASE_OFFSET == 0);
 };
 
@@ -9211,14 +9190,13 @@ unsafe fn remembered_method(e: &crate::lookup_memo::Entry) -> *const OpArray {
 /// `init_func_run_time_cache` of a method's op array, with its scope, the
 /// class `declaring`, which is known here. (A function already entered in
 /// this request has its scope, or finds it by name when asked,
-/// [`frame_scope_ptr`]: it is not looked at, its cache line is another one
-/// than the call's.)
+/// [`frame_scope_ptr`]: it is not looked at.)
 #[inline(always)]
 fn ready_method(oa: &OpArray, declaring: *const crate::class::Class) -> *const OpArray {
     let e = request_epoch();
-    if php_runtime::hint::unexpected(oa.cache_epoch.get() != e) {
+    if php_runtime::hint::unexpected(oa.state().epoch() != e) {
         reset_run_time_cache(oa, e);
-        oa.scope_ptr.set(declaring as usize);
+        oa.own_state().set_scope(declaring as usize);
     }
     std::ptr::from_ref(oa)
 }
@@ -11017,7 +10995,7 @@ unsafe fn try_push_fast_callable(vm: &mut Vm, ex: *mut ExecuteData, v: &Value, a
                 let no_private_shadow = mscope.parent.is_none() || {
                     if *(*ex).func == ZEND_USER_FUNCTION {
                         let caller_oa = &*(*ex).func.cast::<OpArray>();
-                        let sp = caller_oa.scope_ptr.get();
+                        let sp = caller_oa.state().scope();
                         let mut is_ancestor = false;
                         if sp != 0 && sp != std::rc::Rc::as_ptr(&mscope) as usize {
                             let mut cur = mscope.parent.as_ref();
@@ -11648,7 +11626,7 @@ unsafe fn prefetch_callee(oa: *const OpArray, argc: u32) {
     unsafe {
         let skipped = if (*oa).has_type_hints { 0 } else { argc };
         php_runtime::hint::prefetch((*oa).block.ops().as_ptr().wrapping_add(skipped as usize));
-        php_runtime::hint::prefetch((*oa).cache.as_ptr());
+        php_runtime::hint::prefetch(std::ptr::from_ref((*oa).state()));
         php_runtime::hint::prefetch(&raw const (*oa).return_mask);
     }
 }
@@ -13460,19 +13438,9 @@ unsafe fn closure_function(oa: &OpArray) -> Option<&crate::func::UserFunction> {
 #[cold]
 #[inline(never)]
 fn void_kept(oa: &OpArray) {
-    let void = |oa: &OpArray| oa.kept_from.set(oa.kept_from.get() | KEPT_VOID);
-    void(oa);
-    // SAFETY: a closure's copy of an op array is part of the closure, which
-    // holds the function.
-    let Some(u) = (unsafe { closure_function(oa) }) else {
-        return;
-    };
-    // A closure in its declaration's scope shares the declaration's cache.
-    if let Some(base) = u.code.zend.get() {
-        if ptr::eq(base.cache.as_ptr(), oa.cache.as_ptr()) {
-            void(base);
-        }
-    }
+    // (A closure in its declaration's scope shares the declaration's.)
+    let own = oa.own_state();
+    own.set_kept_from(own.kept_from() | KEPT_VOID);
 }
 
 /// Settles whether what a site of frame `ex` just took into its kept slots
@@ -13502,7 +13470,7 @@ unsafe fn settle_kept(
     // SAFETY: the caller's.
     unsafe {
         let oa = running_op_array(ex);
-        if oa.kept_from.get() >= KEPT_VOID {
+        if oa.state().kept_from() >= KEPT_VOID {
             return;
         }
         let by_class = scope.is_some_and(|s| {
@@ -13560,7 +13528,7 @@ unsafe fn settle_method(
     // it.
     unsafe {
         let oa = running_op_array(ex);
-        if oa.kept_from.get() >= KEPT_VOID {
+        if oa.state().kept_from() >= KEPT_VOID {
             return;
         }
         if cls.hooks.as_ref().is_some_and(|h| h.get_method.is_some()) {
@@ -13651,7 +13619,7 @@ pub(crate) fn note_run_time_cache_freed() {
 
 impl Drop for OpArray {
     fn drop(&mut self) {
-        if !self.cache.is_empty() {
+        if self.cache.slots() != 0 {
             note_run_time_cache_freed();
         }
     }
@@ -13717,7 +13685,7 @@ unsafe fn holds_for_this(
         let (word, func) = (*pair, (*ex).func);
         word & OF_SCOPE != 0
             && *func == ZEND_USER_FUNCTION
-            && (*func.cast::<OpArray>()).scope_ptr.get() == word ^ OF_SCOPE
+            && (*func.cast::<OpArray>()).state().scope() == word ^ OF_SCOPE
             && cls.flags & crate::class::cflags::KEEPS_PROPS != 0
     }
 }
@@ -13765,7 +13733,7 @@ unsafe fn scope_slot(
             return Some((*pair.add(1), *pair.add(2) as u32));
         }
         if oa.scope_lc.is_none()
-            || oa.scope_ptr.get() != scope as usize
+            || oa.state().scope() != scope as usize
             || oa.fn_flags & flags::CLOSURE != 0
             || !oa.closure_data.is_null()
         {
@@ -16425,7 +16393,7 @@ unsafe fn settle_static_method(
         if t1 == IS_CONST {
             settle_class_name(ex, opline, (*opline).op1, cls);
         }
-        if running_op_array(ex).kept_from.get() >= KEPT_VOID {
+        if running_op_array(ex).state().kept_from() >= KEPT_VOID {
             return;
         }
         let by_parent = t1 == IS_UNUSED && (*opline).op1 & 0x0f == ZEND_FETCH_CLASS_PARENT_RT;
@@ -20091,7 +20059,7 @@ unsafe fn zend_init_fcall_miss(vm: &mut Vm, ex: *mut ExecuteData, opline: *const
                     // name of an internal function the compiler knew, gone
                     // since, is in that one's kept slot.)
                     let oa = running_op_array(ex);
-                    if (*opline).result as usize / 8 >= usize::from(oa.kept_from.get()) {
+                    if (*opline).result as usize / 8 >= usize::from(oa.state().kept_from()) {
                         void_kept(oa);
                     }
                     f.cast()
@@ -20202,7 +20170,7 @@ unsafe fn zend_init_fcall_by_name_handler<const NS: bool>(
             };
             fbc = match found {
                 Callee::Ops(f) => {
-                    if !NS && running_op_array(ex).kept_from.get() < KEPT_VOID {
+                    if !NS && running_op_array(ex).state().kept_from() < KEPT_VOID {
                         let place = vm.functions.position(name);
                         let kept =
                             place.and_then(|at| vm.kept_caches.hold_function(&vm.functions, at));
@@ -20412,10 +20380,10 @@ unsafe fn i_init_func_execute_data(
             );
             cv = cv.add(1);
         }
-        if php_runtime::hint::unexpected(op_array.cache_epoch.get() != vm.cache_epoch) {
+        if php_runtime::hint::unexpected(op_array.state().epoch() != vm.cache_epoch) {
             first_call_in_request(op_array, vm.cache_epoch, ex);
         }
-        (*ex).run_time_cache = op_array.cache.as_ptr().cast_mut().cast();
+        (*ex).run_time_cache = op_array.cache.first().cast();
         (*ex).opline = opline.cast();
         vm.current_execute_data = ex;
         opline
@@ -23347,12 +23315,12 @@ fn fast_method<'c>(
         }
     }
     let scope_ptr = std::rc::Rc::as_ptr(&scope) as usize;
-    let cur_sp = oa.scope_ptr.get();
+    let cur_sp = oa.state().scope();
     if cur_sp != scope_ptr {
         if cur_sp != 0 {
             return None;
         }
-        oa.scope_ptr.set(scope_ptr);
+        oa.own_state().set_scope(scope_ptr);
     }
     Some((m, std::ptr::from_ref(oa)))
 }
@@ -23471,8 +23439,8 @@ pub(crate) fn registered_fast_call(
     }
     if let Some(scope) = &call.scope {
         let scope = std::rc::Rc::as_ptr(scope) as usize;
-        match oa.scope_ptr.get() {
-            0 => oa.scope_ptr.set(scope),
+        match oa.state().scope() {
+            0 => oa.own_state().set_scope(scope),
             same if same == scope => {}
             _ => return None,
         }
@@ -29076,7 +29044,7 @@ unsafe fn fetched_class_ptr(ex: *mut ExecuteData, spec: u32) -> usize {
     unsafe {
         let caller_oa: &OpArray = &*(*ex).func.cast::<OpArray>();
         if spec == ZEND_FETCH_CLASS_SELF_RT {
-            caller_oa.scope_ptr.get()
+            caller_oa.state().scope()
         } else if spec == ZEND_FETCH_CLASS_STATIC_RT {
             if (*ex).this.type_info & 0xff == u32::from(ty::OBJECT) {
                 let o = &*ptr::addr_of!((*ex).this.word).cast::<php_runtime::Obj>();
@@ -29084,10 +29052,10 @@ unsafe fn fetched_class_ptr(ex: *mut ExecuteData, spec: u32) -> usize {
             } else if (*ex).this.word != 0 {
                 (*ex).this.word as usize
             } else {
-                caller_oa.scope_ptr.get()
+                caller_oa.state().scope()
             }
         } else if spec == ZEND_FETCH_CLASS_PARENT_RT {
-            let sp = caller_oa.scope_ptr.get();
+            let sp = caller_oa.state().scope();
             if sp != 0 {
                 (*(sp as *const crate::class::Class))
                     .parent
@@ -29384,7 +29352,7 @@ impl<const T1: u8> OpBody for InitMethodCall<T1> {
                     }
                     // The site's first call, or one on an object of another
                     // class than the last one's (perhaps an earlier
-                    // request's, `OpArray::kept_from`).
+                    // request's, `RequestState::kept_from`).
                     if *cache != ce {
                         return Ok(Flow::Tail(tc_cold::<InitMethodCallFirst<T1>> as Handler));
                     }
@@ -29517,7 +29485,7 @@ impl<const OBS: bool> OpBody for DoFcall<OBS> {
                     == 0
                 {
                     let num_args = (*call).num_args();
-                    if !OBS && num_args <= fbc.num_args && fbc.cache_epoch.get() == vm.cache_epoch {
+                    if !OBS && num_args <= fbc.num_args && fbc.state().epoch() == vm.cache_epoch {
                         (*ex).opline = opline.cast();
                         (*ex).call = (*call).prev_execute_data;
                         (*call).prev_execute_data = ex;
@@ -29542,7 +29510,7 @@ impl<const OBS: bool> OpBody for DoFcall<OBS> {
                                 cv = cv.add(1);
                             }
                         }
-                        (*call).run_time_cache = fbc.cache.as_ptr().cast_mut().cast();
+                        (*call).run_time_cache = fbc.cache.first().cast();
                         (*call).opline = first.cast();
                         vm.current_execute_data = call;
                         return Ok(Flow::EnterEx(first));
@@ -29550,7 +29518,7 @@ impl<const OBS: bool> OpBody for DoFcall<OBS> {
                     if OBS {
                         return zend_do_ucall_handler::<OBS>(vm, ex, opline);
                     }
-                    if num_args > fbc.num_args && fbc.cache_epoch.get() == vm.cache_epoch {
+                    if num_args > fbc.num_args && fbc.state().epoch() == vm.cache_epoch {
                         return Ok(Flow::Tail(tc::<DoFcallExtra> as Handler));
                     }
                 }
@@ -29624,7 +29592,7 @@ impl OpBody for DoFcallExtra {
                 ptr::write(type_info(cv), UNDEF);
                 cv = cv.add(1);
             }
-            (*call).run_time_cache = fbc.cache.as_ptr().cast_mut().cast();
+            (*call).run_time_cache = fbc.cache.first().cast();
             (*call).opline = first.cast();
             vm.current_execute_data = call;
             Ok(Flow::EnterEx(first))
@@ -33985,7 +33953,7 @@ unsafe fn frame_class(vm: &Vm, call: *mut ExecuteData) -> (Option<ZStr>, bool) {
                 let oa: &OpArray = &*(*call).func.cast::<OpArray>();
                 oa.scope_lc
                     .as_ref()
-                    .and_then(|lc| match oa.scope_ptr.get() {
+                    .and_then(|lc| match oa.state().scope() {
                         0 => vm.classes.get(lc.as_bytes()).map(|c| c.name.clone()),
                         p => Some((*(p as *const crate::class::Class)).name.clone()),
                     })
@@ -36377,8 +36345,6 @@ fn build_op_array_with_decls(
     let live_range = crate::zend_opcode::calc_live_ranges(ops, last_var, c.t);
     Some(Box::new(OpArray {
         ty: ZEND_USER_FUNCTION,
-        cache_epoch: std::cell::Cell::new(0),
-        kept_from: std::cell::Cell::new(kept_from),
         try_catch: c.try_catch.into(),
         live_range: live_range.into(),
         decls: None,
@@ -36388,7 +36354,6 @@ fn build_op_array_with_decls(
         return_type: None,
         return_mask: 0,
         closure_data: ptr::null(),
-        scope_ptr: std::cell::Cell::new(0),
         closure_obj: 0,
         lambdas: std::cell::Cell::new(ptr::null()),
         block,
@@ -36405,8 +36370,7 @@ fn build_op_array_with_decls(
         fn_flags: 0,
         strict_types: c.strict_types,
         returns_ref: c.returns_ref,
-        code_scope: std::cell::Cell::new(CODE_SCOPE_OPEN),
-        cache: RunTimeCache::new(c.cache_size as usize / 8),
+        cache: RunTimeCache::new(c.cache_size as usize / 8, kept_from),
     }))
 }
 
@@ -37584,8 +37548,6 @@ mod tests {
         assert_ne!(first, second);
         let oa = OpArray {
             ty: ZEND_USER_FUNCTION,
-            cache_epoch: std::cell::Cell::new(first),
-            kept_from: std::cell::Cell::new(NO_KEPT),
             try_catch: Few::new(),
             live_range: Few::new(),
             decls: None,
@@ -37599,12 +37561,10 @@ mod tests {
             return_type: None,
             strict_types: false,
             returns_ref: false,
-            code_scope: std::cell::Cell::new(CODE_SCOPE_OPEN),
             return_mask: 0,
             closure_data: std::ptr::null(),
             closure_obj: 0,
             lambdas: std::cell::Cell::new(ptr::null()),
-            scope_ptr: std::cell::Cell::new(0),
             block: pass_two(Vec::new(), Vec::new(), PassTwo::default()),
             vars: Few::new(),
             last_var: 0,
@@ -37613,12 +37573,12 @@ mod tests {
             function_name: ZStr::empty(),
             num_args: 0,
             required_num_args: 0,
-            cache: RunTimeCache::new(2),
+            cache: RunTimeCache::new(2, NO_KEPT),
         };
         oa.cache.iter().for_each(|c| c.set(0x1234));
         fresh_run_time_cache(&oa);
         assert!(oa.cache.iter().all(|c| c.get() == 0));
-        assert_eq!(oa.cache_epoch.get(), second);
+        assert_eq!(oa.state().epoch(), second);
     }
 
     /// The kept slots of a function stay for the VM's next requests until
@@ -37637,7 +37597,7 @@ mod tests {
         };
         let mut functions = Vec::new();
         let oa = build_op_array(c, &ZStr::from("t.php"), &mut functions).expect("built");
-        let first = usize::from(oa.kept_from.get());
+        let first = usize::from(oa.state().kept_from());
         assert!(first < usize::from(KEPT_VOID) && first > 0 && first < oa.cache.len());
         let fill = || oa.cache.iter().for_each(|c| c.set(0x1000));
         let counts = || {
@@ -37743,8 +37703,6 @@ mod tests {
         let first = ops.as_ptr();
         let oa = OpArray {
             ty: ZEND_USER_FUNCTION,
-            cache_epoch: std::cell::Cell::new(0),
-            kept_from: std::cell::Cell::new(NO_KEPT),
             try_catch: Few::new(),
             live_range: Few::new(),
             decls: None,
@@ -37758,10 +37716,8 @@ mod tests {
             return_type: None,
             strict_types: false,
             returns_ref: false,
-            code_scope: std::cell::Cell::new(CODE_SCOPE_OPEN),
             return_mask: 0,
             closure_data: ptr::null(),
-            scope_ptr: std::cell::Cell::new(0),
             closure_obj: 0,
             lambdas: std::cell::Cell::new(ptr::null()),
             block: std::mem::replace(
@@ -40845,7 +40801,7 @@ unsafe fn static_prop_class_fast<const CLS: u8>(
             SP_CLS_SELF => {
                 class != 0
                     && vm.fake_scope.is_none()
-                    && (*(*ex).func.cast::<OpArray>()).scope_ptr.get() == class
+                    && (*(*ex).func.cast::<OpArray>()).state().scope() == class
             }
             _ => {
                 (*opline).op1_type == IS_CONST
@@ -41068,9 +41024,10 @@ const ZEND_FETCH_CLASS_PARENT_RT: u32 = 2;
 #[cold]
 #[inline(never)]
 fn reset_run_time_cache(oa: &OpArray, e: usize) -> bool {
+    let own = oa.own_state();
     // (Entries of the thread's last activated VM only.)
-    let same = e == request_epoch() && oa.cache_epoch.get() >= crate::kept_cache::since();
-    let from = oa.kept_from.get();
+    let same = e == request_epoch() && own.epoch() >= crate::kept_cache::since();
+    let from = own.kept_from();
     if same && from < KEPT_VOID {
         debug_assert!(usize::from(from) <= oa.cache.len());
         // SAFETY: the kept slots come after the others
@@ -41082,10 +41039,10 @@ fn reset_run_time_cache(oa: &OpArray, e: usize) -> bool {
         }
     }
     if from != NO_KEPT {
-        oa.kept_from.set(from & !KEPT_VOID);
+        own.set_kept_from(from & !KEPT_VOID);
     }
-    oa.scope_ptr.set(0);
-    oa.cache_epoch.set(e);
+    own.set_scope(0);
+    own.set_epoch(e);
     same
 }
 
@@ -41101,7 +41058,7 @@ fn reset_run_time_cache(oa: &OpArray, e: usize) -> bool {
 #[cold]
 #[inline(never)]
 unsafe fn first_call_in_request(oa: &OpArray, e: usize, ex: *mut ExecuteData) {
-    let scope = oa.scope_ptr.get();
+    let scope = oa.state().scope();
     let same = reset_run_time_cache(oa, e);
     // SAFETY: the caller's; a frame's `This` of an object's type holds one.
     unsafe {
@@ -41120,7 +41077,7 @@ unsafe fn first_call_in_request(oa: &OpArray, e: usize, ex: *mut ExecuteData) {
                         .as_ref()
                         .is_some_and(|p| std::rc::Rc::as_ptr(p) as usize == scope))
             {
-                oa.scope_ptr.set(scope);
+                oa.own_state().set_scope(scope);
             }
         }
     }
@@ -41150,18 +41107,18 @@ impl Drop for CodeCache {
 /// # Safety
 /// `ex` is the new frame of `oa`, its `prev_execute_data` set.
 unsafe fn code_run_time_cache(vm: &Vm, oa: &OpArray, ex: *mut ExecuteData) -> CodeCache {
-    if oa.cache_epoch.get() != vm.cache_epoch {
+    if oa.state().epoch() != vm.cache_epoch {
         reset_run_time_cache(oa, vm.cache_epoch);
-        oa.code_scope.set(CODE_SCOPE_OPEN);
+        oa.own_state().set_code_scope(CODE_SCOPE_OPEN);
     }
     // SAFETY: the caller's; the frames before `ex` are live.
     unsafe {
         let scope = frame_scope_ptr(vm, (*ex).prev_execute_data).map_or(0, |p| p as usize);
-        let filled_in = oa.code_scope.get();
+        let filled_in = oa.state().code_scope();
         let own = if filled_in == scope {
             None
         } else if filled_in == CODE_SCOPE_OPEN {
-            oa.code_scope.set(scope);
+            oa.own_state().set_code_scope(scope);
             None
         } else {
             Some(empty_code_cache(oa))
@@ -41189,7 +41146,7 @@ fn empty_code_cache(oa: &OpArray) -> Box<[std::cell::Cell<u64>]> {
 #[inline(always)]
 pub(crate) fn fresh_run_time_cache(oa: &OpArray) -> bool {
     let e = request_epoch();
-    if php_runtime::hint::unexpected(oa.cache_epoch.get() != e) {
+    if php_runtime::hint::unexpected(oa.state().epoch() != e) {
         return reset_run_time_cache(oa, e);
     }
     true

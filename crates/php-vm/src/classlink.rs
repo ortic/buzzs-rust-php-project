@@ -556,9 +556,9 @@ impl Vm {
                         // (The cache's first use in a request clears the
                         // scope with it: made this request's first.)
                         crate::zend_execute::fresh_run_time_cache(&*oa);
-                        let was = (*oa)
-                            .scope_ptr
-                            .replace(scope.map_or(0, |c| Rc::as_ptr(c) as usize));
+                        let own = (*oa).own_state();
+                        let was = own.scope();
+                        own.set_scope(scope.map_or(0, |c| Rc::as_ptr(c) as usize));
                         let r = crate::zend_execute::call_function(
                             self,
                             &*oa,
@@ -568,7 +568,7 @@ impl Vm {
                             &mut [],
                             None,
                         );
-                        (*oa).scope_ptr.set(was);
+                        own.set_scope(was);
                         r
                     };
                     if let Some(previous) = previous {

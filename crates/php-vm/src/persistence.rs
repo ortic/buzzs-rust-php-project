@@ -291,9 +291,10 @@ impl ImageBuilder {
             function_name: oa.function_name.clone(),
             num_args: oa.num_args,
             required_num_args: oa.required_num_args,
-            cache: crate::run_time_cache::RunTimeCache::new(oa.cache.len()),
-            cache_epoch: Cell::new(0),
-            kept_from: Cell::new(crate::zend_execute::first_kept(&oa.kept_from)),
+            cache: crate::run_time_cache::RunTimeCache::kept(
+                oa.cache.slots(),
+                oa.cache.first_kept(),
+            ),
             try_catch: oa.try_catch.to_vec().into(),
             live_range: oa.live_range.to_vec().into(),
             decls: oa.decls.as_ref().map(|t| self.table(t)),
@@ -302,7 +303,6 @@ impl ImageBuilder {
             has_type_hints: oa.has_type_hints,
             // (The ops are copied with their handlers.)
             return_type: oa.return_type.clone(),
-            scope_ptr: Cell::new(0),
             closure_data: std::ptr::null(),
             closure_obj: 0,
             lambdas: Cell::new(std::ptr::null()),
@@ -313,7 +313,6 @@ impl ImageBuilder {
             fn_flags: oa.fn_flags,
             strict_types: oa.strict_types,
             returns_ref: oa.returns_ref,
-            code_scope: Cell::new(crate::zend_execute::CODE_SCOPE_OPEN),
         })
     }
 

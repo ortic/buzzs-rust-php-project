@@ -371,7 +371,7 @@ fn zend_closure_call_first(o: &Obj) -> Option<ZendClosureCall> {
     let base = u.zend_op_array()?;
     // (The copy shares the declaration's run-time cache: this request's
     // before it is copied, or each closure's first call would clear it.)
-    let was_scope = base.scope_ptr.get();
+    let was_scope = base.state().scope();
     let same_generation = crate::zend_execute::fresh_run_time_cache(base);
     // `closure->func.common.scope = scope`: the class itself, which the
     // closure holds, so no call looks it up by its name.
@@ -391,7 +391,7 @@ fn zend_closure_call_first(o: &Obj) -> Option<ZendClosureCall> {
         return None;
     }
     if same_scope {
-        base.scope_ptr.set(scope_ptr);
+        base.own_state().set_scope(scope_ptr);
     }
     let this = d.this.as_ref().map(crate::zend_execute::obj_word);
     let called = d
@@ -410,9 +410,8 @@ fn zend_closure_call_first(o: &Obj) -> Option<ZendClosureCall> {
         let oa = (&raw mut (*p).oa).cast::<crate::zend_execute::OpArray>();
         std::ptr::copy_nonoverlapping(std::ptr::from_ref(base), oa, 1);
         if !same_scope {
-            give_own_scope(oa, scope_lc.cloned(), base.cache.len());
+            give_own_scope(oa, scope_lc.cloned(), scope_ptr, base.cache.slots());
         }
-        (&raw mut (*oa).scope_ptr).write(std::cell::Cell::new(scope_ptr));
         if !d.fake {
             (&raw mut (*oa).statics_of).write(std::ptr::null());
             (&raw mut (*oa).closure_data).write(std::ptr::from_ref(d));
@@ -476,15 +475,20 @@ pub(crate) unsafe fn bind_plain_var(closure: &Obj, idx: usize, var: *const Value
 unsafe fn give_own_scope(
     oa: *mut crate::zend_execute::OpArray,
     scope_lc: Option<ZStr>,
+    scope: usize,
     cache_len: usize,
 ) {
-    let cache = crate::run_time_cache::RunTimeCache::new(cache_len);
+    // (Its own cache goes with it: nothing of it is kept.)
+    let kept_from = crate::zend_execute::NO_KEPT;
+    let cache = crate::run_time_cache::RunTimeCache::new(cache_len, kept_from);
+    cache
+        .own_state()
+        .set_epoch(crate::zend_execute::request_epoch());
+    cache.own_state().set_scope(scope);
     // SAFETY: the caller's.
     unsafe {
         (&raw mut (*oa).scope_lc).write(scope_lc);
         (&raw mut (*oa).cache).write(cache);
-        // (Its own cache goes with it: nothing of it is kept.)
-        (&raw mut (*oa).kept_from).write(std::cell::Cell::new(crate::zend_execute::NO_KEPT));
     }
 }
 
