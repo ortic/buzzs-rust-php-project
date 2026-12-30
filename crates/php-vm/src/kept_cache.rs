@@ -98,8 +98,8 @@ impl<T> Held<T> {
         let mut list = self.list.borrow_mut();
         let len = list.len();
         if len == list.capacity() {
-            // (The VM's memory, not the request's.)
-            php_memlimit::persistent(|| list.reserve(len.max(64)));
+            // (The VM's memory, not the request's, nor a script's.)
+            php_memlimit::lasting(|| php_memlimit::persistent(|| list.reserve(len.max(64))));
         }
         list.push(Rc::downgrade(it));
     }
@@ -107,10 +107,12 @@ impl<T> Held<T> {
     /// Lets go of the ones that are gone, once there are many to look at;
     /// whether there was one.
     fn sweep(&self) -> bool {
+        self.list.borrow().len() >= self.sweep_at.get().max(SWEEP_AT) && self.sweep_now()
+    }
+
+    /// [`sweep`](Self::sweep), however few there are.
+    fn sweep_now(&self) -> bool {
         let mut list = self.list.borrow_mut();
-        if list.len() < self.sweep_at.get().max(SWEEP_AT) {
-            return false;
-        }
         let mut gone = false;
         // (Frees memory another request allocated: not this one's usage.)
         php_memlimit::persistent(|| {
@@ -236,6 +238,18 @@ impl KeptCaches {
     /// what is gone may be given up, in a new generation.
     pub(crate) fn activate(&self, internal_fn_gen: u64) {
         let swept = self.classes.sweep() | self.functions.sweep();
+        self.begin(internal_fn_gen, swept);
+    }
+
+    /// What the thread kept of its scripts was given up, at the start of a
+    /// request: the addresses of their classes and functions are, too, and
+    /// with them their memory.
+    pub(crate) fn restart(&self) {
+        let gone = self.classes.sweep_now() | self.functions.sweep_now();
+        self.begin(self.internal_fn_gen.get(), gone);
+    }
+
+    fn begin(&self, internal_fn_gen: u64, swept: bool) {
         let internal = self.internal_fn_gen.replace(internal_fn_gen) != internal_fn_gen;
         if swept || internal || self.generation.get() == 0 {
             self.generation.set(new_generation());

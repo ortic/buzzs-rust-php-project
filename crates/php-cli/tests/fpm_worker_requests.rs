@@ -47,6 +47,10 @@ impl Fpm {
     }
 
     fn with_workers(workers: u32, tag: &str, ini: &[&str]) -> Fpm {
+        Fpm::with_env(workers, tag, ini, &[])
+    }
+
+    fn with_env(workers: u32, tag: &str, ini: &[&str], env: &[(&str, &str)]) -> Fpm {
         let dir = std::env::temp_dir().join(format!("fpmw-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -81,6 +85,7 @@ impl Fpm {
         }
         let child = c
             .env_remove("STATE_X")
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -142,6 +147,15 @@ impl Fpm {
         while [old, 0].contains(&self.worker()) {
             assert!(Instant::now() < deadline, "no other worker");
             std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Waits until a script made the file `name`.
+    fn wait_for(&self, name: &str) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !self.dir.join(name).exists() {
+            assert!(Instant::now() < deadline, "no {name}");
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
 
@@ -1148,6 +1162,119 @@ fn names_at_the_address_of_another_after_a_restart() {
     }
 }
 
+/// A file of `count` classes with names, constants and keys of its own for each
+/// `round`, whose methods are called by a name in a variable. It says the
+/// worker's process, and `-` for each wrong answer.
+fn many_names(n: usize, round: usize, count: usize) -> String {
+    let classes: Vec<String> = (0..count)
+        .map(|k| {
+            let name = format!("{}{n}x{round}x{k}", "Nm".repeat(1 + (n + round + k) % 7));
+            format!(
+                "class {name} {{ const {name}_KEY = 'of {name}'; public $p{name} = ['{name}_key' => '{name}_text', 'n' => {k}];
+                function get{name}() {{ return $this->p{name}['{name}_key'] . self::{name}_KEY; }} }}
+                $m = 'GET{name}'; if ((new {name})->$m() !== '{name}_textof {name}') echo '-';"
+            )
+        })
+        .collect();
+    format!("<?php\n{}\necho getmypid(), ' ';", classes.join("\n"))
+}
+
+/// What a worker keeps of scripts has their names in the segment, where a
+/// restart writes others. It is given up then without a look at them: here by
+/// a worker that had nothing to do from before files were changed until after
+/// the restart, when another one had filled the segment again. (A build with
+/// debug assertions ends a worker that takes one string for another.)
+#[test]
+fn names_of_scripts_are_not_read_after_a_restart() {
+    let fpm = Fpm::with_workers(2, "oldnames", &LATE_INI);
+    let write =
+        |n: usize, round: usize| fpm.write(&format!("lib{n}.php"), &many_names(n, round, 12));
+    let reset = fpm.write("reset.php", "<?php opcache_reset(); echo getmypid(), ' ';");
+    // (Closed when it is answered: the worker waits for that.)
+    let goes_on_with = |mut waits: UnixStream, script: &Path| {
+        waits
+            .write_all(&request(1, false, script, &[], b""))
+            .unwrap();
+        answer(&mut waits, 1).1
+    };
+    for round in 0..4 {
+        let libs: Vec<PathBuf> = (0..4).map(|n| write(n, round)).collect();
+        // A connection without a request keeps one worker, before its request
+        // has begun: the other one answers.
+        let waits = fpm.connect();
+        let one = fpm.get(&libs[0], &[]);
+        for lib in &libs {
+            assert_eq!(fpm.get(lib, &[]), one);
+        }
+        let other = goes_on_with(waits, &libs[0]);
+        assert!(other != one && other.len() > 1, "{one:?}, {other:?}");
+        // Now the one that has seen every file goes on, or the other: both do
+        // in turn, as the system wakes them.
+        let waits = fpm.connect();
+        let goes_on = fpm.get(&libs[1], &[]);
+        for lib in &libs {
+            assert_eq!(fpm.get(lib, &[]), goes_on);
+        }
+        for n in 0..2 {
+            write(n, round + 1000);
+            assert_eq!(fpm.get(&libs[n], &[]), goes_on);
+        }
+        assert_eq!(fpm.get(&reset, &[]), goes_on);
+        for n in [3, 1, 0, 2] {
+            assert_eq!(fpm.get(&libs[n], &[]), goes_on);
+        }
+        let waited = if goes_on == one { &other } else { &one };
+        assert_eq!(goes_on_with(waits, &libs[1]), *waited, "round {round}");
+    }
+}
+
+/// Files written again with other names, a restart of the cache each time, and
+/// files a request includes first after another worker asked for the restart:
+/// nothing of a script is left in a worker then, neither of the ones that are
+/// gone from the disk nor of those given up. (A build with debug assertions
+/// looks, and ends the worker over a block.)
+#[test]
+fn scripts_with_new_names_leave_nothing_after_a_restart() {
+    let fpm = Fpm::with_workers(2, "newnames", &LATE_INI);
+    let reset = fpm.write("reset.php", "<?php opcache_reset(); echo getmypid(), ' ';");
+    let late = fpm.write(
+        "late.php",
+        "<?php touch(__DIR__ . '/begun');
+        for ($i = 0; $i < 4000 && !file_exists(__DIR__ . '/go'); $i++) { usleep(5000); clearstatcache(); }
+        for ($n = $_SERVER['QUERY_STRING']; $n < 8; $n += 2) include __DIR__ . \"/lib$n.php\";",
+    );
+    let mut workers = std::collections::BTreeSet::new();
+    for round in 0..24 {
+        for n in 0..8 {
+            // (One file stays as it is, each time another.)
+            if round == 0 || n != round % 8 {
+                fpm.write(&format!("lib{n}.php"), &many_names(n, round, 60));
+            }
+        }
+        for n in 0..3 {
+            let lib = fpm.dir.join(format!("lib{}.php", (round + n * 3) % 8));
+            workers.insert(fpm.get(&lib, &[]));
+        }
+        let mut s = fpm.connect();
+        let first = [("QUERY_STRING", if round % 2 == 0 { "0" } else { "1" })];
+        s.write_all(&request(1, false, &late, &first, b"")).unwrap();
+        fpm.wait_for("begun");
+        workers.insert(fpm.get(&reset, &[]));
+        std::fs::write(fpm.dir.join("go"), "").unwrap();
+        let got = answer(&mut s, 1).1;
+        let pid = got.split_inclusive(' ').next().unwrap_or("none");
+        assert_eq!(got, pid.repeat(4), "round {round}");
+        workers.insert(pid.to_owned());
+        std::fs::remove_file(fpm.dir.join("go")).unwrap();
+        std::fs::remove_file(fpm.dir.join("begun")).unwrap();
+        assert_eq!(
+            workers.len(),
+            2,
+            "round {round}, a worker ended: {workers:?}"
+        );
+    }
+}
+
 /// The streams of [`the_streams_left_open_are_closed_in_every_request`].
 const LEFT_OPEN: &str = r#"<?php
 class W {
@@ -1216,6 +1343,330 @@ fn a_fatal_error_of_the_header_callback_answers_500() {
         assert_eq!(head.matches("Content-type").count(), 1, "{q}: {head}");
         assert_eq!(got, body, "{q}");
     }
+}
+
+/// What a worker keeps of its scripts is given up at a restart of the cache,
+/// and what it kept of a file when enough of it was written again: classes,
+/// functions, their literal arrays, whatever shares these and the caches
+/// that know them by address. (A build with debug assertions ends the worker
+/// when something still has a literal array, or anything else is left.)
+#[test]
+fn restarts_and_rewrites_give_up_what_was_kept() {
+    let fpm = Fpm::start(
+        "giveup",
+        &[
+            "opcache.validate_timestamps=1",
+            "opcache.revalidate_freq=0",
+            "opcache.file_update_protection=0",
+        ],
+    );
+    let base = r#"<?php
+namespace Kept;
+interface Named { const PARTS = ['a' => [1, 2, ['deep' => 'a text of some length']], 'b' => 'x']; }
+abstract class Base implements Named {
+    const ALL = self::PARTS + ['c' => [4, 5]];
+    protected array $list = [10, 20, ['thirty' => 30]];
+    public static array $shared = ['s' => [1, 2, 3]];
+    public function __construct(protected array $given = ['g' => [7, 8]]) {}
+    public function list(array $more = self::ALL): array { return [$this->list, $this->given, $more]; }
+}
+"#;
+    let code = r#"<?php
+use Kept\Base;
+require_once __DIR__ . '/base.php';
+enum Suit: string { case A = 'a'; case B = 'b'; const MAP = ['one' => [1], 'two' => [2, 2]]; }
+#[Attribute] class Note { public function __construct(public array $of = ['n' => [9]]) {} }
+#[Note(['given' => [1, 2]])] final class Child extends Base {
+    const OWN = [Base::PARTS['a'], Suit::MAP];
+    public array $own = self::OWN;
+    public ?DateTimeImmutable $at = null;
+}
+function tables(string $k): array {
+    static $seen = ['first' => [0, 0]];
+    $seen[$k] = [count($seen)];
+    return [$seen, ['x' => [1, 2, 3], 'y' => ['z' => 'another text here']][$k] ?? null];
+}
+$c = new Child;
+$c->at = new DateTimeImmutable('2020-02-03 04:05:06 UTC');
+Base::$shared['s'][] = count(Base::$shared['s']);
+preg_match('/(\d+)-(\d+)/', $c->at->format('Y-m'), $m);
+$note = (new ReflectionClass($c))->getAttributes()[0]->newInstance();
+$sorted = array_map(fn (array $p): int => count($p), [Child::ALL['a'], [1], []]);
+echo md5(serialize([$c->list(), $c->own, Base::$shared, tables('x'), tables('q'), $m, $note, $sorted,
+    Suit::from('b')->name, clone $c, mb_encoding_aliases('UTF-8'), match (true) { default => [1, [2]] }])),
+    ' ', count(include __DIR__ . '/data.php'), "\n";
+if (isset($_GET['reset'])) { opcache_reset(); }
+"#;
+    fpm.write("base.php", base);
+    let page = fpm.write("page.php", code);
+    let data = |n: usize| {
+        // (Some 3 MB of arrays: every second one makes the worker start again.)
+        let rows: Vec<String> = (0..n)
+            .map(|i| format!("'k{i}' => [{i}, 'v{i}', ['t' => {i}.5]],"))
+            .collect();
+        format!("<?php return [{}];", rows.join("\n"))
+    };
+    fpm.write("data.php", &data(3000));
+    let first = fpm.get(&page, &[]);
+    let (sum, count) = first.trim().split_once(' ').expect("two words");
+    assert_eq!((sum.len(), count), (32, "3000"), "{first}");
+    for round in 0..8 {
+        // Restarts, also one right after the other.
+        for query in ["reset=1", "reset=1", "", ""] {
+            assert_eq!(
+                fpm.get(&page, &[("QUERY_STRING", query)]),
+                first,
+                "round {round}"
+            );
+        }
+    }
+    for n in 0..8 {
+        fpm.write("data.php", &data(8000 + n));
+        if n % 3 != 2 {
+            // (A script that stays when the others go: its class has arrays
+            // of theirs, by inheritance and by constant expressions.)
+            fpm.write("page.php", code);
+        }
+        let want = format!("{sum} {}\n", 8000 + n);
+        for _ in 0..3 {
+            assert_eq!(fpm.get(&page, &[]), want);
+        }
+        if n % 3 == 0 {
+            fpm.write("base.php", base);
+            assert_eq!(fpm.get(&page, &[]), want);
+        }
+    }
+}
+
+/// The worker that first reads a function from the segment makes its constant
+/// arrays, one in another, and frees them once they lie in the segment for all.
+/// They are gone from the list of those a restart frees then. (A build with
+/// debug assertions overwrites what is freed here: a worker that frees one
+/// twice, or uses one after that, ends.)
+#[test]
+fn arrays_put_into_the_segment_are_freed_once() {
+    let poison = [("BUZZS_POISON_FREED", "1")];
+    let fpm = Fpm::with_env(2, "freeonce", &LATE_INI, &poison);
+    let functions: Vec<String> = (0..24)
+        .map(|i| {
+            format!(
+                "function f{i}() {{ return ['a' => [{i}, ['deep' => ['text {i}', [1.5, {i}]]]], 'b' => [[{i}]]]; }}"
+            )
+        })
+        .collect();
+    let main = fpm.write(
+        "main.php",
+        &format!(
+            "<?php {} $f = $_SERVER['QUERY_STRING']; echo getmypid(), ' ', $f ? json_encode([$f(), $f()]) : 'made';",
+            functions.join("\n")
+        ),
+    );
+    let reset = fpm.write("reset.php", "<?php echo json_encode(opcache_reset());");
+    let want = |i: usize| {
+        let one = format!(r#"{{"a":[{i},{{"deep":["text {i}",[1.5,{i}]]}}],"b":[[{i}]]}}"#);
+        format!("[{one},{one}]")
+    };
+    let mut workers = std::collections::BTreeSet::new();
+    let mut ask = |q: &str| {
+        let got = fpm.get(&main, &[("QUERY_STRING", q)]);
+        let (pid, got) = got.split_once(' ').expect("an answer");
+        workers.insert(pid.to_owned());
+        got.to_owned()
+    };
+    for round in 0..4 {
+        // (What a request compiles and does not call is read from the segment
+        // by those after it.)
+        assert_eq!(ask(""), "made", "round {round}");
+        for _ in 0..2 {
+            for i in 0..24 {
+                assert_eq!(ask(&format!("f{i}")), want(i), "round {round}");
+            }
+        }
+        assert_eq!(fpm.get(&reset, &[]), "true", "round {round}");
+    }
+    assert_eq!(ask(""), "made");
+    assert_eq!(ask("f3"), want(3));
+    assert_eq!(workers.len(), 2, "a worker ended: {workers:?}");
+}
+
+/// `array_search()` makes an index of a long literal array the second time it
+/// searches it, and knows it by its address, its length and its ends. (So does
+/// `in_array()`, where it is not an opcode with a table of its own.) A worker
+/// that gives its scripts up because files were written again frees such
+/// arrays, without a restart of the cache, and others then lie in the place of
+/// some of them. (Not in a build with debug assertions: it hands out no block
+/// of a script given up again.)
+#[test]
+fn arrays_of_a_script_written_again_are_searched_anew() {
+    let fpm = Fpm::start("search", &LATE_INI);
+    let page = |round: usize| {
+        let functions: Vec<String> = (0..40)
+            .map(|i| format!("fn($s) => array_search($s, ['first', 'b', 'c', 'in{round}', 'e{i}', 'f', 'g', 'h', 'last'], true)"))
+            .collect();
+        format!(
+            "<?php $wrong = 0; $n = count(include __DIR__ . '/big.php');
+            foreach ([{}] as $i => $has) for ($k = 0; $k < 3; $k++) {{
+                if ($has('in{round}') !== 3) $wrong++;
+                for ($old = max(0, {round} - 6); $old < {round}; $old++) if ($has('in' . $old) !== false) $wrong++;
+            }}
+            echo \"{round}: $wrong wrong, $n\";",
+            functions.join(",\n")
+        )
+    };
+    for round in 0..16 {
+        // (3 MB of arrays: every second round makes the worker start again.)
+        let list: Vec<String> = (0..200_000).map(|i| (i ^ round).to_string()).collect();
+        fpm.write("big.php", &format!("<?php return [{}];", list.join(",")));
+        let page = fpm.write("page.php", &page(round));
+        for _ in 0..2 {
+            let want = format!("{round}: 0 wrong, 200000");
+            assert_eq!(fpm.get(&page, &[]), want);
+        }
+    }
+}
+
+/// A file written again and again makes the worker give its scripts up and
+/// read them anew, because of their literal arrays. That happens between two
+/// requests only: everything that runs late in one still has the arrays, also
+/// of a script first included there, and nothing of it reaches the next one.
+#[test]
+fn scripts_are_not_given_up_while_a_request_ends() {
+    let fpm = Fpm::start("lateend", &LATE_INI);
+    let page = fpm.write(
+        "page.php",
+        r#"<?php
+function show(array $b): string { return $b[0] . ':' . count($b[1]) . ':' . $b[1][count($b[1]) - 1] . ':' . $b['k']['a'][0]; }
+class Late { public ?Late $own = null; function __construct(public array $b) {} function __destruct() { echo 'destructor ', show($this->b), "\n"; } }
+function kept(?array $b = null): array { static $s = ['none']; if ($b) $s = $b; return $s; }
+echo 'before ', kept()[0], ' ', json_encode(stream_context_get_options(stream_context_get_default())), "\n";
+$b = include __DIR__ . '/big.php';
+kept($b);
+stream_context_set_default($b['ctx']);
+ob_start(fn (string $s): string => $s . 'callback ' . show($b) . "\n");
+register_shutdown_function(function () use ($b) {
+    echo 'shutdown ', show($b), "\n";
+    register_shutdown_function(fn () => print('again ' . show(include __DIR__ . '/late.php') . ' ' . show(kept()) . "\n"));
+});
+$f = new Fiber(function (array $b) { try { Fiber::suspend(); } finally { echo 'fiber ', show($b), "\n"; } });
+$f->start($b);
+$g = (function () use ($b) { try { yield $b; } finally { echo 'generator ', show($b), "\n"; } })();
+$g->current();
+$l = new Late($b);
+$cycle = new Late($b); $cycle->own = $cycle;
+"#,
+    );
+    let write = |name: &str, n: usize| {
+        let list: Vec<String> = (0..60_000).map(|i| (i ^ n).to_string()).collect();
+        let list = list.join(",");
+        fpm.write(
+            name,
+            &format!("<?php return ['{name}{n}', [{list}], 'k' => ['a' => ['in {n}']], 'ctx' => ['http' => ['header' => ['X: {n}']]]];"),
+        );
+    };
+    let memory = || {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", fpm.worker())).unwrap();
+        let anon = status.lines().find_map(|l| l.strip_prefix("RssAnon:"));
+        let kb = anon.and_then(|l| l.trim().strip_suffix(" kB"));
+        kb.and_then(|kb| kb.parse::<usize>().ok()).unwrap()
+    };
+    let mut early = 0;
+    for n in 0..48 {
+        write("big.php", n);
+        write("late.php", n + 100);
+        let got = fpm.get(&page, &[]);
+        let big = format!("big.php{n}:60000:{}:in {n}", 59_999 ^ n);
+        let late = format!("late.php{0}:60000:{1}:in {0}", n + 100, 59_999 ^ (n + 100));
+        let mut want = vec![
+            "before none []".to_owned(),
+            format!("again {late} {big}"),
+            format!("destructor {big}"),
+        ];
+        for what in ["callback", "destructor", "fiber", "generator", "shutdown"] {
+            want.push(format!("{what} {big}"));
+        }
+        let mut got: Vec<&str> = got.lines().collect();
+        got.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(got, want);
+        if n == 15 {
+            early = memory();
+        }
+    }
+    // (2 MB of arrays a round.)
+    let now = memory();
+    assert!(now < early + 24 * 1024, "{early} kB, then {now} kB");
+}
+
+/// What is preloaded outlives the scripts of the cache, but what it takes
+/// from one of them (a constant in its constants, defaults, statics and
+/// attributes) is a request's: gone when that script is given up, and the new
+/// one's when it was written again.
+#[test]
+fn preloaded_code_with_arrays_of_a_script_given_up() {
+    let dir = std::env::temp_dir().join(format!("php_fpm_prearrays_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("preload.php");
+    std::fs::write(
+        &file,
+        r"<?php
+class Pre {
+    const LATE = Later::PARTS;
+    public static array $shared = Later::PARTS + ['more' => [1]];
+    public array $list = Later::PARTS;
+    public function __construct(public array $given = Later::PARTS) {}
+    public static function seen(?array $more = Later::PARTS): array {
+        static $first = [], $calls = 0;
+        $was = $first;
+        $first = $more;
+        return [++$calls, count($was), $more];
+    }
+}
+enum PreCase { case A; const MAP = Later::PARTS; }
+#[Attribute] class PreNote { public function __construct(public array $of = []) {} }
+#[PreNote(Later::PARTS)] class PreNoted {}
+function pre_call(array $a = Later::PARTS): array { return $a; }
+",
+    )
+    .unwrap();
+    let preload = format!("opcache.preload={}", file.display());
+    let ini = [
+        "opcache.validate_timestamps=1",
+        "opcache.revalidate_freq=0",
+        "opcache.file_update_protection=0",
+        &preload,
+    ];
+    let fpm = Fpm::start("prearrays", &ini);
+    let page = fpm.write(
+        "page.php",
+        r"<?php
+require_once __DIR__ . '/later.php';
+$p = new Pre;
+echo json_encode([Pre::LATE, $p->list, $p->given, Pre::$shared, Pre::seen(), pre_call(), PreCase::MAP,
+    (new ReflectionClass('PreNoted'))->getAttributes()[0]->newInstance()->of, (new Pre)->list]);
+if (isset($_GET['reset'])) { opcache_reset(); }
+",
+    );
+    for n in 0..4 {
+        fpm.write(
+            "later.php",
+            &format!("<?php class Later {{ const PARTS = ['a' => [1, {n}, ['deep' => 'a text of some length']], 'b' => 'x']; }}"),
+        );
+        let own = format!(r#""a":[1,{n},{{"deep":"a text of some length"}}],"b":"x""#);
+        let want = format!(
+            r#"[{{{own}}},{{{own}}},{{{own}}},{{{own},"more":[1]}},[1,0,{{{own}}}],{{{own}}},{{{own}}},{{{own}}},{{{own}}}]"#
+        );
+        for (i, query) in ["", "", "reset=1", "", "reset=1", "reset=1", ""]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                fpm.get(&page, &[("QUERY_STRING", query)]),
+                want,
+                "file {n}, request {i}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// The ops and constant arrays of a script's functions lie once in the
@@ -1287,7 +1738,9 @@ fn built_in_functions_are_ready_before_the_fork() {
     }
     let got = fpm.get(&main, &[]);
     let kb: Vec<i64> = got.split(' ').filter_map(|n| n.parse().ok()).collect();
-    assert!(kb.len() == 2 && kb[0] < 1000, "{got} KB of its own");
+    // (250 KB of it are the first pages of the kept heap, for each size of
+    // a block.)
+    assert!(kb.len() == 2 && kb[0] < 1300, "{got} KB of its own");
 }
 
 /// The parameters of functions are read where the segment has them: what a

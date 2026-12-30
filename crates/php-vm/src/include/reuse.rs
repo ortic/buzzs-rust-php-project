@@ -120,7 +120,8 @@ pub(crate) fn compiled_before(filename: &[u8]) -> bool {
         if c.seen.contains(filename) {
             return true;
         }
-        c.seen.insert(filename.into());
+        // (The request's, not the script's.)
+        php_memlimit::lasting(|| c.seen.insert(filename.into()));
         false
     })
 }

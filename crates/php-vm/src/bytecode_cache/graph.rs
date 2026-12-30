@@ -1556,7 +1556,9 @@ impl Codec for TypeMember {
 /// any, the one list all such types have.
 fn one_list(members: Few<TypeMember>) -> Few<TypeMember> {
     thread_local! {
-        static ONE_CLASS: Few<TypeMember> = vec![TypeMember::Class(0)].into();
+        // (No script's: it stays when they are given up.)
+        static ONE_CLASS: Few<TypeMember> =
+            php_memlimit::lasting(|| vec![TypeMember::Class(0)].into());
     }
     if members == [TypeMember::Class(0)] {
         return ONE_CLASS.with(Few::clone);

@@ -156,6 +156,8 @@ thread_local! {
     /// Nesting depth of [`CountingAlloc::persistent`] on this thread (same
     /// constraints as `FALLIBLE_DEPTH`).
     static PERSISTENT_DEPTH: Cell<u32> = const { Cell::new(0) };
+    /// That of the thread's other allocator ([`other_allocator`]).
+    static OTHER_PERSISTENT_DEPTH: Cell<u32> = const { Cell::new(0) };
     /// Nesting depth of [`CountingAlloc::scratch`] on this thread (same
     /// constraints as `FALLIBLE_DEPTH`).
     static SCRATCH_DEPTH: Cell<u32> = const { Cell::new(0) };
@@ -463,6 +465,15 @@ pub struct CountingAlloc<A> {
     observed_owner: AtomicBool,
 }
 
+/// The calling thread goes on with the other one of its two allocators (the
+/// kept heap beside its own): a [persistent](CountingAlloc::persistent) scope
+/// around the change moves the baseline of the one it was opened on, so one
+/// opened from now on is not a part of it.
+#[inline]
+pub(crate) fn other_allocator() {
+    PERSISTENT_DEPTH.with(|d| OTHER_PERSISTENT_DEPTH.with(|o| d.swap(o)));
+}
+
 /// Lowers `counter` by `n`, stopping at zero: the compare-exchange loop
 /// `fetch_update()` (`try_update()` from Rust 1.95) runs.
 fn saturating_sub(counter: &AtomicUsize, n: usize) {
@@ -471,6 +482,15 @@ fn saturating_sub(counter: &AtomicUsize, n: usize) {
     {
         cur = now;
     }
+}
+
+/// What an allocator counts of another one's
+/// ([`CountingAlloc::borrow_account`]).
+#[derive(Debug)]
+pub(crate) struct Lent {
+    usage: usize,
+    huge: usize,
+    big: usize,
 }
 
 impl<A> CountingAlloc<A> {
@@ -737,6 +757,70 @@ impl<A> CountingAlloc<A> {
             self.update_thresholds();
         }
         r
+    }
+
+    /// Counts what is allocated here from now on as what `of` has beyond its
+    /// baseline and more: under its limit, in its peak
+    /// ([`kept_compile`](crate::kept_compile)). Owner of both only.
+    pub(crate) fn borrow_account(&self, of: &Self) -> Lent {
+        let lent = Lent {
+            usage: of.raw_usage().saturating_sub(of.baseline.load(Relaxed)),
+            huge: of.request_huge(),
+            big: of.request_big(),
+        };
+        self.baseline.store(self.raw_usage(), Relaxed);
+        self.huge_base.store(self.huge.load(Relaxed), Relaxed);
+        self.big_base.store(self.big.load(Relaxed), Relaxed);
+        let owned = self.owned.load(Relaxed).wrapping_add(lent.usage);
+        self.owned.store(owned, Relaxed);
+        self.huge.fetch_add(lent.huge, Relaxed);
+        self.big.fetch_add(lent.big, Relaxed);
+        self.peak.store(self.raw_usage(), Relaxed);
+        self.hard_percent
+            .store(of.hard_percent.load(Relaxed), Relaxed);
+        self.tracked.store(of.is_tracked(), Relaxed);
+        self.limit.store(of.limit.load(Relaxed), Relaxed);
+        self.update_thresholds();
+        lent
+    }
+
+    /// Ends [`borrow_account`](Self::borrow_account): `of` has the peak that
+    /// was reached and the violation of the limit there was.
+    pub(crate) fn return_account(&self, of: &Self, lent: &Lent) {
+        let peak = self.peak.load(Relaxed);
+        let top = peak.saturating_sub(self.baseline.load(Relaxed));
+        let over = self.check();
+        let owned = self.owned.load(Relaxed).wrapping_sub(lent.usage);
+        self.owned.store(owned, Relaxed);
+        self.huge.fetch_sub(lent.huge, Relaxed);
+        self.big.fetch_sub(lent.big, Relaxed);
+        for c in [
+            &self.baseline,
+            &self.huge_base,
+            &self.big_base,
+            &self.forgiven,
+            &self.forgiven_huge,
+            &self.forgiven_big,
+        ] {
+            c.store(0, Relaxed);
+        }
+        self.clear();
+        self.force_limit(None);
+        let top = of.baseline.load(Relaxed).saturating_add(top);
+        of.peak.fetch_max(top, Relaxed);
+        if let Some(over) = over {
+            of.record(over);
+        }
+    }
+
+    /// Has the handlers of `of` for violations of the limit.
+    pub(crate) fn take_hooks(&self, of: &Self) {
+        if let Some(h) = of.hard_handler.get() {
+            let _ = self.hard_handler.set(*h);
+        }
+        if let Some(h) = of.pending_hook.get() {
+            let _ = self.pending_hook.set(*h);
+        }
     }
 
     // ---- limits -----------------------------------------------------
@@ -2430,6 +2514,17 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
         unsafe {
             self.heap.gc(&self.inner);
             self.heap.trim(self.heap.note_large_pages(false, true));
+        }
+    }
+
+    /// Gives back what is free in the thread's heap.
+    pub(crate) fn give_back(&self) {
+        debug_assert!(self.is_owner());
+        // SAFETY: the calling thread owns the heap, whose chunks all come
+        // from `inner`.
+        unsafe {
+            self.heap.gc(&self.inner);
+            self.heap.trim(0);
         }
     }
 

@@ -1823,6 +1823,39 @@ impl Shm {
         });
     }
 
+    /// Debug builds: while the answer lives, this process can not read what a
+    /// restart gives up, the strings interned since the start and the
+    /// payloads. What it still has of them, names of units and code, is
+    /// dropped without a look at them, or it ends there. (`None` when it has
+    /// other threads, which may be readers.)
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    pub fn hide_given_up(&self) -> Option<Hidden<'_>> {
+        let alone = std::fs::read_dir("/proc/self/task").is_ok_and(|t| t.count() == 1);
+        alone.then(|| {
+            self.set_given_up_access(libc::PROT_NONE, libc::PROT_NONE);
+            Hidden(self)
+        })
+    }
+
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    fn set_given_up_access(&self, strings: i32, payloads: i32) {
+        const PAGE: usize = 4096;
+        let base = self.base.addr();
+        let (from, to) = self.interned_volatile_addr_range();
+        let kept = self.g().payload_keep.load(Ordering::Relaxed) as usize;
+        for (from, to, access) in [
+            (from, to, strings),
+            (base + kept, base + self.map_size, payloads),
+        ] {
+            let (from, to) = (from.next_multiple_of(PAGE), to & !(PAGE - 1));
+            if from < to {
+                // SAFETY: whole pages of the segment's own mapping, for this
+                // process, which has no other thread.
+                unsafe { libc::mprotect(self.base.with_addr(from).cast(), to - from, access) };
+            }
+        }
+    }
+
     /// The process `pid` was forked in the middle of a request, by a reader of
     /// the segment, which it is not itself: no restart waits for it. What it
     /// runs lies in the payload region, so that [stays](Self::read_by_children).
@@ -2429,6 +2462,21 @@ impl Shm {
         g.restart_pending.store(false, Ordering::Release);
         self.restart_leave(log);
         Ok(Some(reason))
+    }
+}
+
+/// What a restart gave up is hidden from the process ([`Shm::hide_given_up`]).
+#[cfg(all(debug_assertions, target_os = "linux"))]
+#[derive(Debug)]
+pub struct Hidden<'a>(&'a Shm);
+
+#[cfg(all(debug_assertions, target_os = "linux"))]
+impl Drop for Hidden<'_> {
+    fn drop(&mut self) {
+        let both = libc::PROT_READ | libc::PROT_WRITE;
+        let protected = self.0.protected.load(Ordering::Relaxed);
+        let payloads = if protected { libc::PROT_READ } else { both };
+        self.0.set_given_up_access(both, payloads);
     }
 }
 

@@ -59,6 +59,7 @@ pub mod include;
 pub mod interrupt;
 mod iter;
 mod kept_cache;
+pub mod kept_heap;
 mod lazy;
 mod lookup_memo;
 pub mod name_map;

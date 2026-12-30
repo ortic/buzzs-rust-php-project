@@ -47,9 +47,17 @@ mod counting;
 mod heap;
 mod huge_map;
 mod huge_pages;
+mod kept;
 mod limit;
+#[cfg(all(debug_assertions, target_os = "linux"))]
+mod of_scripts;
+#[cfg(all(debug_assertions, target_os = "linux"))]
+mod sealed;
 mod threads;
 
+pub use kept::{
+    as_request, in_kept, kept, kept_compile, kept_restart, kept_usage, lasting, left_of_scripts,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use mimalloc::MiMalloc;
 #[cfg(debug_assertions)]
@@ -324,6 +332,7 @@ pub fn collect_at_request_end() {
     });
     let mut collect = LARGE.with(|l| l.replace(false));
     if settled {
+        kept::settle();
         current().settle();
         collect = true;
     } else {

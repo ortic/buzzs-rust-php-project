@@ -48,13 +48,23 @@ pub(crate) fn persist_immutable_literals_active() -> bool {
     PERSIST_IMMUTABLE_LITERALS.with(Cell::get)
 }
 
+/// The literal array `a` made uncounted: until the scripts are given up when
+/// it is one of a script that is kept ([`crate::kept_heap`]), else for good.
+fn immutable(a: &php_runtime::ZArray) -> Option<php_runtime::ZArray> {
+    if php_memlimit::in_kept() {
+        a.to_immutable_kept()
+    } else {
+        a.to_immutable_persistent()
+    }
+}
+
 /// Promotes a constant `Value::Array` or counted `Value::Str` into a permanent
 /// uncounted handle (`IS_ARRAY_IMMUTABLE` / permanent interned string) outside
 /// per-request `memory_limit` accounting.
 pub(crate) fn persist_const_value(v: Value) -> Value {
     match v.kind() {
         Kind::Array(a) if !a.is_uncounted() => {
-            let persisted = php_memlimit::persistent(|| a.to_immutable_persistent());
+            let persisted = php_memlimit::persistent(|| immutable(a));
             match persisted {
                 Some(imm) => Value::Array(imm),
                 None => {
@@ -165,7 +175,7 @@ impl OpBlock {
                 for v in &mut literals {
                     match v.kind() {
                         Kind::Array(a) => {
-                            if let Some(imm) = a.to_immutable_persistent() {
+                            if let Some(imm) = immutable(a) {
                                 *v = Value::Array(imm);
                             } else {
                                 a.try_mark_uncounted();
@@ -292,12 +302,21 @@ impl OpBlock {
     }
 
     /// Frees the block with the arrays of its literals, which nothing counts.
+    /// `kept`: how many arrays the thread kept before it was made
+    /// ([`php_runtime::kept_array_count`]).
     ///
     /// # Safety
     /// Nothing has the address of the block or of one of those arrays, which
-    /// [`from_parts`](Self::from_parts) made persistent for it.
-    pub(crate) unsafe fn free(self) {
+    /// [`from_parts`](Self::from_parts) made persistent for it; no other
+    /// array was kept since.
+    pub(crate) unsafe fn free(self, kept: usize) {
         php_memlimit::persistent(|| {
+            if php_runtime::kept_array_count() > kept {
+                // SAFETY: the contract. They are on the thread's list, those
+                // in one of them too.
+                unsafe { php_runtime::free_kept_arrays(kept) };
+                return;
+            }
             for v in self.literals() {
                 if let Kind::Array(a) = v.kind() {
                     // SAFETY: the contract; the handle here is not used again,

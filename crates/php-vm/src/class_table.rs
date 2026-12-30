@@ -186,8 +186,11 @@ impl ClassTable {
         }
         let word = number as usize / 64;
         if word >= self.kept_here.len() {
-            // (The VM's, as the places above.)
-            php_memlimit::persistent(|| self.kept_here.resize(word + 1, 0));
+            // (The VM's, as the places above; perhaps while a script's class is
+            // linked.)
+            php_memlimit::lasting(|| {
+                php_memlimit::persistent(|| self.kept_here.resize(word + 1, 0));
+            });
         }
         self.kept_here[word] |= 1_u64 << (number % 64);
     }

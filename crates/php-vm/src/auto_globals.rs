@@ -232,7 +232,8 @@ impl Vm {
         let seen = COMPILED.with(|c| std::mem::take(&mut *c.borrow_mut()));
         for &i in &seen {
             if let Some(name) = AUTO_GLOBAL_NAMES.get(usize::from(i)) {
-                self.is_auto_global(name);
+                // (It is the request's, though the script may be kept.)
+                php_memlimit::lasting(|| self.is_auto_global(name));
             }
         }
         seen

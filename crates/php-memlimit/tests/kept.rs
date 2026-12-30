@@ -1,0 +1,142 @@
+// buzzs-rust-php-project - Copyright (c) 2025-2026 David Buzz <davidbuzz@gmail.com>
+// Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
+//! The kept heap behind the program's allocator.
+
+use php_memlimit::{
+    as_request, collect_heap, in_kept, kept, kept_compile, kept_usage, lasting, limit, persistent,
+    usage,
+};
+
+/// Whether the build knows what a script left.
+const TOLD: bool = cfg!(all(debug_assertions, target_os = "linux"));
+
+/// What 32 bytes a script left count.
+const LEFT: usize = if TOLD { 32 } else { 0 };
+
+/// A restart that frees what `f` drops: the bytes left of scripts since the
+/// last one.
+fn kept_restart(f: impl FnOnce()) -> usize {
+    php_memlimit::kept_restart(f);
+    php_memlimit::left_of_scripts().iter().map(|b| b.1).sum()
+}
+
+#[test]
+fn a_thread_keeps_scripts_apart_from_its_requests() {
+    let _memlimit_guard = crate::lock();
+    let attached = php_memlimit::attach_thread().expect("a slot");
+    let before = usage();
+
+    // Kept blocks, small and large, are not the request's.
+    let (small, large) = kept(|| {
+        assert!(in_kept());
+        let small: Vec<Box<[u64; 8]>> = (0..10_000).map(|i| Box::new([i; 8])).collect();
+        (small, vec![7u8; 100_000])
+    });
+    assert!(!in_kept());
+    assert_eq!(usage(), before);
+    let held = kept_usage();
+    assert!(held >= 10_000 * 64 + 100_000 + 10_000 * 8, "{held}");
+
+    // Freed outside, they go back to the heap that served them; a block grown
+    // there is the request's from then on.
+    let mut large = large;
+    large.resize(200_000, 7);
+    drop(small);
+    assert!(kept_usage() < held);
+    let grown = usage() - before;
+    drop(large);
+    assert_eq!(usage(), before, "{grown}");
+
+    // So does a huge one, which has a mapping of its own.
+    let held = kept_usage();
+    let mut huge = kept(|| vec![7u8; 3 << 20]);
+    assert!(usage() == before && kept_usage() >= held + (3 << 20));
+    huge.resize(5 << 20, 7);
+    assert!(usage() >= before + (5 << 20));
+    assert_eq!(kept_usage(), held);
+    drop(huge);
+    assert_eq!(usage(), before);
+
+    // And one that is aligned as no block of a chunk is.
+    #[repr(align(256))]
+    struct Wide([u8; 1024]);
+    let wide = kept(|| std::hint::black_box(Box::new(Wide([7; 1024]))));
+    assert_eq!((usage(), kept_usage()), (before, held + 1024));
+    assert!(wide.0 == [7; 1024] && std::ptr::from_ref(&*wide).addr() % 256 == 0);
+    drop(wide);
+    assert_eq!((usage(), kept_usage()), (before, held));
+
+    // A persistent scope is one of the allocator it was opened on.
+    let scopes = [
+        kept(|| persistent(|| lasting(|| persistent(|| vec![1u8; 50_000])))),
+        persistent(|| kept(|| lasting(|| vec![1u8; 50_000]))),
+        persistent(|| kept(|| persistent(|| lasting(|| persistent(|| vec![1u8; 50_000]))))),
+    ];
+    assert_eq!(usage(), before);
+    assert_eq!(kept_usage(), held);
+    persistent(|| drop(scopes));
+    assert_eq!(usage(), before);
+
+    // What lasts goes elsewhere, also when something panics.
+    let table = kept(|| {
+        let r = std::panic::catch_unwind(|| lasting(|| panic!("in between")));
+        assert!(r.is_err() && in_kept());
+        lasting(|| {
+            assert!(!in_kept());
+            vec![1u8; 50_000]
+        })
+    });
+    assert!(usage() >= before + 50_000);
+    drop(table);
+
+    // A compile counts against the request's limit, and leaves its peak.
+    let used = usage();
+    php_memlimit::set_limit(Some(64 << 20)).expect("a limit");
+    let mine = vec![0u8; 1 << 20];
+    kept_compile(|| {
+        assert!(usage() >= used + (1 << 20), "goes on counting");
+        assert_eq!(limit(), Some(64 << 20));
+        drop(vec![0u8; 20 << 20]);
+        assert!(php_memlimit::check().is_none());
+        drop(std::hint::black_box(vec![0u8; 70 << 20]));
+        assert!(php_memlimit::check().is_some());
+    });
+    assert_eq!(usage(), used + mine.capacity().next_multiple_of(4096));
+    // What a compile makes for the request is the request's, and counts in
+    // the rest of the compile too.
+    let kept_before = kept_usage();
+    let (tree, script) = kept_compile(|| {
+        let at = usage();
+        let tree = as_request(|| {
+            assert!(!in_kept());
+            vec![Box::new([3u64; 8]); 50_000]
+        });
+        assert!(in_kept() && usage() >= at + 50_000 * 72);
+        (tree, vec![1u8; 30_000])
+    });
+    assert!(kept_usage() >= kept_before + 30_000 && kept_usage() < kept_before + 60_000);
+    assert!(usage() >= used + 50_000 * 72);
+    drop((tree, script));
+    assert_eq!(usage(), used + mine.capacity().next_multiple_of(4096));
+    assert_eq!(kept_usage(), kept_before);
+    let over = php_memlimit::take().expect("the request's violation");
+    assert_eq!(over.limit, 64 << 20);
+    assert!(php_memlimit::peak() >= used + (21 << 20));
+    drop(mine);
+
+    // A restart: all goes back when nothing is in use, else what is free.
+    let left = kept(|| Box::new([1u64; 4]));
+    assert_eq!(kept_restart(|| ()), LEFT);
+    // (Told once.)
+    assert_eq!(kept_restart(|| ()), 0);
+    assert_eq!(left[3], 1);
+    assert_eq!(kept_restart(move || drop(left)), 0);
+    assert_eq!(kept_usage(), 0);
+    let again = kept(|| vec![Box::new(5u64); 1000]);
+    assert!(again.iter().all(|b| **b == 5));
+    drop(again);
+    assert_eq!(kept_usage(), 0);
+    collect_heap();
+    php_memlimit::set_limit(None).expect("no limit");
+    drop(attached);
+}

@@ -239,8 +239,9 @@ impl RunTimeCache {
     #[inline(never)]
     fn take_block(&self) {
         let slots = self.slots();
-        self.first.set(php_memlimit::persistent(|| {
-            KEPT.with_borrow_mut(|k| k.take(slots))
+        // (The pieces are the thread's: they outlive the scripts.)
+        self.first.set(php_memlimit::lasting(|| {
+            php_memlimit::persistent(|| KEPT.with_borrow_mut(|k| k.take(slots)))
         }));
         self.state().kept_from.set(self.kept_from);
     }
@@ -321,10 +322,8 @@ impl Drop for RunTimeCache {
         if self.in_slab {
             // (Nothing to do when the thread ends: its pieces stay.)
             let _ = KEPT.try_with(|k| {
-                php_memlimit::persistent(|| {
-                    let mut k = k.borrow_mut();
-                    k.freed(self.slots()).push(self.first.get());
-                });
+                let give = || k.borrow_mut().freed(self.slots()).push(self.first.get());
+                php_memlimit::lasting(|| php_memlimit::persistent(give));
             });
         } else {
             // SAFETY: `new` made the block, with this layout.

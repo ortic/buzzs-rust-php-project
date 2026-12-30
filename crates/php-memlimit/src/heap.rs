@@ -433,7 +433,7 @@ fn unmark_chunk(chunk: *const u8) {
 }
 
 /// Layout of a chunk obtained from the inner allocator.
-const CHUNK_LAYOUT: Layout = match Layout::from_size_align(CHUNK_SIZE, CHUNK_SIZE) {
+pub(crate) const CHUNK_LAYOUT: Layout = match Layout::from_size_align(CHUNK_SIZE, CHUNK_SIZE) {
     Ok(l) => l,
     Err(_) => panic!("chunk layout"),
 };

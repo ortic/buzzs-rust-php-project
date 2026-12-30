@@ -35345,12 +35345,16 @@ impl Vm {
     /// (`internal_fn_gen`): the user functions every include declares do
     /// not change it.
     pub(crate) fn zend_internal_lookup(&self) -> crate::zend_compile::InternalLookup {
-        use crate::func::{flags, Func};
         if let Some((gen, l)) = &*self.internal_fn_lookup.borrow() {
             if *gen == self.internal_fn_gen {
                 return l.clone();
             }
         }
+        php_memlimit::lasting(|| self.make_internal_lookup())
+    }
+
+    fn make_internal_lookup(&self) -> crate::zend_compile::InternalLookup {
+        use crate::func::{flags, Func};
         let functions: std::collections::HashMap<
             ZStr,
             std::rc::Rc<crate::func::Builtin>,
@@ -35394,13 +35398,15 @@ impl Vm {
                 return names.clone();
             }
         }
-        let names: crate::vm::InternalClassNames = std::rc::Rc::new(
-            self.classes
-                .iter()
-                .filter(|(_, c)| c.flags & crate::class::cflags::INTERNAL != 0)
-                .map(|(k, _)| k.as_bytes().to_ascii_lowercase())
-                .collect(),
-        );
+        let names: crate::vm::InternalClassNames = php_memlimit::lasting(|| {
+            std::rc::Rc::new(
+                self.classes
+                    .iter()
+                    .filter(|(_, c)| c.flags & crate::class::cflags::INTERNAL != 0)
+                    .map(|(k, _)| k.as_bytes().to_ascii_lowercase())
+                    .collect(),
+            )
+        });
         *self.internal_class_names.borrow_mut() = Some((self.internal_class_gen, names.clone()));
         names
     }

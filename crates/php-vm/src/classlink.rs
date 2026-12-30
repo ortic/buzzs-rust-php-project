@@ -252,6 +252,10 @@ impl Vm {
     /// has: the class one of them declared.
     #[inline(never)]
     fn autoload(&mut self, name: &ZStr) -> VmResult<Option<Rc<Class>>> {
+        php_memlimit::lasting(|| self.autoload_here(name))
+    }
+
+    fn autoload_here(&mut self, name: &ZStr) -> VmResult<Option<Rc<Class>>> {
         // `zend_lookup_class_ex`: a class being linked sits unlinked in the
         // class table: it is not found, and not autoloaded either. Nor is a
         // class whose own autoload runs (`EG(in_autoload)`).
@@ -517,8 +521,9 @@ impl Vm {
     ) -> VmResult<Value> {
         match e {
             ConstExpr::Value(v) => Ok(v.clone()),
-            // Made outside the request's heap, as C's `MINIT` makes it.
-            ConstExpr::Native(f) => Ok(php_memlimit::persistent(f)),
+            // Made outside the request's heap, as C's `MINIT` makes it, and
+            // of no script, though one that is linked may ask for it.
+            ConstExpr::Native(f) => Ok(php_memlimit::lasting(|| php_memlimit::persistent(f))),
             ConstExpr::Code(code) => {
                 // On C's ops: a call of the expression's op array in the
                 // class's scope (`zend_ast_evaluate`'s `scope`).
@@ -2573,17 +2578,22 @@ pub(crate) fn hook_variance_unresolved(
 }
 
 impl RecordedErrors {
+    /// (The list is the thread's, and the first use on another fiber's stack
+    /// moves lists: [`php_memlimit::lasting`], here and below.)
     fn begin(file: ZStr, initial: Recorded) -> Self {
         RECORDED.with(|r| {
-            let mut r = r.get().borrow_mut();
-            r.push((file, initial));
-            Self { depth: r.len() }
+            php_memlimit::lasting(|| {
+                let mut r = r.get().borrow_mut();
+                r.push((file, initial));
+                Self { depth: r.len() }
+            })
         })
     }
 
     fn push(&self, e: (i64, String, u32)) {
         RECORDED.with(|r| {
-            if let Some((_, v)) = r.get().borrow_mut().get_mut(self.depth - 1) {
+            let r = php_memlimit::lasting(|| r.get());
+            if let Some((_, v)) = r.borrow_mut().get_mut(self.depth - 1) {
                 v.push(e);
             }
         });
@@ -2592,7 +2602,7 @@ impl RecordedErrors {
     /// The errors to emit after the class is declared.
     fn finish(self) -> Recorded {
         RECORDED.with(|r| {
-            r.get()
+            php_memlimit::lasting(|| r.get())
                 .borrow_mut()
                 .get_mut(self.depth - 1)
                 .map(|(_, v)| std::mem::take(v))
@@ -2603,7 +2613,10 @@ impl RecordedErrors {
 
 impl Drop for RecordedErrors {
     fn drop(&mut self) {
-        RECORDED.with(|r| r.get().borrow_mut().truncate(self.depth - 1));
+        RECORDED.with(|r| {
+            let r = php_memlimit::lasting(|| r.get());
+            r.borrow_mut().truncate(self.depth - 1);
+        });
     }
 }
 
@@ -2804,7 +2817,7 @@ impl LinkingGuard {
                 st.pending.clear();
             }
             st.depth += 1;
-            st.linking.push(decl.clone());
+            php_memlimit::lasting(|| st.linking.push(decl.clone()));
         });
         LinkingGuard(decl.clone())
     }
@@ -4574,6 +4587,9 @@ struct LinkedEntry {
     deps: [Cell<u16>; USUAL_DEPS],
     /// The declaration (held: it points here, see [`KeptSlot`]).
     decl: Rc<ClassDecl>,
+    /// Whether the class was linked in the thread's kept heap: it goes when
+    /// opcache's scripts are given up ([`give_up_links`]).
+    apart: bool,
     log: LinkLog,
     /// What linking left in the class's own mutable state.
     fresh: FreshState,
@@ -4623,6 +4639,7 @@ impl LinkedEntry {
             held_by: Cell::new(0),
             always: usual.map_or(0, |(_, always)| always),
             decl: decl.clone(),
+            apart: php_memlimit::in_kept(),
             log,
             fresh,
         });
@@ -4632,7 +4649,10 @@ impl LinkedEntry {
         );
         decl.kept.0.set(Some(NonNull::from(&*entry)));
         // (Released once the table is no longer borrowed.)
-        let old = LINKED.with(|l| l.borrow_mut().insert(Rc::as_ptr(decl) as usize, entry));
+        let old = LINKED.with(|l| {
+            let key = Rc::as_ptr(decl) as usize;
+            php_memlimit::lasting(|| l.borrow_mut().insert(key, entry))
+        });
         drop(old);
     }
 
@@ -5246,6 +5266,24 @@ pub(crate) fn end_request() {
     }
 }
 
+/// The classes linked and kept, for the check that a restart leaves nothing.
+#[cfg(debug_assertions)]
+pub(crate) fn linked_classes() -> Vec<std::rc::Weak<Class>> {
+    LINKED.with(|l| l.borrow().values().map(|e| Rc::downgrade(&e.cls)).collect())
+}
+
+/// Drops the kept links of opcache's scripts, which are given up
+/// ([`Vm::give_up_scripts`]).
+pub(crate) fn give_up_links() {
+    // (Released once the table is no longer borrowed.)
+    let gone: Vec<Rc<LinkedEntry>> = LINKED.with(|l| {
+        let mut l = l.borrow_mut();
+        let of_scripts = l.extract_if(|_, e| e.apart || !e.is_of_a_script());
+        of_scripts.map(|(_, e)| e).collect()
+    });
+    drop(gone);
+}
+
 /// Leaks this thread's kept links: [`Vm::discard`], for a process that
 /// exits next (their classes are emptied there; dropping the table at
 /// thread exit only freed memory).
@@ -5500,6 +5538,18 @@ impl Vm {
         if LOGGING.with(Cell::get) {
             return self.link_class(decl, is_anon, guard);
         }
+        crate::kept_heap::of_a_script(|| self.link_class_to_keep(decl, is_anon, guard))
+    }
+
+    /// [`Vm::link_class_cached`] of a link that is recorded. (What code of
+    /// scripts it runs, loaders and error handlers, runs in
+    /// [`php_memlimit::lasting`].)
+    fn link_class_to_keep(
+        &mut self,
+        decl: &Rc<ClassDecl>,
+        is_anon: bool,
+        guard: Option<LinkingGuard>,
+    ) -> VmResult<(Rc<Class>, Recorded)> {
         LINK_IMPURE.with(|i| i.set(false));
         LOOKUP_LOG.with(|l| *l.borrow_mut() = Some(LinkLog::default()));
         LOGGING.with(|g| g.set(true));

@@ -817,6 +817,11 @@ impl Vm {
             scripts: scripts.clone(),
         };
         let install_order = dependency_order(&classes);
+        debug_assert_eq!(
+            (php_memlimit::kept_usage(), php_runtime::kept_array_count()),
+            (0, 0),
+            "what is preloaded outlives the scripts kept"
+        );
         let declarations = PersistentDeclarations {
             functions,
             classes,
@@ -863,6 +868,9 @@ impl Vm {
         &mut self,
         persistent: &PersistentDeclarations,
     ) -> VmResult<()> {
+        // (They outlive a restart of the cache, and their links do.)
+        let _off = crate::kept_heap::Off::new();
+        debug_assert!(!php_memlimit::in_kept());
         let image = installed_image(persistent);
         let functions = image.functions.clone();
         let classes = image.classes.clone();

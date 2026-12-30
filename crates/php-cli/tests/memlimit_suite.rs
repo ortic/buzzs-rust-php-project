@@ -31,6 +31,7 @@ mod php_memlimit_tests {
     mod global;
     mod hard_ceiling;
     mod huge_pages;
+    mod kept;
     mod threads;
 }
 

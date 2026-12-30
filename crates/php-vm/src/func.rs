@@ -1252,7 +1252,8 @@ impl Builtin {
             StubText::Static(t) => t,
             StubText::Owned(t) => t,
         };
-        php_memlimit::persistent(|| {
+        let lasting = |f| php_memlimit::lasting(|| php_memlimit::persistent(f));
+        lasting(|| {
             let s = crate::builtins::sig::parse_sig_borrowed(text);
             debug_assert_eq!(
                 s.variadic,

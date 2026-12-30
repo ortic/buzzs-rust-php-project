@@ -605,9 +605,11 @@ fn int_key_far(i: u32) -> &'static ArrayKey {
     let mut p = slot.load(Atomic::Acquire);
     if p.is_null() {
         let base = (chunk * KEY_CHUNK) as i64;
-        let keys: Box<[ArrayKey]> = (0..KEY_CHUNK as i64)
-            .map(|j| ArrayKey::Int(base + j))
-            .collect();
+        let mut keys: Box<[ArrayKey]> = Box::default();
+        // (The process's, whatever the first list so long is made for.)
+        crate::string::lasting(&mut || {
+            keys = (base..).take(KEY_CHUNK).map(ArrayKey::Int).collect();
+        });
         let fresh = Box::into_raw(keys).cast::<IntKeys>();
         match slot.compare_exchange(ptr::null_mut(), fresh, Atomic::AcqRel, Atomic::Acquire) {
             Ok(_) => p = fresh,
@@ -1719,6 +1721,23 @@ impl HashTable {
             Self::fill_empty_heads(p, cap);
             NonNull::new_unchecked(p.add(cap as usize * 4))
         }
+    }
+
+    /// The size of the block of the elements.
+    fn block_size(&self) -> usize {
+        if self.cap == 0 {
+            return 0;
+        }
+        let layout = if self.flags & PACKED != 0 {
+            packed_layout(self.cap)
+        } else if unexpected(self.flags & KEYED != 0) {
+            // SAFETY: `KEYED` is set, so the table owns a `keyed_alloc` block.
+            keyed_layout(unsafe { self.keyed_real_cap() })
+        } else {
+            // (Not `cap`: from 128 slots up that is the next checkpoint.)
+            hash_layout(self.mask.wrapping_neg())
+        };
+        layout.size()
     }
 
     /// This table's block, if it has one and is not keyed, and its size.
@@ -9613,6 +9632,84 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashSet::new());
 }
 
+thread_local! {
+    /// The arrays [`ZArray::to_immutable_kept`] made since the last
+    /// [`free_kept_arrays`]: they are not counted, so nothing else knows when
+    /// they are not needed any more.
+    static KEPT_ARRAYS: std::cell::RefCell<Vec<NonNull<ArrBox>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// Their memory.
+    static KEPT_BYTES: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The memory of the arrays [`free_kept_arrays`] would free.
+#[must_use]
+pub fn kept_array_bytes() -> usize {
+    KEPT_BYTES.with(Cell::get)
+}
+
+/// How many arrays [`free_kept_arrays`] would free.
+#[must_use]
+pub fn kept_array_count() -> usize {
+    KEPT_ARRAYS.with(|l| l.borrow().len())
+}
+
+/// Frees the arrays [`ZArray::to_immutable_kept`] made, but not the first
+/// `keep` of them (what [`kept_array_count`] was when they were made).
+///
+/// # Safety
+///
+/// Of those freed: no value that is still used, or copied, is one of them or holds one.
+/// (Dropping such a value is fine: it does not look at the array.)
+pub unsafe fn free_kept_arrays(keep: usize) {
+    let gone = KEPT_ARRAYS.with(|l| {
+        let mut l = l.borrow_mut();
+        if keep == 0 {
+            std::mem::take(&mut *l)
+        } else {
+            let at = keep.min(l.len());
+            l.split_off(at)
+        }
+    });
+    // SAFETY: the caller's.
+    unsafe { free_listed(gone) };
+}
+
+/// Frees the first `gone` of the arrays [`ZArray::to_immutable_kept`] made.
+///
+/// # Safety
+///
+/// As for [`free_kept_arrays`].
+pub unsafe fn free_first_kept_arrays(gone: usize) {
+    let gone: Vec<_> = KEPT_ARRAYS.with(|l| {
+        let mut l = l.borrow_mut();
+        let gone = gone.min(l.len());
+        let rest = l.split_off(gone);
+        std::mem::replace(&mut *l, rest)
+    });
+    // SAFETY: the caller's.
+    unsafe { free_listed(gone) };
+}
+
+/// # Safety
+///
+/// As for [`free_kept_arrays`]; `gone` are off the list.
+unsafe fn free_listed(gone: Vec<NonNull<ArrBox>>) {
+    if !gone.is_empty() {
+        // (It knows arrays by their address: that will be another's.)
+        clear_in_array_side_index();
+    }
+    for b in gone {
+        // SAFETY: a listed array lives until it is freed here.
+        let bytes = size_of::<ArrBox>() + unsafe { b.as_ref() }.table.block_size();
+        KEPT_BYTES.with(|b| b.set(b.get() - bytes));
+        // SAFETY: leaked from a box by `to_immutable_persistent_depth`, and
+        // nobody's (the contract). What it holds is not counted: an array in
+        // it is on the list itself, and is not looked at here.
+        drop(unsafe { Box::from_raw(b.as_ptr()) });
+    }
+}
+
 /// The table every empty [`ZArray`] reads (`zend_empty_array`).
 struct EmptyTable(HashTable);
 // SAFETY: it is never written: `make_mut` allocates before it hands out a
@@ -9927,10 +10024,18 @@ impl ZArray {
     /// cached script arrays are not billed to per-request `memory_limit`.
     #[must_use]
     pub fn to_immutable_persistent(&self) -> Option<ZArray> {
-        self.to_immutable_persistent_depth(0)
+        self.to_immutable_persistent_depth(0, false)
     }
 
-    fn to_immutable_persistent_depth(&self, depth: u32) -> Option<ZArray> {
+    /// [`to_immutable_persistent`](Self::to_immutable_persistent) for a
+    /// script the thread keeps: the arrays made are listed, and last until
+    /// [`free_kept_arrays`].
+    #[must_use]
+    pub fn to_immutable_kept(&self) -> Option<ZArray> {
+        self.to_immutable_persistent_depth(0, true)
+    }
+
+    fn to_immutable_persistent_depth(&self, depth: u32, kept: bool) -> Option<ZArray> {
         if depth > 64 {
             return None;
         }
@@ -9961,7 +10066,7 @@ impl ZArray {
             HashTable::with_capacity_mixed(src.count as usize)
         };
         for (k, v) in src.iter() {
-            let pv = Self::persist_value(v, depth + 1)?;
+            let pv = Self::persist_value(v, depth + 1, kept)?;
             match k.kind() {
                 KeyRef::Int(i) => {
                     out.insert_int(*i, pv);
@@ -9981,8 +10086,15 @@ impl ZArray {
             gc: Cell::new(0),
             table: out,
         });
+        let raw = NonNull::from(Box::leak(b));
+        if kept {
+            KEPT_ARRAYS.with(|l| l.borrow_mut().push(raw));
+            // SAFETY: the box just leaked.
+            let bytes = size_of::<ArrBox>() + unsafe { raw.as_ref() }.table.block_size();
+            KEPT_BYTES.with(|b| b.set(b.get() + bytes));
+        }
         // (8-byte aligned, so the tag's bit is free.)
-        let tagged = NonNull::from(Box::leak(b)).map_addr(|a| a | IMMUTABLE_TAG);
+        let tagged = raw.map_addr(|a| a | IMMUTABLE_TAG);
         Some(ZArray(tagged))
     }
 
@@ -10081,7 +10193,7 @@ impl ZArray {
         drop(unsafe { Box::from_raw(head) });
     }
 
-    fn persist_value(v: &Value, depth: u32) -> Option<Value> {
+    fn persist_value(v: &Value, depth: u32, kept: bool) -> Option<Value> {
         match v.kind() {
             Kind::Undef => Some(Value::UNDEF),
             Kind::Null => Some(Value::Null),
@@ -10089,7 +10201,9 @@ impl ZArray {
             Kind::Int(i) => Some(Value::Int(*i)),
             Kind::Float(f) => Some(Value::Float(*f)),
             Kind::Str(s) => Some(Value::Str(Self::persist_str(s))),
-            Kind::Array(a) => a.to_immutable_persistent_depth(depth).map(Value::Array),
+            Kind::Array(a) => a
+                .to_immutable_persistent_depth(depth, kept)
+                .map(Value::Array),
             Kind::Object(_) | Kind::Resource(_) | Kind::Reference(_) => None,
         }
     }
@@ -10939,13 +11053,13 @@ fn run_in_array_persistent(f: impl FnOnce()) {
 /// side-index cache and bumps the global epoch so all other threads invalidate
 /// stale cached slots on their next lookup.
 ///
-/// The index knows an immutable array by its address. Those
-/// [`ZArray::to_immutable_persistent`] makes stay for good, but for one
-/// nobody has searched yet ([`ZArray::free_immutable`]). The constant arrays
-/// of scripts in opcache's segment ([`ZArray::share_into`]) go with a restart
-/// (`opcache_reset`), and another one can lie at the same address after it, of
-/// the same length and with the same first and last element: so a thread calls
-/// this before it runs code again after a restart.
+/// The index knows an immutable array by its address, its length and its first
+/// and last element, and another array can come to lie in its place. So
+/// [`free_kept_arrays`] and [`free_first_kept_arrays`] call this, and a thread
+/// does before it runs code again after a restart (`opcache_reset`), with which
+/// the strings of opcache's segment and the constant arrays of the scripts there
+/// go ([`ZArray::share_into`]). Those of [`ZArray::to_immutable_persistent`] stay
+/// for good, but for one nobody has searched yet ([`ZArray::free_immutable`]).
 pub fn clear_in_array_side_index() {
     SIDE_INDEX_EPOCH.fetch_add(1, Atomic::AcqRel);
     let cache_ptr = SIDE_INDEX_PTR.with(Cell::get);
@@ -15836,6 +15950,107 @@ mod tests {
             assert_eq!(one_by_one.is_packed(), list, "{keys:?}");
             assert_eq!(at_once.is_packed(), list, "{keys:?}");
             assert_eq!(at_once, one_by_one);
+        }
+    }
+
+    /// The arrays of a kept script are listed, nested ones too, and freed
+    /// together; those made to last are not.
+    #[test]
+    fn kept_arrays_are_freed_together() {
+        // (Freeing clears the side-index of every thread.)
+        let _guard = TEST_SIDE_INDEX_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(kept_array_count(), 0);
+        let inner = ZArray::from_values([Value::Int(1), Value::Str(ZStr::from("a longer text"))]);
+        let list = ZArray::from_values([Value::Array(inner), Value::Int(3)]);
+        let lasts = list.to_immutable_persistent().expect("literal");
+        assert_eq!(kept_array_count(), 0);
+        let kept = list.to_immutable_kept().expect("literal");
+        assert_eq!(kept_array_count(), 2);
+        assert!(kept_array_bytes() >= 2 * (48 + 8 + 2 * 16));
+        // (Kept already: nothing new.)
+        assert!(ZArray::ptr_eq(
+            &kept.to_immutable_kept().expect("it"),
+            &kept
+        ));
+        assert_eq!(kept_array_count(), 2);
+        assert_eq!(kept.table(), lasts.table());
+        // (Those of a later one alone.)
+        let bytes = kept_array_bytes();
+        let later = ZArray::from_values([Value::Int(4)]).to_immutable_kept();
+        assert!(kept_array_count() == 3 && kept_array_bytes() > bytes);
+        // SAFETY: `later` is only dropped after this.
+        unsafe { free_kept_arrays(2) };
+        drop(later);
+        assert_eq!((kept_array_count(), kept_array_bytes()), (2, bytes));
+        // (The first ones without a later one.)
+        let later = ZArray::from_values([Value::Int(4)]).to_immutable_kept();
+        // SAFETY: `kept` is only dropped after this.
+        unsafe { free_first_kept_arrays(2) };
+        drop(kept);
+        assert_eq!(kept_array_count(), 1);
+        assert_eq!(later.as_ref().map(|a| a.len()), Some(1));
+        // SAFETY: `later` is only dropped after this.
+        unsafe { free_kept_arrays(0) };
+        drop(later);
+        assert_eq!((kept_array_count(), kept_array_bytes()), (0, 0));
+        assert_eq!(lasts.len(), 2);
+    }
+
+    /// `in_array()` and `array_search()` know a literal array by its address,
+    /// its length and its first and last element: another array that comes to
+    /// lie where one of a script given up was is not answered for by its index.
+    #[test]
+    fn the_side_index_goes_with_a_kept_array() {
+        fn list(middle: &str) -> ZArray {
+            let of = |i| match i {
+                5 => ZStr::from(middle),
+                _ => ZStr::from(format!("side_index_{i}")),
+            };
+            let list = ZArray::from_values((0..12).map(|i| Value::Str(of(i))));
+            list.to_immutable_kept().expect("a literal")
+        }
+        fn indexes() -> usize {
+            let cache = SIDE_INDEX_PTR.with(Cell::get);
+            assert!(!cache.is_null());
+            // SAFETY: this thread's live cache, which nothing else borrows.
+            let slots = unsafe { &(*cache).slots };
+            slots.iter().filter(|s| s.index.is_some()).count()
+        }
+        let _guard = TEST_SIDE_INDEX_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert_eq!(kept_array_count(), 0);
+        let mut seen = Vec::new();
+        let mut again = 0;
+        for round in 0..20 {
+            let middle = |round: usize| format!("side_{round}");
+            let a = list(&middle(round));
+            again += usize::from(seen.contains(&a.addr()));
+            seen.push(a.addr());
+            for old in 0..=round {
+                let (text, here) = (ZStr::from(middle(old)), old == round);
+                let key = here.then_some(Value::Int(5));
+                assert_eq!(a.contains_str_strict(&text), Some(here));
+                assert_eq!(a.contains_text_loose(&text), Some(here));
+                assert_eq!(a.find_str_strict(&text), Some(key));
+            }
+            assert!(indexes() > 0);
+            // SAFETY: `a` is only dropped after this.
+            unsafe {
+                if round % 3 == 0 {
+                    free_first_kept_arrays(1);
+                } else {
+                    free_kept_arrays(0);
+                }
+            }
+            drop(a);
+        }
+        assert_eq!(indexes(), 0);
+        // (With glibc's `malloc()` nearly every one lies where the last was.)
+        if cfg!(all(target_os = "linux", target_env = "gnu")) {
+            assert!(again > 0);
         }
     }
 }

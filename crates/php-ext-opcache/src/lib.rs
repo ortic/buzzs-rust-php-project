@@ -89,13 +89,16 @@ struct LocalUnit {
     /// Whether a source filter leaves the file alone (`Some(true)`), once
     /// asked: it goes by the path.
     unfiltered: Cell<Option<bool>>,
+    /// The request it was made in ([`ThreadGlobals::requests`]).
+    made: u64,
 }
 
 impl LocalUnit {
-    fn new(unit: &Rc<CompiledUnit>) -> Self {
+    fn new(unit: &Rc<CompiledUnit>, made: u64) -> Self {
         LocalUnit {
             unit: unit.clone(),
             unfiltered: Cell::new(None),
+            made,
         }
     }
 }
@@ -150,6 +153,18 @@ struct ThreadGlobals {
     quick: QuickSlots,
     /// [`Shm::changes`] and `root_hash` as `quick` was filled under.
     quick_tag: Option<(u64, u64)>,
+    /// [`Shm::changes`] when `local_units` were last compared with the
+    /// segment ([`forget_replaced_units`]).
+    units_as_of: u64,
+    /// The literal arrays there were ([`php_runtime::kept_array_bytes`]) when
+    /// a unit was first dropped since the last restart: from then on some are
+    /// of no script any more ([`arrays_are_wasted`]).
+    first_drop: Option<usize>,
+    /// The number of this request of the thread with the cache.
+    requests: u64,
+    /// How many literal arrays there were ([`php_runtime::kept_array_count`])
+    /// when it began.
+    arrays_before: usize,
 }
 
 /// The files [`opcache_quick_include`] answered for, by the name asked for.
@@ -307,7 +322,9 @@ impl QuickSlots {
 impl ThreadGlobals {
     /// Keeps `unit` as this thread's of the script `id`.
     fn keep_unit(&mut self, id: u64, unit: &Rc<CompiledUnit>) {
-        let old = self.local_units.insert(id, LocalUnit::new(unit));
+        let old = self
+            .local_units
+            .insert(id, LocalUnit::new(unit, self.requests));
         if old.is_some() {
             self.clear_quick();
         }
@@ -914,6 +931,7 @@ fn opcache_request_startup(vm: &mut Vm) {
         g.compiled.clear();
     });
 
+    php_vm::kept_heap::keep_scripts_apart(false);
     let dirs = Directives::current(vm);
     if dirs.enable {
         ENABLE_TURNED_OFF.set(false);
@@ -924,7 +942,16 @@ fn opcache_request_startup(vm: &mut Vm) {
         return;
     }
     if FILE_CACHE_ONLY.load(Ordering::Acquire) {
-        ZCG.with(|g| g.borrow_mut().accelerator_enabled = false);
+        ZCG.with(|g| {
+            let mut g = g.borrow_mut();
+            g.accelerator_enabled = false;
+            // (Every request reads its scripts again, and drops them.)
+            g.first_drop = Some(0);
+        });
+        php_vm::kept_heap::keep_scripts_apart(true);
+        if arrays_are_wasted() {
+            give_up_scripts(vm, false);
+        }
         return;
     }
     let Some(shm) = SHM.get() else {
@@ -981,7 +1008,10 @@ fn opcache_request_startup(vm: &mut Vm) {
         }
     }
     let shm_last_restart = shm.last_restart_time();
-    if !accel_enabled || ZCG.with(|g| g.borrow().last_restart_time) != shm_last_restart {
+    let restarted = ZCG.with(|g| g.borrow().last_restart_time) != shm_last_restart;
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    let hidden = restarted.then(|| shm.hide_given_up());
+    if !accel_enabled || restarted {
         forget_segment_strings(vm);
     }
     let mut clean_realpath = false;
@@ -989,19 +1019,104 @@ fn opcache_request_startup(vm: &mut Vm) {
         let mut g = g.borrow_mut();
         g.accelerator_enabled = accel_enabled;
         g.knows_strings = accel_enabled;
-        if accel_enabled && shm_last_restart != g.last_restart_time {
+        if accel_enabled && restarted {
             g.last_restart_time = shm_last_restart;
-            g.clear_quick();
-            g.local_units.clear();
             g.pcre_reseted = false;
             clean_realpath = true;
         } else if !accel_enabled && !g.pcre_reseted {
             g.pcre_reseted = true;
         }
     });
+    if accel_enabled {
+        php_vm::kept_heap::keep_scripts_apart(true);
+        if clean_realpath {
+            // (All units go, not only those of scripts another one took the
+            // place of: their names lay in the segment, which has other
+            // strings there by now.)
+            ZCG.with(|g| g.borrow_mut().units_as_of = shm.changes());
+            give_up_scripts(vm, false);
+        } else {
+            forget_replaced_units(shm);
+            if arrays_are_wasted() {
+                give_up_scripts(vm, true);
+            }
+        }
+        ZCG.with(|g| {
+            let mut g = g.borrow_mut();
+            g.requests += 1;
+            g.arrays_before = php_runtime::kept_array_count();
+        });
+    }
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    drop(hidden);
     if clean_realpath {
         php_streams::vcwd::cache_clean();
     }
+}
+
+/// Gives up what the thread keeps of the segment's scripts: after a restart,
+/// or as [`arrays_are_wasted`]. Then those the last request made stay
+/// (`but_last`): the new version of the file whose old ones are the waste is
+/// one of them, and reading it back would cost what compiling it did.
+fn give_up_scripts(vm: &mut Vm, but_last: bool) {
+    let but_since = but_last.then(|| ZCG.with(|g| g.borrow().arrays_before));
+    vm.give_up_scripts(but_since, || {
+        let units = ZCG.with(|g| {
+            let mut g = g.borrow_mut();
+            g.clear_quick();
+            g.first_drop = None;
+            if !but_last {
+                return std::mem::take(&mut g.local_units);
+            }
+            let last = g.requests;
+            g.local_units.extract_if(|_, l| l.made != last).collect()
+        });
+        drop(units);
+    });
+}
+
+/// Drops the units of scripts another one took the place of (a changed
+/// file's): nothing finds them any more.
+fn forget_replaced_units(shm: &Shm) {
+    ZCG.with(|g| {
+        let mut g = g.borrow_mut();
+        let changes = shm.changes();
+        if g.units_as_of == changes {
+            return;
+        }
+        g.units_as_of = changes;
+        let (before, root_hash) = (g.local_units.len(), g.root_hash);
+        let arrays = php_runtime::kept_array_bytes();
+        g.clear_quick();
+        g.local_units.retain(|id, l| {
+            let path = &l.unit.main.code.filename;
+            shm.find_hashed(path.as_bytes(), path.hash_value(), root_hash)
+                .is_some_and(|s| s.id == *id)
+        });
+        if g.local_units.len() != before {
+            g.first_drop.get_or_insert(arrays);
+        }
+    });
+}
+
+/// Says that the unit made since there were `arrays` bytes of literal arrays
+/// is not kept: they are of no script when the request is over
+/// ([`arrays_are_wasted`]).
+fn drops_a_unit(arrays: usize) {
+    ZCG.with(|g| {
+        g.borrow_mut().first_drop.get_or_insert(arrays);
+    });
+}
+
+/// Whether so many of the literal arrays may be of scripts that are gone that
+/// all scripts are to be given up and read again. (The arrays are not
+/// counted: only then can they be freed. `opcache.max_wasted_percentage` does
+/// the same for the segment.) Between two times the arrays grow by half of
+/// what there was, and by 4 MiB.
+fn arrays_are_wasted() -> bool {
+    ZCG.with(|g| g.borrow().first_drop).is_some_and(|then| {
+        php_runtime::kept_array_bytes().saturating_sub(then) > (then / 2).max(4 << 20)
+    })
 }
 
 /// `accel_post_deactivate` (`ZendAccelerator.c:3206`): releases the
@@ -2505,7 +2620,9 @@ fn lookup_shm_or_file_cache(
     ) {
         Ok(Some(payload)) => {
             let real_z = ZStr::from(realpath.as_os_str().as_bytes());
+            let arrays = php_runtime::kept_array_bytes();
             if let Some(unit) = load_cached_unit(vm, &payload, fingerprint, &real_z) {
+                let mut kept = false;
                 if dirs.record_warnings {
                     vm.emit_compile_warnings(&unit, &real_z)?;
                 }
@@ -2539,9 +2656,13 @@ fn lookup_shm_or_file_cache(
                                 ZCG.with(|g| {
                                     g.borrow_mut().keep_unit(s.id, &unit);
                                 });
+                                kept = true;
                             }
                         }
                     }
+                }
+                if !kept {
+                    drops_a_unit(arrays);
                 }
                 return Ok(Some(unit));
             }
@@ -2624,13 +2745,8 @@ fn persistent_compile(
         }
     });
     if let Some(id) = hydrate_id {
-        vm.keep_next_parse_for_cache();
-        let res = vm.with_ignore_other_files(|vm| {
-            vm.compile_source_default(src.clone(), filename, false, skip_shebang)
-        })?;
+        let res = compile_to_keep(vm, &src, filename, skip_shebang)?;
         if let CompileOutcome::Ok(ref unit) = res {
-            vm.call_registered_optimizer_passes();
-            vm.compile_zend_ops_for_cache(unit, &src, filename);
             ZCG.with(|g| {
                 g.borrow_mut().keep_unit(id, unit);
             });
@@ -2680,13 +2796,8 @@ fn persistent_compile(
         // hydrate? (The lookup forgot any other: this is `filename`'s.)
         let hydrate_id = ZCG.with(|g| g.borrow_mut().hydrate_hit.take().map(|(_, id)| id));
         if let Some(id) = hydrate_id {
-            vm.keep_next_parse_for_cache();
-            let res = vm.with_ignore_other_files(|vm| {
-                vm.compile_source_default(src.clone(), filename, false, skip_shebang)
-            })?;
+            let res = compile_to_keep(vm, &src, filename, skip_shebang)?;
             if let CompileOutcome::Ok(ref unit) = res {
-                vm.call_registered_optimizer_passes();
-                vm.compile_zend_ops_for_cache(unit, &src, filename);
                 ZCG.with(|g| {
                     g.borrow_mut().keep_unit(id, unit);
                 });
@@ -2804,15 +2915,10 @@ fn persistent_compile(
             0
         };
 
-    // (Its parse kept for the compile to C's ops below.)
-    vm.keep_next_parse_for_cache();
-    let res = vm.with_ignore_other_files(|vm| {
-        vm.compile_source_default(src.clone(), filename, false, skip_shebang)
-    })?;
+    let arrays = php_runtime::kept_array_bytes();
+    let res = compile_to_keep(vm, &src, filename, skip_shebang)?;
     if let CompileOutcome::Ok(ref unit) = res {
-        vm.call_registered_optimizer_passes();
-        // C's ops of the script, kept with the unit the cache keeps.
-        vm.compile_zend_ops_for_cache(unit, &src, filename);
+        let mut kept = false;
         if use_shm {
             if let Some(shm) = SHM.get() {
                 if let Ok(added) = shm.add_script(
@@ -2848,8 +2954,12 @@ fn persistent_compile(
                     ZCG.with(|g| {
                         g.borrow_mut().keep_unit(s.id, unit);
                     });
+                    kept = true;
                 }
             }
+        }
+        if !kept {
+            drops_a_unit(arrays);
         }
         let writable = !dirs.file_cache.is_empty() && !dirs.file_cache_read_only;
         if let (true, Some(fingerprint)) = (writable, vm.compile_fingerprint()) {
@@ -2858,6 +2968,29 @@ fn persistent_compile(
                 accel_log_warning(vm, &format!("{msg}\n"));
             }
         }
+    }
+    Ok(res)
+}
+
+/// Compiles `src` for the unit to be kept, with C's ops of the script, from
+/// the same parse.
+fn compile_to_keep(
+    vm: &mut Vm,
+    src: &Rc<[u8]>,
+    filename: &ZStr,
+    skip_shebang: bool,
+) -> VmResult<CompileOutcome> {
+    vm.keep_next_parse_for_cache();
+    let res = php_vm::kept_heap::compiling_a_script(|| {
+        vm.with_ignore_other_files(|vm| {
+            vm.compile_source_default(src.clone(), filename, false, skip_shebang)
+        })
+    })?;
+    if let CompileOutcome::Ok(ref unit) = res {
+        vm.call_registered_optimizer_passes();
+        php_vm::kept_heap::compiling_a_script(|| {
+            vm.compile_zend_ops_for_cache(unit, src, filename);
+        });
     }
     Ok(res)
 }
@@ -2885,15 +3018,9 @@ fn compile_for_file_cache_only(
     if dirs.file_update_protection > 0 && request_time - dirs.file_update_protection < mtime {
         return vm.compile_source_unoptimized(src, filename, skip_shebang);
     }
-    // (Its parse kept for the compile to C's ops below.)
-    vm.keep_next_parse_for_cache();
-    let res = vm.with_ignore_other_files(|vm| {
-        vm.compile_source_default(src.clone(), filename, false, skip_shebang)
-    })?;
+    drops_a_unit(php_runtime::kept_array_bytes());
+    let res = compile_to_keep(vm, &src, filename, skip_shebang)?;
     if let CompileOutcome::Ok(ref unit) = res {
-        vm.call_registered_optimizer_passes();
-        // C's ops of the script, kept with the unit the file cache stores.
-        vm.compile_zend_ops_for_cache(unit, &src, filename);
         if let Some(fingerprint) = vm.compile_fingerprint() {
             let cache_dir = std::path::Path::new(&*dirs.file_cache);
             if let Err(msg) = store_in_file_cache(cache_dir, realpath, mtime, fingerprint, unit) {
@@ -2960,7 +3087,8 @@ fn load_cached_unit(
     if u64::from_le_bytes(*stored) != fingerprint {
         return None;
     }
-    let unit = Rc::new(php_vm::bytecode_cache::decode(image).ok()?);
+    let unit =
+        php_vm::kept_heap::of_a_script(|| php_vm::bytecode_cache::decode(image).ok().map(Rc::new))?;
     vm.install_persistent_unit(&unit, filename);
     Some(unit)
 }
@@ -3065,15 +3193,17 @@ fn unit_from_shm_payload(vm: &mut Vm, script: &SharedScript) -> Option<Rc<Compil
         return php_vm::bytecode_cache::decode(image).ok().map(Rc::new);
     }
     let place = place_of(image)?;
-    // SAFETY: the payload was stored by `store_shm_payload` (made by
-    // `encode_after`) or from a file cache entry `load_cached_unit` had
-    // decoded. It lies in the segment, which stays mapped (`SHM` is never
-    // dropped), and is written once, before `payload()` finds it: its place
-    // is handed out again only after a restart, which marks itself as
-    // running first and changes `last_restart_time` before it ends.
-    unsafe { php_vm::bytecode_cache::decode_in_place(place) }
-        .ok()
-        .map(Rc::new)
+    php_vm::kept_heap::of_a_script(|| {
+        // SAFETY: the payload was stored by `store_shm_payload` (made by
+        // `encode_after`) or from a file cache entry `load_cached_unit` had
+        // decoded. It lies in the segment, which stays mapped (`SHM` is never
+        // dropped), and is written once, before `payload()` finds it: its place
+        // is handed out again only after a restart, which marks itself as
+        // running first and changes `last_restart_time` before it ends.
+        unsafe { php_vm::bytecode_cache::decode_in_place(place) }
+            .ok()
+            .map(Rc::new)
+    })
 }
 
 /// Whether the segment was not restarted since `last_restart_time` was
