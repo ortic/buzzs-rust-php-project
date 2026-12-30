@@ -12979,6 +12979,95 @@ unsafe fn zend_send_var_no_ref_ex_handler(
     }
 }
 
+/// `zend_std_read_property` without a cache slot, for a name the code
+/// computes (`$this->$name`): the value of a declared property that is set
+/// and that the code of the frame `ex` may read, or of a dynamic one. No
+/// PHP code runs. `None`, for the general way, when a hook, `__get()`, a
+/// lazy object, a native handler or an error is in question.
+///
+/// # Safety
+/// `ex` is the live frame of the running op.
+#[inline(never)]
+unsafe fn read_named_prop(
+    vm: &Vm,
+    ex: *mut ExecuteData,
+    o: &php_runtime::Obj,
+    name: &ZStr,
+) -> Option<Value> {
+    // SAFETY: the caller's; a value is read where it is and nothing runs
+    // meanwhile.
+    unsafe {
+        let data = crate::object::data_unchecked(o);
+        if !data.not_lazy() {
+            return None;
+        }
+        let cls = &data.class;
+        // What a literal name's site, or this, found before.
+        #[allow(clippy::cast_possible_truncation)] // the slot half
+        let slot = match vm.prop_memo.get(cls, name) {
+            Some(e)
+                if e.has(crate::lookup_memo::ANY_SCOPE)
+                    || frame_scope_ptr(vm, ex) == Some(e.scope()) =>
+            {
+                e.answer() as u32 as usize
+            }
+            _ => return find_named_prop(vm, ex, data, name),
+        };
+        let v = &*data.slots.slot_for_read(slot)?;
+        (!v.is_undef()).then(|| v.deref())
+    }
+}
+
+/// [`read_named_prop`] of a name looked up in the object's class, then in
+/// its own table (`zend_get_property_offset`), and noted for the next time.
+///
+/// # Safety
+/// As [`read_named_prop`].
+#[inline(never)]
+unsafe fn find_named_prop(
+    vm: &Vm,
+    ex: *mut ExecuteData,
+    data: &crate::object::ObjectData,
+    name: &ZStr,
+) -> Option<Value> {
+    use crate::func::flags;
+    let cls = &data.class;
+    if cls.hooks.is_some() {
+        return None;
+    }
+    // SAFETY: the caller's; the scope is the running code's class.
+    unsafe {
+        let scope = frame_scope_ptr(vm, ex);
+        match vm.lookup_prop_ref(cls, name, scope.map(|s| &*s)) {
+            crate::props::PropLookupRef::Found(info) => {
+                if info.flags & flags::VIRTUAL != 0 || !info.reads_slot() {
+                    return None;
+                }
+                let accept = info.ty.as_ref().map_or(u32::MAX, |t| t.mask);
+                remember_prop(vm, cls, name, info, accept, scope);
+                let v = &*data.slots.slot_for_read(info.slot as usize)?;
+                (!v.is_undef()).then(|| v.deref())
+            }
+            crate::props::PropLookupRef::NotFound => {
+                // (An own or a scope's static of the name gives a notice,
+                // a mangled name an error.)
+                if name.as_bytes().first().is_none_or(|&c| c == 0)
+                    || !cls.static_map.is_empty()
+                    || scope.is_some_and(|s| {
+                        !ptr::eq(s, std::rc::Rc::as_ptr(cls)) && !(*s).static_map.is_empty()
+                    })
+                {
+                    return None;
+                }
+                let table = data.dynamic.try_borrow().ok()?;
+                let v = table.as_ref()?.get_str(name)?;
+                (!v.is_undef()).then(|| v.deref())
+            }
+            crate::props::PropLookupRef::Inaccessible(_) => None,
+        }
+    }
+}
+
 /// `ZEND_FETCH_OBJ_R` (`IS` false), `ZEND_FETCH_OBJ_IS`: the property
 /// read (`read_property`: visibility, `__get`, the warning for an
 /// undefined one); on a non-object the warning "Attempt to read property"
@@ -13020,6 +13109,28 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
                     if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
                         free_op::<T1>(cp);
                         // `FREE_OP1()`: a released object's destructor runs here.
+                        poll_destructors(vm)?;
+                    }
+                    return next(opline);
+                }
+            }
+        }
+        // `$this->$name`: the property's value where it is, the container
+        // and the name borrowed. (Native handlers are asked first, below.)
+        if T2 != IS_CONST {
+            if let Some(o) = prop_container(ex, opline, T1)
+                .filter(|o| crate::object::class_of(o).hooks.is_none())
+            {
+                if let Some(v) = (*zval_deref(np))
+                    .as_str()
+                    .and_then(|name| read_named_prop(vm, ex, o, name))
+                {
+                    ptr::write(ex_var(ex, (*opline).result), v);
+                    if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+                        free_op::<T1>(cp);
+                    }
+                    free_op::<T2>(np);
+                    if (T1 | T2) & (IS_TMP_VAR | IS_VAR) != 0 {
                         poll_destructors(vm)?;
                     }
                     return next(opline);
