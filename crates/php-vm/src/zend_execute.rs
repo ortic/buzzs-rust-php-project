@@ -9265,6 +9265,8 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
             let v = vm.zend_static_cell_assign(cell, v)?;
             if (*opline).result_type != IS_UNUSED {
                 ptr::write(ex_var(ex, (*opline).result), v);
+            } else {
+                drop(v);
             }
             poll_destructors_of_result(vm, ex, opline)?;
             return Ok(Flow::Next(opline.add(2)));
@@ -9332,6 +9334,10 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
         let v = r?;
         if (*opline).result_type != IS_UNUSED {
             ptr::write(ex_var(ex, (*opline).result), v);
+        } else {
+            // (Before the destructors: one may replace the value again, and
+            // its own destructor runs then.)
+            drop(v);
         }
         poll_destructors_of_result(vm, ex, opline)?;
         Ok(Flow::Next(opline.add(2)))

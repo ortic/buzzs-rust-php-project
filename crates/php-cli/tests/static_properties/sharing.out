@@ -317,3 +317,68 @@ TypeError: Unsupported operand types: string - array sm m $r -= []
 5 sm m itself = 5
 TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionnull1
 TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionnull1
+# a destructor that replaces the new value
+1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9]2"last" [null]null 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9]2"last" [null]null 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9]2"last" [null]null 
+# an int where a float is wanted
+bool(true)
+float(3)
+bool(true)
+float(3)
+bool(true)
+float(3)
+bool(true)
+float(3)
+bool(true)
+int(3)
+bool(true)
+string(1) "3"
+bool(true)
+float(-4)
+bool(true)
+float(-4)
+bool(true)
+float(-4)
+bool(true)
+float(-4)
+bool(true)
+int(-4)
+bool(true)
+string(2) "-4"
+bool(true)
+[3.0,3.0,3.0,3.0,3.0,3.0,3.0,3,4.0,4.0,"3"]
+bool(true)
+[-4.0,-4.0,-4.0,-4.0,-4.0,-4.0,-4.0,-4,-3.0,-3.0,"-4"]
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+int(9223372036854775807)
+bool(true)
+string(19) "9223372036854775807"
+bool(true)
+float(0)
+bool(true)
+float(0)
+bool(true)
+float(0)
+bool(true)
+float(0)
+bool(true)
+int(0)
+bool(true)
+string(1) "0"
+bool(true)
+[9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9223372036854775807,9.223372036854776e+18,9.223372036854776e+18,"9223372036854775807"]
+bool(true)
+[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,1.0,1.0,"0"]
+float(0)
+float(0)
+557TypeError: Cannot assign string to property F1::$f of type float<Undefined variable $undefined> TypeError: Cannot assign null to property F1::$f of type float
+667TypeError: Cannot assign string to property F1::$f of type float<Undefined variable $undefined> TypeError: Cannot assign null to property F1::$f of type float
+111TypeError: Cannot assign string to property F1::$f of type floatTypeError: Cannot assign true to property F1::$f of type float
+222TypeError: Cannot assign string to property F1::$f of type floatTypeError: Cannot assign true to property F1::$f of type float

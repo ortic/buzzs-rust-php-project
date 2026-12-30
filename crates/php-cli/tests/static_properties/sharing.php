@@ -65,3 +65,20 @@ foreach (['s', 'm', 'i', 'f', 'ss', 'sm'] as $p) foreach (['x', 'b', 'm'] as $q)
     $a = new R1; $b = new R2; R1::$ss = R1::$sm = '9'; $static = $p[0] === 's' && $p !== 's';
     echo look(function () use ($a, $b, $p, $q, $static, $k, $u) { if ($static) $r = &R1::$$p; else $r = &$a->$p; $b->$q = &$r; if ($u) { $u($r); return $r; } match ([$k, $static]) { ['itself++', true] => R1::$$p++, ['itself++', false] => $a->$p++, ['itself += 1', true] => R1::$$p += 1, ['itself += 1', false] => $a->$p += 1, ['itself = 5', true] => R1::$$p = 5, default => $a->$p = 5 }; return $r; }), " $p $q $k\n"; unset($a, $b); }
 $a = new R1; $b = new R2; $b->x = &$a->s; foreach ([1, 2] as $_) echo look(function () use ($a) { $a->s++; }), look(function () use ($a) { return ++$a->s; }), look(function () use ($a) { $a->s += 1; }), look(function () use ($a) { $a->s = 1; }), $a->s, "\n";
+
+echo "# a destructor that replaces the new value\n";
+class Re { static $made = 0; function __construct(public $w, public $p) { } function __destruct() { echo '[', json_encode($this->w), ']'; $p = $this->p; try { match ($p) { 'u' => RA::$u = $this->w, 't' => RA::$t = $this->w, 'm' => RA::$m = $this->w }; } catch (Error $e) { echo $e->getMessage(); } } }
+class RA { public static $u; public static int|string|Re|null $t = null; public static mixed $m = null; }
+function u0() { RA::$u = new Re(9, 'u'); echo 1; RA::$u = new Re(null, 'u'); echo 2; RA::$u = 'last'; echo json_encode(RA::$u), ' '; } function u1() { $r = &RA::$u; RA::$u = new Re(9, 'u'); echo 1; RA::$u = new Re(null, 'u'); echo 2; RA::$u = 'last'; echo json_encode($r), ' '; }
+function t0() { RA::$t = new Re(9, 't'); echo 1; RA::$t = new Re(null, 't'); echo 2; RA::$t = 'last'; echo json_encode(RA::$t), ' '; } function t1() { $r = &RA::$t; RA::$t = new Re(9, 't'); echo 1; RA::$t = new Re(null, 't'); echo 2; RA::$t = 'last'; echo json_encode($r), ' '; }
+function m1() { $r = &RA::$m; $x = RA::$m = new Re(9, 'm'); unset($x); echo 1; $x = RA::$m = new Re(null, 'm'); echo 2; RA::$m = 'last'; echo json_encode($r), ' '; unset($x); echo json_encode($r), ' '; }
+foreach ([1, 2, 3] as $_) foreach (['u1', 'u0', 't1', 't0', 'm1'] as $f) $f(); echo "\n";
+
+echo "# an int where a float is wanted\n";
+class F1 { public static float $f = 0.5; public static ?float $n = 0.5; public static float|string $s = 0.5; public static float|bool $b = 0.5; public static int|float $i = 0.5; public static float $r = 0.5; public static string|bool $o = 'o'; }
+class F2 { public int|float|null $x; public ?float $y; }
+function widened($v, $w) { foreach ([$v, $w] as $x) foreach (['f', 'n', 's', 'b', 'i', 'o'] as $p) { $r = F1::$$p = $x; var_dump($r === F1::$$p, F1::$$p); }
+    foreach ([$v, $w] as $x) { $l = [$r = F1::$f = $x, $r, F1::$n = $x, F1::$n, F1::$s = $x, F1::$s, F1::$b = $x, F1::$i = $x, F1::$r = $x + 1, F1::$r, F1::$o = $x]; var_dump($l === [F1::$f, F1::$f, F1::$n, F1::$n, F1::$s, F1::$s, F1::$b, F1::$i, F1::$r, F1::$r, F1::$o]); echo json_encode($l, JSON_PRESERVE_ZERO_FRACTION), "\n"; } }
+widened(3, -4); $keep = &F1::$f; $also = &F1::$s; widened(PHP_INT_MAX, 0); var_dump($keep, $also); $h = new F2; $h->x = &F1::$n; $g = new F2; $g->y = &F1::$r;
+foreach ([5, 6] as $x) echo look(fn() => F1::$n = $x), look(fn() => F1::$r = $x), look(fn() => F1::$f = '7'), look(fn() => F1::$f = 'x'), look(fn() => F1::$f = $undefined), "\n";
+eval('declare(strict_types=1); foreach ([1, 2] as $x) echo look(fn() => F1::$f = $x), look(fn() => F1::$s = $x), look(fn() => F1::$b = $x), look(fn() => F1::$f = "8"), look(fn() => F1::$f = true), "\n";');
