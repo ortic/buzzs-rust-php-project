@@ -183,7 +183,7 @@ impl Left {
     /// Whether the inner iterator is not where the method finds it when no
     /// step was tried.
     fn is_under_way(self) -> bool {
-        matches!(self, Left::AfterMove { .. } | Left::Move)
+        !matches!(self, Left::All | Left::Freed)
     }
 }
 
@@ -206,6 +206,13 @@ enum Left {
     /// A `CachingIterator` has fetched its element: the move of the inner
     /// iterator is left.
     Move,
+    /// The inner iterator is rewound: what follows is left. (Rewinding it
+    /// again is not the same when it is one over a `NoRewindIterator` that
+    /// moves on in its `rewind()`, as a `CachingIterator` does.)
+    Rewound {
+        /// Whether there was an element before.
+        had: bool,
+    },
 }
 
 impl fmt::Debug for DualIt {
@@ -239,7 +246,11 @@ impl DualIt {
 
     /// Whether `spl_dual_it` has an element (`current.data`).
     fn has_element(&self) -> bool {
-        self.data.is_some() || matches!(self.left, Left::Freed | Left::AfterMove { had: true })
+        self.data.is_some()
+            || matches!(
+                self.left,
+                Left::Freed | Left::AfterMove { had: true } | Left::Rewound { had: true }
+            )
     }
 }
 
@@ -335,10 +346,13 @@ fn dual_free(st: &SplObject) -> RtResult<()> {
 /// `spl_dual_it_rewind`.
 fn dual_rewind(host: &mut dyn SplHost, st: &SplObject) -> RtResult<()> {
     dual_free(st)?;
-    st.dual(|d| {
+    let left = st.dual(|d| {
         d.pos = 0;
-        d.left = Left::All;
+        std::mem::replace(&mut d.left, Left::All)
     })?;
+    if matches!(left, Left::Rewound { .. }) {
+        return Ok(());
+    }
     if let Some(it) = inner_it(st)? {
         it_call(&it, host, |i, h| i.rewind(h))?;
     }
@@ -675,7 +689,7 @@ fn refetch(d: &mut DualIt, depth: u32) -> bool {
 }
 
 /// `rewind()` of the iterator of state `st` likewise ([`quick_step`]).
-/// After `false` the method is to be called (rewinding again is no harm).
+/// After `false` the method is to be called: it goes on from there.
 pub(crate) fn quick_rewind(st: &SplObject, depth: u32) -> bool {
     st.dual(|d| move_back(d, depth)).unwrap_or(false)
 }
@@ -741,11 +755,14 @@ fn move_on(d: &mut DualIt, depth: u32) -> bool {
             QuickStep::Item => true,
             QuickStep::No => false,
             QuickStep::End => {
-                let rewound = back_to_start(d, depth);
-                if !rewound {
-                    d.left = Left::AfterMove { had };
+                let started = back_to_start(d, depth);
+                if !started {
+                    d.left = match d.left {
+                        Left::Rewound { .. } => Left::Rewound { had },
+                        _ => Left::AfterMove { had },
+                    };
                 }
-                rewound
+                started
             }
         },
         DualKind::Caching { .. } => cache_step(d, depth),
@@ -773,13 +790,17 @@ fn move_on(d: &mut DualIt, depth: u32) -> bool {
 
 /// `rewind()` of the kind of iterator `d` is, when it needs no host.
 fn move_back(d: &mut DualIt, depth: u32) -> bool {
+    // (The method goes on where the last try stopped.)
+    if d.left.is_under_way() {
+        return false;
+    }
     match &mut d.kind {
         DualKind::NoRewind => true,
         DualKind::IteratorIterator | DualKind::Infinite => back_to_start(d, depth),
         // (`seek()` to the first element: it is there already.)
         DualKind::Limit { offset: 0, count } if *count != 0 => back_to_start(d, depth),
         DualKind::Caching { cache, .. } if cache.is_empty() => {
-            quick_free(d) && inner_back(d, depth) && cache_step(d, depth)
+            quick_free(d) && inner_back(d, depth) && (cache_step(d, depth) || stays_rewound(d))
         }
         _ => false,
     }
@@ -801,7 +822,18 @@ fn inner_back(d: &mut DualIt, depth: u32) -> bool {
 
 /// `spl_dual_it_rewind` and `spl_dual_it_fetch`.
 fn back_to_start(d: &mut DualIt, depth: u32) -> bool {
-    quick_free(d) && inner_back(d, depth) && take_step(d, depth, Step::Stay) != QuickStep::No
+    quick_free(d)
+        && inner_back(d, depth)
+        && (take_step(d, depth, Step::Stay) != QuickStep::No || stays_rewound(d))
+}
+
+/// Notes that the inner iterator of `d` is rewound and that what follows
+/// needs a host (`false`, for the caller's answer).
+fn stays_rewound(d: &mut DualIt) -> bool {
+    if d.left != Left::Move {
+        d.left = Left::Rewound { had: false };
+    }
+    false
 }
 
 /// `spl_caching_it_next` when it needs no host: the element's string is
@@ -1263,6 +1295,9 @@ fn recursive_caching_children(
 }
 
 fn caching_rewind(host: &mut dyn SplHost, st: &SplObject) -> RtResult<()> {
+    if st.dual(|d| d.left == Left::Move)? {
+        return caching_next(host, st);
+    }
     dual_rewind(host, st)?;
     st.dual(|d| {
         if let DualKind::Caching { cache, .. } = &mut d.kind {
@@ -1914,7 +1949,9 @@ pub(crate) fn call_named(
                 Ok(Value::Null)
             }
             ("InfiniteIterator", "next") => {
-                if !dual_advance(host, &st, false)? {
+                let ended =
+                    st.dual(|d| matches!(d.left, Left::AfterMove { .. } | Left::Rewound { .. }))?;
+                if ended || !dual_advance(host, &st, false)? {
                     dual_rewind(host, &st)?;
                     if dual_valid(host, &st)? {
                         dual_fetch(host, &st, false)?;

@@ -43,6 +43,18 @@ fn chains() {
     );
 }
 
+/// Three wrappers around one another over few elements, walked twice: what a
+/// `rewind()` has done by the time it needs a method is not done again (a
+/// `NoRewindIterator` below would be an element further).
+#[test]
+fn rewinds() {
+    same_as_c(
+        "rewinds.php",
+        &[],
+        include_str!("spl_iterator_steps/rewinds.out"),
+    );
+}
+
 /// The directory iterators' values, keys and flags, a stream wrapper's
 /// directory, and objects whose constructor didn't run.
 #[test]
