@@ -140,6 +140,7 @@ impl SplObject {
         match &*state {
             SplState::Array(a) => crate::array::quick_element(a, offset),
             SplState::FixedArray(f) => crate::fixedarray::quick_element(f, offset),
+            SplState::DlList(d) => crate::dllist::quick_element(d, offset),
             _ => None,
         }
     }
@@ -169,11 +170,18 @@ impl SplObject {
                 old = crate::fixedarray::quick_store(f, k, value);
                 old.is_some()
             }
+            (SplState::DlList(d), k) => crate::dllist::quick_store(d, k, value),
             _ => false,
         };
         drop(state);
         drop(old);
         done
+    }
+
+    /// The number of elements of a doubly linked list; `None` for all else.
+    #[must_use]
+    pub fn list_len(&self) -> Option<i64> {
+        self.dllist_ref(crate::dllist::DlList::len)
     }
 
     /// `isset($obj[$offset])`, `!empty($obj[$offset])` or
@@ -188,6 +196,7 @@ impl SplObject {
         match &*state {
             SplState::Array(a) => crate::array::quick_has(a, offset, what),
             SplState::FixedArray(f) => crate::fixedarray::quick_has(f, offset, what),
+            SplState::DlList(d) => crate::dllist::quick_has(d, offset, what),
             _ => None,
         }
     }

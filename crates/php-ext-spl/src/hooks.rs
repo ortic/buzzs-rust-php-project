@@ -319,6 +319,13 @@ fn compare(vm: &mut Vm, a: &Value, b: &Value) -> VmResult<Option<i32>> {
 }
 
 fn count(vm: &mut Vm, o: &Obj) -> VmResult<Option<i64>> {
+    // A list's number of elements, unless a user class declares `count()`.
+    if let Some(n) = php_vm::object::internal::<Rc<php_spl::SplObject>, _>(o, |st| st.list_len())
+        .flatten()
+        .filter(|_| !is_user_method(php_vm::object::class_of(o), "count"))
+    {
+        return Ok(Some(n));
+    }
     if spl_state_of(o).is_none() {
         return Ok(None);
     }
@@ -389,7 +396,19 @@ fn quick_read_dimension(o: &Obj, k: &Value) -> Option<Value> {
     (native && !v.is_reference()).then_some(v)
 }
 
+/// Whether array access to `o` is the standard handlers' in C, which call
+/// `offsetGet()` and the like: so it is of a list. (`$list[$i] = &$v` asks
+/// `offsetGet()`, and with an exception pending nothing is called.) The
+/// quick forms answer what those calls would when nothing is pending.
+fn has_standard_dimensions(o: &Obj) -> bool {
+    php_vm::object::internal::<Rc<php_spl::SplObject>, _>(o, |st| st.list_len().is_some())
+        .unwrap_or(false)
+}
+
 fn read_dimension(vm: &mut Vm, o: &Obj, k: &Value) -> VmResult<Option<Value>> {
+    if has_standard_dimensions(o) {
+        return Ok(None);
+    }
     if matches!(vm.dimension_context(), DimensionCtx::Read) {
         if let Some(v) = quick_read_dimension(o, k) {
             return Ok(Some(v));
@@ -452,6 +471,9 @@ fn quick_write_dimension(o: &Obj, k: Option<&Value>, v: &Value) -> bool {
 }
 
 fn write_dimension(vm: &mut Vm, o: &Obj, k: Option<&Value>, v: &Value) -> VmResult<bool> {
+    if has_standard_dimensions(o) {
+        return Ok(false);
+    }
     if quick_write_dimension(o, k, v) {
         return Ok(true);
     }

@@ -431,6 +431,18 @@ impl DlList {
         }
     }
 
+    /// The number of elements.
+    #[must_use]
+    pub fn len(&self) -> i64 {
+        to_long(self.list.len())
+    }
+
+    /// Whether there is none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
     /// A copy for `clone` (`spl_ptr_llist_copy`).
     #[must_use]
     pub fn duplicate(&self) -> Self {
@@ -1090,6 +1102,56 @@ pub(crate) fn quick_set(st: &SplObject, index: &Value, value: &Value) -> Option<
     Some(Value::Null)
 }
 
+/// Whether the element at `index` can be let go of here: no destructor runs,
+/// which would see the call of the method. `false` also when there is none.
+fn goes_quietly(d: &DlList, index: i64) -> bool {
+    // (Its handle here and the list's: the only ones when it goes for good.)
+    d.offset_get(index).is_ok_and(|v| match v.kind() {
+        Kind::Object(o) => o.strong_count() > 2,
+        Kind::Array(a) => a.refcount() > 2,
+        Kind::Reference(_) => false,
+        _ => true,
+    })
+}
+
+/// `$list[$i]` for an integer index in range, as `offsetGet()` answers it.
+pub(crate) fn quick_element(d: &DlList, index: &Value) -> Option<Value> {
+    let Kind::Int(index) = index.kind() else {
+        return None;
+    };
+    d.offset_get(*index).ok()
+}
+
+/// `$list[] = $v`, or `$list[$i] = $v` for an integer index in range, as
+/// `offsetSet()` does it; `false`, and nothing done, otherwise. So for an
+/// element whose destructor would run: it sees the call of `offsetSet()`.
+pub(crate) fn quick_store(d: &mut DlList, index: Option<&Value>, value: &Value) -> bool {
+    if value.is_reference() {
+        return false;
+    }
+    let index = match index.map(Value::kind) {
+        None | Some(Kind::Null) => None,
+        Some(Kind::Int(i)) if goes_quietly(d, *i) => Some(*i),
+        Some(_) => return false,
+    };
+    d.offset_set(index, value.clone()).is_ok()
+}
+
+/// `isset($list[$i])` (the index is in range, whatever is there) or
+/// `!empty($list[$i])` for an integer index.
+pub(crate) fn quick_has(d: &DlList, index: &Value, what: crate::QuickHas) -> Option<bool> {
+    let Kind::Int(index) = index.kind() else {
+        return None;
+    };
+    if *index < 0 || *index >= to_long(d.list.len()) {
+        return Some(false);
+    }
+    match what {
+        crate::QuickHas::NotEmpty => crate::plain_truth(&d.offset_get(*index).ok()?),
+        _ => Some(true),
+    }
+}
+
 /// `offsetUnset($index)` for an in-range integer index; drops the removed
 /// value after releasing the state borrow. `None` otherwise (nothing done).
 pub(crate) fn quick_unset(st: &SplObject, index: &Value) -> Option<Value> {
@@ -1475,6 +1537,44 @@ impl DlListIter {
     }
 }
 
+impl DlListIter {
+    /// The step over a list in one piece that keeps its elements: what
+    /// [`DlList::move_forward_iter`] does there, and the element. `None`,
+    /// and nothing done, for all else.
+    #[inline]
+    fn flat_step(&mut self, advance: bool, value: &mut Value) -> Option<QuickStep> {
+        let mut cursor = self.cursor.try_borrow_mut().ok()?;
+        let Cursor::Flat(at) = *cursor else {
+            return None;
+        };
+        let lifo = self.flags & IT_LIFO != 0;
+        let (at, item) = self.st.dllist_ref(|d| {
+            let Storage::Flat(dq) = &d.list.storage else {
+                return None;
+            };
+            let at = match (advance, lifo) {
+                (false, _) => Some(at),
+                (true, false) => Some(at + 1),
+                (true, true) => at.checked_sub(1),
+            };
+            Some((at, at.and_then(|at| dq.get(at)).cloned()))
+        })??;
+        if advance {
+            self.pos += if lifo { -1 } else { 1 };
+        }
+        Some(if let (Some(at), Some(item)) = (at, item) {
+            *cursor = Cursor::Flat(at);
+            *value = item;
+            QuickStep::Item
+        } else {
+            if advance {
+                *cursor = Cursor::None;
+            }
+            QuickStep::End
+        })
+    }
+}
+
 impl Drop for DlListIter {
     fn drop(&mut self) {
         let ptr = Rc::as_ptr(&self.cursor);
@@ -1535,6 +1635,14 @@ impl ObjectIterator for DlListIter {
         key: Option<&mut Value>,
     ) -> QuickStep {
         let flags = self.flags;
+        if flags & IT_DELETE == 0 {
+            if let Some(step) = self.flat_step(advance, value) {
+                if let (QuickStep::Item, Some(key)) = (step, key) {
+                    *key = Value::Int(self.pos);
+                }
+                return step;
+            }
+        }
         if advance && flags & IT_DELETE != 0 {
             let mut pos = self.pos;
             let Ok(garbage) = self
