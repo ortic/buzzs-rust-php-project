@@ -36,6 +36,7 @@ mod php_cli_tests {
     mod array_result_sharing;
     mod array_source_unchanged;
     mod array_to_list_references;
+    mod array_unpack;
     mod assign_from_reference;
     mod assign_op_failed_value;
     mod attribute_argument_text;

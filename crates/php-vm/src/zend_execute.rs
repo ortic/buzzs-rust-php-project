@@ -2371,41 +2371,21 @@ unsafe fn zend_add_array_unpack_handler<const T1: u8>(
                 }
             }
             php_runtime::Kind::Array(src) => {
-                let src = src.clone();
-                let mut r = Ok(());
-                for (k, e) in &src {
-                    // `Z_ISREF_P(val) && Z_REFCOUNT_P(val) == 1`: dereferenced.
-                    let e = match e.as_php_ref() {
-                        Some(rf) if rf.refcount() > 1 => e.clone(),
-                        _ => e.deref(),
-                    };
-                    let key = match k.kind() {
-                        // An element of a list (or under an integer key)
-                        // is appended: at once, as `unpack_add` would.
-                        php_runtime::KeyRef::Int(_) => {
-                            let Some(t) = (*array).as_array_mut() else {
-                                unreachable!("ZEND_INIT_ARRAY made it an array");
-                            };
-                            if let Err(e) = t.try_push(e) {
-                                drop(e);
-                                r = Err(vm.throw_error(
-                                    "Error",
-                                    "Cannot add element to the array as the next element is already occupied",
-                                ));
-                                break;
-                            }
-                            continue;
-                        }
-                        php_runtime::KeyRef::Str(_) => Some(k.to_value()),
-                    };
-                    r = unpack_add(vm, &mut *array, key, e);
-                    if r.is_err() {
-                        break;
-                    }
+                let Some(t) = (*array).as_array_mut() else {
+                    unreachable!("ZEND_INIT_ARRAY made it an array");
+                };
+                // `zend_hash_update` of a string key (as it is: only the
+                // keys of a `Traversable` are looked at for a number),
+                // `zend_hash_next_index_insert` of the rest.
+                match t.merge_next_with(src.table(), zval_ptr_dtor) {
+                    // The destructors of the values replaced: run where C
+                    // runs them, as no code runs between an array's elements.
+                    Ok(()) => poll_destructors(vm),
+                    Err(_) => Err(vm.throw_error(
+                        "Error",
+                        "Cannot add element to the array as the next element is already occupied",
+                    )),
                 }
-                // The destructors of the values replaced: run where C runs
-                // them, as no code runs between an array's elements.
-                r.and_then(|()| poll_destructors(vm))
             }
             php_runtime::Kind::Object(o) if crate::object::class_of(o).is_traversable() => {
                 let o = o.clone();

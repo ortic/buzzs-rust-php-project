@@ -1,0 +1,78 @@
+two {"x":1,"y":9,"0":3,"1":4,"z":5}
+list {"0":1,"1":2,"2":3,"x":1,"y":2,"3":3,"4":1,"5":2,"6":3}
+literal {"x":0,"q":1,"y":9,"0":4,"z":7,"1":8}
+empty {"x":1,"y":2,"0":3}
+ref {"k":5,"m":2}
+ref over {"k":6,"m":2}
+ref of one {"k":7,"m":2}
+ref let go {"x":1,"y":2,"0":3}
+from object {"0":"a","b":"c","1":"a"}
+numeric {"0":1,"a":2,"12":3}
+hole {"x":100,"0":3,"1":1,"2":2,"3":3}
+itself {"x":100,"0":3,"1":3}
+kept {"x":100,"5":3}
+Cannot add element to the array as the next element is already occupied
+~in
+Cannot add element to the array as the next element is already occupied
+~one
+~three
+made
+~two
+gone
+still
+n [1,2,3]
+~kept
+globals true
+many 819
+two {"x":1,"y":9,"0":3,"1":4,"z":5}
+list {"0":1,"1":2,"2":3,"x":1,"y":2,"3":3,"4":1,"5":2,"6":3}
+literal {"x":0,"q":1,"y":9,"0":4,"z":7,"1":8}
+empty {"x":1,"y":2,"0":3}
+ref {"k":5,"m":2}
+ref over {"k":6,"m":2}
+ref of one {"k":7,"m":2}
+ref let go {"x":1,"y":2,"0":3}
+from object {"0":"a","b":"c","1":"a"}
+numeric {"0":1,"a":2,"12":3}
+hole {"x":100,"0":3,"1":1,"2":2,"3":3}
+itself {"x":100,"0":3,"1":3}
+kept {"x":100,"5":3}
+Cannot add element to the array as the next element is already occupied
+~in
+Cannot add element to the array as the next element is already occupied
+~one
+~three
+made
+~two
+gone
+still
+n [1,2,3]
+~kept
+globals true
+many 819
+two {"x":1,"y":9,"0":3,"1":4,"z":5}
+list {"0":1,"1":2,"2":3,"x":1,"y":2,"3":3,"4":1,"5":2,"6":3}
+literal {"x":0,"q":1,"y":9,"0":4,"z":7,"1":8}
+empty {"x":1,"y":2,"0":3}
+ref {"k":5,"m":2}
+ref over {"k":6,"m":2}
+ref of one {"k":7,"m":2}
+ref let go {"x":1,"y":2,"0":3}
+from object {"0":"a","b":"c","1":"a"}
+numeric {"0":1,"a":2,"12":3}
+hole {"x":100,"0":3,"1":1,"2":2,"3":3}
+itself {"x":100,"0":3,"1":3}
+kept {"x":100,"5":3}
+Cannot add element to the array as the next element is already occupied
+~in
+Cannot add element to the array as the next element is already occupied
+~one
+~three
+made
+~two
+gone
+still
+n [1,2,3]
+~kept
+globals true
+many 819
