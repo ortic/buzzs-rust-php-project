@@ -21477,6 +21477,7 @@ fn icall_handler(b: &InternalFunction) -> crate::func::ZendIcallFn {
         b"defined" => zend_icall_defined,
         b"func_get_args" => zend_icall_func_get_args,
         b"function_exists" => zend_icall_function_exists,
+        b"error_reporting" => zend_icall_error_reporting,
         b"class_exists" => zend_icall_class_exists,
         b"method_exists" => zend_icall_method_exists,
         b"property_exists" => zend_icall_property_exists,
@@ -23678,6 +23679,32 @@ unsafe fn zend_icall_defined(
                     return icall_done_free1(vm, Value::Bool(found), ret, slots);
                 }
             }
+        }
+        icall_direct(vm, b, slots, n, ret)
+    }
+}
+
+/// `error_reporting()`, and with an integer: read, or lowered and restored
+/// around single calls.
+unsafe fn zend_icall_error_reporting(
+    vm: &mut Vm,
+    b: &InternalFunction,
+    slots: *mut Value,
+    n: usize,
+    ret: *mut Value,
+) -> IcallRet {
+    // SAFETY: forwarded contract; an integer argument has nothing to release.
+    unsafe {
+        let old = Value::Int(vm.error_reporting);
+        match n {
+            0 => return icall_done(vm, old, ret),
+            1 => {
+                if let php_runtime::Kind::Int(&level) = (*slots).kind() {
+                    vm.set_error_reporting(level);
+                    return icall_done(vm, old, ret);
+                }
+            }
+            _ => {}
         }
         icall_direct(vm, b, slots, n, ret)
     }

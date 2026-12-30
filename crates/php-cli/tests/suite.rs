@@ -237,6 +237,7 @@ mod php_cli_tests {
     mod session_shutdown_bailout;
     mod short_circuit_conditions;
     mod short_merges;
+    mod single_builtins;
     mod single_file_app;
     mod sites_between_requests;
     mod sites_kept_between_requests;

@@ -1,0 +1,79 @@
+start: 30719 ''
+off, was 30719: 0 '0'
+0
+on: 30719 '30719'
+30719
+off, was 30719: 0 '0'
+0
+on: 30719 '30719'
+30719
+30719 -> 30719
+  30719: 30719 '30719'
+-1 -> 30719
+  -1: -1 '-1'
+0 -> -1
+  0: 0 '0'
+8 -> 0
+  8: 8 '8'
+4437 -> 8
+  4437: 4437 '4437'
+32767 -> 4437
+  32767: 32767 '32767'
+65536 -> 32767
+  65536: 65536 '65536'
+2147483647 -> 65536
+  2147483647: 2147483647 '2147483647'
+2147483648 -> 2147483647
+  2147483648: -2147483648 '2147483648'
+4294967295 -> -2147483648
+  4294967295: -1 '4294967295'
+4294967301 -> -1
+  4294967301: 5 '4294967301'
+-2147483649 -> 5
+  -2147483649: 2147483647 '-2147483649'
+9223372036854775807 -> 2147483647
+  9223372036854775807: -1 '9223372036854775807'
+-9223372036854775808 -> -1
+  -9223372036854775808: 0 '-9223372036854775808'
+30719
+reference: 5 '5'
+NULL -> 5
+  then: 5 '5'
+'8' -> 5
+  then: 8 '8'
+'08' -> 8
+  then: 8 '8'
+7.0 -> 8
+  then: 7 '7'
+true -> 7
+  then: 1 '1'
+false -> 1
+  then: 0 '0'
+string -> TypeError: error_reporting(): Argument #1 ($error_level) must be of type ?int, string given
+  then: 30719 '30719'
+string -> TypeError: error_reporting(): Argument #1 ($error_level) must be of type ?int, string given
+  then: 30719 '30719'
+float -> 
+Deprecated: Implicit conversion from float 7.5 to int loses precision in <here>/level.php on line 36
+30719
+  then: 7 '7'
+array -> TypeError: error_reporting(): Argument #1 ($error_level) must be of type ?int, array given
+  then: 7 '7'
+stdClass -> TypeError: error_reporting(): Argument #1 ($error_level) must be of type ?int, stdClass given
+  then: 7 '7'
+ArgumentCountError: error_reporting() expects at most 1 argument, 2 given
+named: 30717 '30717'
+30717 1 2 3
+callbacks: 30719 '30719'
+  [2 at 30719] Undefined variable $none3
+  [2 at 4437] Undefined variable $none4
+4437 4437
+after @: 30719 '30719'
+  [2 at 8] Undefined variable $none5
+4437
+set within @: 8 '8'
+restored: 30719 ''
+ini_set: 3 '3'
+the same: 3 '3'
+30719
+unused result: 30719 '30719'
