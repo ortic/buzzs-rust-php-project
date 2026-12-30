@@ -65,7 +65,9 @@ pub use kept::{
 pub use mimalloc::MiMalloc;
 #[cfg(debug_assertions)]
 pub use threads::poison_freed;
-pub use threads::{attach_thread, current, Attached, MiHeap, ThreadAlloc, MAX_THREADS};
+pub use threads::{
+    attach_thread, current, is_below_peak, Attached, MiHeap, ThreadAlloc, MAX_THREADS,
+};
 
 pub use counting::{
     counted, fallible, uncounted, CountingAlloc, HardLimitHandler, HeapEvent, HeapObserver,

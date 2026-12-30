@@ -1,0 +1,6 @@
+in
+
+Fatal error: Allowed memory size of 16777216 bytes exhausted (tried to allocate 5001216 bytes) in limit.php on line 6
+Stack trace:
+#0 limit.php(12): memory_get_usage()
+#1 {main}

@@ -20139,6 +20139,132 @@ unsafe fn concat_strings<const T1: u8, const T2: u8>(
     }
 }
 
+/// Whether op `next` extends the result of concatenation `op` by a literal
+/// or a variable: `op` then starts a [`ConcatChain`].
+fn concat_goes_on(op: &ZendOp, next: &ZendOp) -> bool {
+    matches!(next.opcode, op::CONCAT | op::FAST_CONCAT)
+        && next.op1_type == IS_TMP_VAR
+        && op.result_type == IS_TMP_VAR
+        && next.op1 == op.result
+        && matches!(next.op2_type, IS_CONST | IS_CV)
+}
+
+/// The string a concatenation makes of an int, or of a float that is a
+/// number (NAN warns). `None` for any other value.
+#[inline(never)]
+fn number_text(vm: &mut Vm, v: &Value) -> Option<ZStr> {
+    match v.kind() {
+        php_runtime::Kind::Int(i) => Some(ZStr::from_long(*i)),
+        php_runtime::Kind::Float(d) if !d.is_nan() => {
+            php_runtime::convert::double_to_zstr(*d, vm).ok()
+        }
+        _ => None,
+    }
+}
+
+/// Whether the operand `node`, of type `t`, is the literal `''`: joined to it,
+/// a string is copied, which [`concat_two_ops`] does not do.
+///
+/// # Safety
+/// `opline` is an op whose literals are laid out behind it (`pass_two`).
+unsafe fn is_empty_literal(opline: &ZendOp, t: u8, node: crate::zend_op::ZnodeOp) -> bool {
+    // SAFETY: the caller's.
+    t == IS_CONST && unsafe { (*rt_constant(opline, node)).as_str() }.is_some_and(ZStr::is_empty)
+}
+
+/// What the steps of `$a . $b . $c` make when one is empty, none of those a
+/// literal: the others joined, or the only other one as it is. `None` when
+/// none is empty.
+#[inline(never)]
+fn concat_beside_empty(parts: [&ZStr; 3]) -> Option<ZStr> {
+    let mut parts = parts.into_iter().filter(|s| !s.is_empty());
+    let Some(a) = parts.next() else {
+        return Some(ZStr::empty());
+    };
+    let Some(b) = parts.next() else {
+        return Some(a.clone());
+    };
+    parts.next().is_none().then(|| ZStr::concat_str(a, b))
+}
+
+/// `$a . $b . $c`: concatenation `opline` and the one behind it, onto its
+/// result, with one allocation instead of two. Three strings or numbers,
+/// whose reading runs no code and says nothing, so that the script sees what
+/// the two ops do. Returns the op behind them, or `None` with nothing done
+/// ([`ZStr::concat_steps`]): then the op is to run for itself.
+///
+/// # Safety
+/// `op1` and `op2` are the operands of `opline`, which [`concat_goes_on`].
+#[inline(always)]
+unsafe fn concat_two_ops<const T1: u8, const T2: u8>(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    op1: *mut Value,
+    op2: *mut Value,
+) -> Option<*const ZendOp> {
+    // SAFETY: the ops' operands and the second one's result slot.
+    unsafe {
+        let (number1, number2, number3);
+        let a = if let Some(s) = (*op1).as_str() {
+            s
+        } else {
+            number1 = number_text(vm, &*op1)?;
+            &number1
+        };
+        let b = if let Some(s) = (*op2).as_str() {
+            s
+        } else {
+            number2 = number_text(vm, &*op2)?;
+            &number2
+        };
+        let q = opline.add(1);
+        let op3 = if (*q).op2_type == IS_CONST {
+            operand::<IS_CONST>(ex, q, (*q).op2)
+        } else {
+            operand::<IS_CV>(ex, q, (*q).op2)
+        };
+        let c = if let Some(s) = (*op3).as_str() {
+            s
+        } else {
+            number3 = number_text(vm, &*op3)?;
+            &number3
+        };
+        let mut in_place = false;
+        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+            if let php_runtime::KindMut::Str(mut s) = (*op1).kind_mut() {
+                in_place = s.extend_steps([b, c]);
+            }
+        }
+        let r = if in_place {
+            zval_take(op1)
+        } else {
+            // The steps free a temporary before they make the last string.
+            let unique = |v: *mut Value| (*v).as_str().is_some_and(ZStr::is_unique_counted);
+            let frees = (T1 & (IS_TMP_VAR | IS_VAR) != 0 && unique(op1))
+                || (T2 & (IS_TMP_VAR | IS_VAR) != 0 && unique(op2));
+            if frees && !php_memlimit::is_below_peak() {
+                return None;
+            }
+            let r = match ZStr::concat_steps([a, b, c]) {
+                Some(r) => r,
+                // (The steps would extend that temporary.)
+                None if frees => return None,
+                None => concat_beside_empty([a, b, c])?,
+            };
+            if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+                zval_ptr_dtor_nogc(zval_take(op1));
+            }
+            Value::Str(r)
+        };
+        if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+            zval_ptr_dtor_nogc(zval_take(op2));
+        }
+        ptr::write(ex_var(ex, (*q).result), r);
+        Some(q.add(1))
+    }
+}
+
 #[cold]
 #[inline(never)]
 unsafe fn concat_slow<const T1: u8, const T2: u8>(
@@ -20147,6 +20273,35 @@ unsafe fn concat_slow<const T1: u8, const T2: u8>(
     opline: *const ZendOp,
     op1: *mut Value,
     op2: *mut Value,
+/// [`concat_two_ops`] as the ops do it: [`concat_strings`] of each.
+///
+/// # Safety
+/// `op1` and `op2` are the operands of `opline`, `op3` the second one of the
+/// op behind it (which [`concat_goes_on`]), all of them strings.
+#[inline(never)]
+unsafe fn concat_both_steps<const T1: u8, const T2: u8>(
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    op1: *mut Value,
+    op2: *mut Value,
+    op3: *mut Value,
+) -> *const ZendOp {
+    // SAFETY: the caller's. The first op's result is the second one's
+    // temporary, of which it takes the string.
+    unsafe {
+        let q = opline.add(1);
+        let made = ex_var(ex, (*opline).result);
+        let done = concat_strings::<T1, T2>(ex, opline, op1, op2).is_some()
+            && if (*q).op2_type == IS_CONST {
+                concat_strings::<IS_TMP_VAR, IS_CONST>(ex, q, made, op3).is_some()
+            } else {
+                concat_strings::<IS_TMP_VAR, IS_CV>(ex, q, made, op3).is_some()
+            };
+        debug_assert!(done, "three strings");
+        q.add(1)
+    }
+}
+
 ) -> Body {
     // SAFETY: the op's operands and result slot.
     unsafe {
@@ -27673,6 +27828,27 @@ impl<const T1: u8, const T2: u8> OpBody for Concat<T1, T2> {
         unsafe { zend_concat_handler::<T1, T2>(vm, ex, opline) }
     }
 }
+/// A `ZEND_CONCAT` or `ZEND_FAST_CONCAT` whose result the next op extends
+/// ([`concat_goes_on`]).
+struct ConcatChain<const T1: u8, const T2: u8>;
+impl<const T1: u8, const T2: u8> OpBody for ConcatChain<T1, T2> {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract.
+        unsafe {
+            let op1 = operand::<T1>(ex, opline, (*opline).op1);
+            let op2 = operand::<T2>(ex, opline, (*opline).op2);
+            if let Some(next) = concat_two_ops::<T1, T2>(vm, ex, opline, op1, op2) {
+                return Ok(Flow::Next(next));
+            }
+            Ok(Flow::Tail(if (*opline).opcode == op::CONCAT {
+                tc::<Concat<T1, T2>> as Handler
+            } else {
+                tc_cold::<FastConcat<T1, T2>> as Handler
+            }))
+        }
+    }
+}
 struct PreIncHelper<const T1: u8, const RV: bool>;
 impl<const T1: u8, const RV: bool> OpBody for PreIncHelper<T1, RV> {
     #[inline(always)]
@@ -32064,6 +32240,47 @@ pub fn zend_vm_get_opcode_handler(opline: &ZendOp) -> Option<Handler> {
     Some(h)
 }
 
+/// The handler of a concatenation that the next op goes on with
+/// ([`ConcatChain`]). An extension's handler for either opcode sees every op.
+fn concat_chain_handler(opline: &ZendOp) -> Option<Handler> {
+    if !matches!(opline.opcode, op::CONCAT | op::FAST_CONCAT) {
+        return None;
+    }
+    // SAFETY: an op array does not end with a concatenation.
+    let next = unsafe { &*std::ptr::from_ref(opline).add(1) };
+    let seen = |o| crate::observer::has_user_opcode_handler(o);
+    if !concat_goes_on(opline, next) || seen(op::CONCAT) || seen(op::FAST_CONCAT) {
+        return None;
+    }
+    // SAFETY: handlers are set once the literals are laid out.
+    let copies = unsafe {
+        is_empty_literal(opline, opline.op1_type, opline.op1)
+            || is_empty_literal(opline, opline.op2_type, opline.op2)
+            || is_empty_literal(next, next.op2_type, next.op2)
+    };
+    if copies {
+        return None;
+    }
+    macro_rules! chain {
+        ($($a:pat => $t1:ident, $b:pat => $t2:ident;)*) => {
+            match (opline.op1_type, opline.op2_type) {
+                $(($a, $b) => Some(tc::<ConcatChain<$t1, $t2>> as Handler),)*
+                _ => None,
+            }
+        };
+    }
+    chain! {
+        IS_CONST => IS_CONST, IS_TMP_VAR | IS_VAR => IS_TMP_VAR;
+        IS_CONST => IS_CONST, IS_CV => IS_CV;
+        IS_TMP_VAR | IS_VAR => IS_TMP_VAR, IS_CONST => IS_CONST;
+        IS_TMP_VAR | IS_VAR => IS_TMP_VAR, IS_TMP_VAR | IS_VAR => IS_TMP_VAR;
+        IS_TMP_VAR | IS_VAR => IS_TMP_VAR, IS_CV => IS_CV;
+        IS_CV => IS_CV, IS_CONST => IS_CONST;
+        IS_CV => IS_CV, IS_TMP_VAR | IS_VAR => IS_TMP_VAR;
+        IS_CV => IS_CV, IS_CV => IS_CV;
+    }
+}
+
 /// `zend_vm_get_opcode_handler_func`: the handler specialised for the op's
 /// opcode and operand types, or `None` for an op not ported yet.
 #[must_use]
@@ -32071,6 +32288,9 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
     // `ZEND_OBSERVER_ENABLED`: the `SPEC(OBSERVER)` forms of the call and
     // return ops.
     let obs = crate::observer::spec_observer();
+    if let Some(h) = concat_chain_handler(opline) {
+        return Some(h);
+    }
     // A body's handler (`tc`).
     macro_rules! h {
         ($t:ty) => {

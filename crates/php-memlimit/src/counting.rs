@@ -1672,6 +1672,11 @@ impl<A> CountingAlloc<A> {
             .wrapping_add(self.shared.load(Relaxed))
     }
 
+    /// How much the usage can grow before it is the peak.
+    pub(crate) fn below_peak(&self) -> usize {
+        self.peak.load(Relaxed).saturating_sub(self.raw_usage())
+    }
+
     /// Makes the calling thread the *owner*, unless another thread owns
     /// the allocator: its allocations and frees are accounted with plain
     /// loads/stores instead of locked instructions, and its small blocks

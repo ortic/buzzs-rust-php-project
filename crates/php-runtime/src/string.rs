@@ -817,6 +817,11 @@ const _: () = assert!(
     exact_size(BIN_MAX_LEN) == MAX_SMALL_SIZE && exact_size(BIN_MAX_LEN + 1) > MAX_SMALL_SIZE
 );
 
+/// The longest string whose block a bin still serves when it was extended
+/// to its length ([`EXTEND_OVERHEAD`]): the longest [`ZStr::concat_steps`]
+/// makes.
+const STEPS_MAX_LEN: usize = MAX_SMALL_SIZE - EXTEND_OVERHEAD;
+
 /// The bin of a request of `32 + 8 * i` bytes (`ZEND_MM_SMALL_SIZE_TO_BIN`
 /// and `bin_data_size[]` in one load): its size in the low 16 bits, its
 /// size class ([`class_size`]; 0 for the 32 bytes no class has) where a
@@ -895,6 +900,115 @@ unsafe fn new_block_bin(len: usize, flags: u32) -> *mut u8 {
         }
         p
     }
+}
+
+/// The block a string has that `zend_string_extend` brought to `len` bytes
+/// (8 to [`STEPS_MAX_LEN`]; [`extend_target`]): the bin of a request of
+/// `len + 32` bytes, so with eight bytes and more behind the string. The
+/// caller writes those of the string and zeroes the eight behind it; the
+/// rest is zero.
+#[inline(always)]
+unsafe fn new_block_extended(len: usize, flags: u32) -> *mut u8 {
+    debug_assert!((8..=STEPS_MAX_LEN).contains(&len));
+    let bin = BINS[(len + 7) >> 3];
+    let size = (bin & 0xffff) as usize;
+    // SAFETY: a bin's size is a multiple of 8 from `len + 32` to
+    // `MAX_SMALL_SIZE`; the stores lie inside the block.
+    unsafe {
+        std::hint::assert_unchecked(size >= len + EXTEND_OVERHEAD && size <= MAX_SMALL_SIZE);
+        let p = raw_alloc(size);
+        wr64(p, 1 | u64::from(flags | (bin & !0xffff)) << 32);
+        wr64(p.add(OFF_HASH), (size - EXTEND_OVERHEAD) as u64);
+        wr64(p.add(OFF_LEN), len as u64);
+        if size <= 128 {
+            // (These bins are at most 16 bytes apart.)
+            wr64(p.add(size - 16), 0);
+            wr64(p.add(size - 8), 0);
+        } else {
+            let mut i = exact_size(len);
+            if size - i <= 64 {
+                while i < size {
+                    wr64(p.add(i), 0);
+                    i += 8;
+                }
+            } else {
+                ptr::write_bytes(p.add(i), 0, size - i);
+            }
+        }
+        p
+    }
+}
+
+/// The length of `parts` together, and whether all of them are valid UTF-8
+/// ([`F_VALID_UTF8`]) as far as that is known; `None` as soon as one is
+/// empty.
+#[inline(always)]
+fn measure<const N: usize>(parts: &[&ZStr; N]) -> Option<(usize, u32)> {
+    let (mut len, mut flags, mut words) = (0, F_VALID_UTF8, 0);
+    for s in parts {
+        if s.is_inline() {
+            let n = (s.bits() >> IN_LEN_SHIFT) & 7;
+            if n == 0 {
+                return None;
+            }
+            words |= s.bits() as u64 >> 8;
+            // (Strings in memory: no sum of a few lengths overflows.)
+            len += n;
+        } else {
+            let p = s.0.as_ptr();
+            // SAFETY: a block. (One in the handle is any that short.)
+            unsafe {
+                len += len_of(p);
+                flags &= flags_of(p);
+            }
+        }
+    }
+    if words & (0x80 * ONES) != 0 {
+        flags = 0;
+    }
+    Some((len, flags))
+}
+
+/// The bytes of `parts`, none of them empty, at `at` one behind the other.
+/// A part of up to seven bytes is stored as its word and one of up to 16 as
+/// two, whose other bytes the next part covers.
+///
+/// # Safety
+/// The bytes of all the parts and eight more are writable at `at`, and no
+/// part's own.
+#[inline(always)]
+unsafe fn write_parts<const N: usize>(mut at: *mut u8, parts: &[&ZStr; N]) {
+    for s in parts {
+        // SAFETY: a part in the handle has a byte or more and is stored as
+        // eight; one in a block has eight or more and is stored as 16, which
+        // its area holds as well (`area`), or as its length: at most eight
+        // bytes behind the last part.
+        unsafe {
+            if s.is_inline() {
+                wr64(at, s.bits() as u64 >> 8);
+                at = at.add((s.bits() >> IN_LEN_SHIFT) & 7);
+            } else {
+                let p = s.0.as_ptr();
+                let n = len_of(p);
+                debug_assert!(n > INLINE_MAX);
+                let src = p.add(HDR).cast_const();
+                at.cast::<u128>()
+                    .write_unaligned(src.cast::<u128>().read_unaligned());
+                if n > 16 {
+                    if n <= 32 {
+                        at.add(n - 16)
+                            .cast::<u128>()
+                            .write_unaligned(src.add(n - 16).cast::<u128>().read_unaligned());
+                    } else {
+                        ptr::copy_nonoverlapping(src.add(16), at.add(16), n - 16);
+                    }
+                }
+                at = at.add(n);
+            }
+        }
+    }
+    // SAFETY: the eight bytes behind the last part.
+    unsafe { wr64(at, 0) }
 }
 
 /// The size a counted block was allocated with.
@@ -2071,6 +2185,69 @@ impl ZStr {
             wr64(p.add(OFF_LEN), new_len as u64);
             wr64(p.add(OFF_HASH), extend_capacity(size) as u64);
             wr32(p.add(OFF_FLAGS), flags_of(p) & (!F_CONTENT | keep));
+        }
+    }
+
+    /// What the steps of `$a . $b . $c` make: the first two joined, the
+    /// string extended by the others ([`extend_exact`](Self::extend_exact)),
+    /// in the block they leave, allocated once. `None` when a part is empty
+    /// (a step's result is then an operand's own string), or the result
+    /// longer than a bin holds (`memory_limit` and
+    /// `memory_get_peak_usage()` see the steps of those).
+    #[inline(always)]
+    #[must_use]
+    pub fn concat_steps<const N: usize>(parts: [&ZStr; N]) -> Option<ZStr> {
+        if !INLINE_SHORT {
+            return None;
+        }
+        let (len, flags) = measure(&parts)?;
+        if len <= INLINE_MAX {
+            // Every part is in its handle.
+            let (mut w, mut at) = (0, 0);
+            for s in parts {
+                w |= (s.bits() as u64 >> 8) << (at * 8);
+                at += (s.bits() >> IN_LEN_SHIFT) & 7;
+            }
+            return Some(ZStr::from_bits(inline_bits(w, len, 0)));
+        }
+        if len > STEPS_MAX_LEN {
+            return None;
+        }
+        // SAFETY: the block has room for the string and eight bytes more.
+        unsafe {
+            let p = new_block_extended(len, flags);
+            write_parts(p.add(HDR), &parts);
+            Some(ZStr::from_new_block(p))
+        }
+    }
+
+    /// [`extend_exact`](Self::extend_exact) by each of `parts`, where this
+    /// handle alone holds a block that has room for them all: `false`, and
+    /// nothing done, where not or when one is empty.
+    #[inline(always)]
+    #[must_use]
+    pub fn extend_steps<const N: usize>(&mut self, parts: [&ZStr; N]) -> bool {
+        // SAFETY: a counted block with refcount 1 is ours alone (the parts,
+        // other handles, are then other blocks). It has room for the new
+        // bytes and eight more; those behind it are zero as they were.
+        unsafe {
+            let p = self.0.as_ptr();
+            if !INLINE_SHORT || !self.is_counted() || rd32(p) != 1 {
+                return false;
+            }
+            let Some((add, keep)) = measure(&parts) else {
+                return false;
+            };
+            let (len, size) = (len_of(p), block_size(p));
+            // (Strings in memory: the sum does not overflow.)
+            if len + add + EXTEND_OVERHEAD > size {
+                return false;
+            }
+            write_parts(p.add(HDR + len), &parts);
+            wr64(p.add(OFF_LEN), (len + add) as u64);
+            wr64(p.add(OFF_HASH), extend_capacity(size) as u64);
+            wr32(p.add(OFF_FLAGS), flags_of(p) & (!F_CONTENT | keep));
+            true
         }
     }
 
@@ -5909,6 +6086,89 @@ mod tests {
                 assert_eq!(s.as_bytes(), &[&a[..], &b[..], b"!", &b[..]].concat()[..]);
             }
         }
+    }
+
+    /// Steps of `ZEND_CONCAT` in one go: the string, what is known of it
+    /// and its block are those of the steps, for a new string and for one
+    /// extended in place.
+    #[test]
+    fn concat_steps_gives_what_the_steps_give() {
+        let mut r = Rng(11);
+        let sizes = [1usize, 2, 7, 8, 9, 15, 16, 17, 31, 32, 33, 40, 100, 1200];
+        let mut in_place = 0;
+        for i in 0..20_000 {
+            let parts: [ZStr; 3] = std::array::from_fn(|_| {
+                let l = sizes[(r.next() % sizes.len() as u64) as usize];
+                let s = ZStr::new(r.bytes(l));
+                if r.next() % 2 == 0 {
+                    let _ = s.is_valid_utf8();
+                }
+                s
+            });
+            let [a, b, c] = &parts;
+            let len: usize = parts.iter().map(ZStr::len).sum();
+            let mut want = ZStr::concat_str(a, b);
+            let counted = want.is_counted();
+            want.extend_exact(c);
+            let got = ZStr::concat_steps([a, b, c]);
+            assert_eq!(got.is_some(), INLINE_SHORT && len <= STEPS_MAX_LEN);
+            let own = || {
+                let mut s = ZStr::new(a.as_bytes());
+                if i % 2 == 0 {
+                    s.append(&[b'x'; 90]);
+                }
+                s
+            };
+            let (mut stepped, mut at_once) = (own(), own());
+            stepped.extend_exact(b);
+            stepped.extend_exact(c);
+            let done = at_once.extend_steps([b, c]);
+            in_place += usize::from(done);
+            for (g, w, same_block) in [
+                (got, want, counted),
+                (done.then_some(at_once), stepped, true),
+            ] {
+                let Some(g) = g else { continue };
+                check(&g);
+                assert_eq!(g, w);
+                assert_eq!(g.hash_value(), w.hash_value());
+                assert_eq!(g.is_inline(), w.is_inline());
+                if g.is_counted() {
+                    assert_eq!(
+                        g.content_flags() & F_VALID_UTF8,
+                        w.content_flags() & F_VALID_UTF8
+                    );
+                    // SAFETY: counted strings' blocks.
+                    let (x, y) = unsafe { (block_size(g.0.as_ptr()), block_size(w.0.as_ptr())) };
+                    if same_block {
+                        assert_eq!(charged(x), charged(y), "{len}");
+                    }
+                    // SAFETY: a counted string's block.
+                    let rest = unsafe {
+                        slice::from_raw_parts(g.0.as_ptr().add(HDR + g.len()), x - HDR - g.len())
+                    };
+                    assert!(rest.iter().all(|&c| c == 0));
+                    let mut g = g;
+                    g.append(b"!");
+                    check(&g);
+                    assert_eq!(g.as_bytes(), [w.as_bytes(), b"!"].concat());
+                }
+            }
+        }
+        assert!(!INLINE_SHORT || in_place > 1000);
+        // Left to the steps: an empty part, a shared block, one in the handle.
+        let (x, y, e) = (
+            ZStr::from("a string in a block"),
+            ZStr::from("more"),
+            ZStr::empty(),
+        );
+        assert!(ZStr::concat_steps([&x, &e, &y]).is_none());
+        assert!(ZStr::concat_steps([&x, &y, &e]).is_none());
+        let mut s = x.clone();
+        assert!(!s.extend_steps([&y, &y]));
+        let mut s = ZStr::from("abc");
+        assert!(!s.extend_steps([&y, &y]));
+        assert_eq!(x, "a string in a block");
     }
 
     #[test]

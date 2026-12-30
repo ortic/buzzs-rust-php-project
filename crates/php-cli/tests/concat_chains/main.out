@@ -1,0 +1,122 @@
+-- order of conversions
+<o>string(16) "abeforeochanged."
+<o>string(21) "before-beforeochanged"
+<o><o><new>~new string(20) "ochangedo.newchanged"
+<p>string(11) "5/5p1.5/1.5"
+-- a conversion that throws
+<t>~t string(22) "Exception@41:no string"
+<arg><arg><t>~t ~arg string(22) "Exception@41:no string"
+-- undefined variables
+[Undefined variable $undef @60]string(6) "x1xx2x"
+[Undefined variable $undef @63]string(8) "x1yset2x"
+[Undefined variable $undef @65][Undefined variable $undef @65]string(4) "1set"
+[Array to string conversion @67]string(13) "x-yArrayset-x"
+-- a handler that throws
+string(30) "Undefined variable $missing@72"
+<tmp><tmp>~tmp string(30) "Undefined variable $missing@72"
+-- references, null, bool, numbers
+string(5) "v-v-v"
+string(6) "7-7-7."
+string(20) "v1vv1v0.1v-01.0E+100"
+string(45) "-9223372036854775808v9223372036854775807v-1v0"
+string(46) "-9223372036854775808,9223372036854775807,-10,7"
+-- the variable itself
+string(5) "axaya"
+string(1) "a"
+string(17) "axayaaxayazaaxaya"
+string(124) "llllllllllllllllllllllllllllll1llllllllllllllllllllllllllllll2llllllllllllllllllllllllllllll1llllllllllllllllllllllllllllll3"
+string(62) "llllllllllllllllllllllllllllll1llllllllllllllllllllllllllllll!"
+-- empty and short results
+string(0) ""
+string(1) "q"
+string(0) ""
+string(2) "qq"
+string(1) "q"
+string(2) "qq"
+string(1) "q"
+string(3) "qqq"
+string(0) ""
+string(1) "q"
+string(0) ""
+string(2) "qq"
+string(1) "0"
+string(2) "0q"
+string(1) "0"
+string(3) "q0q"
+int(1)
+bool(true)
+bool(true)
+string(1) "q"
+string(1) "Q"
+-- temporaries on the left
+string(7) "left1q2"
+string(28) "sssssssssssssssssssssssss1q2"
+string(27) "sssssssssssssssssssssssss1q"
+string(7) "121qq.q"
+string(25) "hhhhhhhhhhhhhhhhhhhhhhhhh"
+string(29) "hhhhhhhhhhhhhhhhhhhhhhhhh+q+q"
+string(7) "qqq1q2q"
+<obj>~obj string(6) "obj1qq"
+-- long chains
+string(20) "L1L2L3L4L5L6L7L8L9LL"
+string(18) "L7L7L7L7L7L7L7L7L7"
+int(5)
+string(32) "1dbfb801d39938e5c4e37a440906806e"
+int(18)
+string(32) "fe2b8cbfc9a7c775cb5351babacd295e"
+int(302)
+string(32) "fb1993eab20366923ab72ddaebebf206"
+int(911)
+string(32) "f4d5d35f69880713224bc006444a7a48"
+int(4502)
+string(32) "933ff842374e9918630c37c52d45a1b6"
+int(13512)
+string(32) "dce95f3fc9c9a557572fdbfb331cdd92"
+int(4559)
+string(32) "c2cb9a1779f5c030bd501ee0f9ab74b9"
+int(13683)
+string(32) "5a23886d7bbfdb007a539f311d3ebe0d"
+int(4562)
+string(32) "47c092e14c21db7e8984fb4314ecfeff"
+int(13692)
+string(32) "7cadd7270206b2bdc92abf273111f12e"
+int(4565)
+string(32) "2235cdf29dac93bb38bc604a1c842d75"
+int(13701)
+string(32) "e2897b5a9f2e4e839658dbcc07de166c"
+int(9002)
+string(32) "50f7b14a0241392397fbbf8fdb307c83"
+int(27012)
+string(32) "3011459c34e1b68211b4ec8fb2e89855"
+int(15002)
+string(32) "1f9fae4805ce32031e310bb5d6de2e30"
+int(45012)
+string(32) "c372e40a3dd1b6fdbe969baab13d250b"
+int(210002)
+string(32) "7c96c23f11b39efa45a23aa0dcbaf33c"
+int(630013)
+string(32) "814579fb54b6128103134a12441d6d46"
+-- as keys, arguments, operands
+string(5) "found"
+bool(false)
+string(4) "A-B-"
+bool(true)
+true
+int(13)
+array(1) {
+  [12]=>
+  int(1)
+}
+-- generators and finally
+string(4) "g-g-"
+string(19) "g1sent2g3gg1sent2g3"
+gfing
+-- conversions in a hash and utf-8
+int(1)
+bool(false)
+string(28) ""\u00e9x\u00e9\u00fc1\u00e9""
+string(8) "6c9dbcb0"
+bool(true)
+bool(false)
+string(20) "éxéü1éxéüé2é"
+~p ~o 

@@ -363,6 +363,22 @@ fn owned() -> *const CountingAlloc<MiHeap> {
     OWNED.with(Cell::get)
 }
 
+/// Whether the calling thread can allocate a small block
+/// ([`heap::MAX_SMALL_SIZE`] bytes at most) without a new peak: then no
+/// `memory_get_peak_usage()` tells whether a block about to be freed is
+/// freed before it or after it. `false` when that isn't known.
+#[inline(always)]
+#[allow(clippy::inline_always)] // two loads and a compare in `ZEND_CONCAT`
+#[must_use]
+pub fn is_below_peak() -> bool {
+    let a = owned();
+    if ptr::eq(a, NOT_OWNED) {
+        return false;
+    }
+    // SAFETY: `OWNED` is `current()`, a static.
+    unsafe { &*a }.below_peak() >= heap::MAX_SMALL_SIZE
+}
+
 /// Re-derives the calling thread's [`OWNED`] after it took ownership of
 /// an allocator or changed allocators: `current()` if the thread owns it.
 pub(crate) fn refresh_owned() {
