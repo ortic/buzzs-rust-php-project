@@ -200,14 +200,17 @@ impl FileState {
         match self.kind {
             FsKind::Info | FsKind::File => Err(error("Object not initialized")),
             FsKind::Dir => {
-                let name = match self.get_path() {
+                // (A `glob://` pattern without a directory has no path.)
+                let globbed;
+                let dir = if self.glob {
+                    globbed = self.get_path();
+                    globbed.as_ref()
+                } else {
+                    self.path.as_ref()
+                };
+                let name = match dir {
                     None => ZStr::from(self.entry.as_slice()),
-                    Some(p) => {
-                        let mut v = p.as_bytes().to_vec();
-                        v.push(b'/');
-                        v.extend_from_slice(&self.entry);
-                        ZStr::from(v)
-                    }
+                    Some(p) => ZStr::concat3(p.as_bytes(), b"/", &self.entry),
                 };
                 self.file_name = Some(name.clone());
                 Ok(name)
@@ -311,6 +314,23 @@ pub(crate) fn quick_has_children(st: &SplObject) -> Option<Value> {
         f.entry_is_dir.map(Value::Bool)
     })
     .flatten()
+}
+
+/// `SplFileInfo::__construct()` of a name that needs no conversion.
+pub(crate) fn quick_construct(st: &SplObject, name: &Value) -> Option<Value> {
+    let name = name.as_str()?.as_bytes();
+    if name.contains(&0) {
+        return None;
+    }
+    st.file_quick(|f| set_filename(f, name))?;
+    Some(Value::Null)
+}
+
+/// `SplFileInfo::isDir()` or `isFile()`, where nothing but the file is
+/// asked ([`php_streams::filestat::plain_stat`]).
+pub(crate) fn quick_is(st: &SplObject, what: FsType) -> Option<Value> {
+    let name = st.file_quick(FileState::get_file_name)?.ok()?;
+    php_streams::filestat::plain_stat(name.as_bytes(), what).map(|r| stat_value(&r))
 }
 
 /// A method of the `SplFileInfo` family that only reads the state
@@ -585,13 +605,13 @@ fn create_type_info(
     }
     let class = class.unwrap_or(info_class);
     let obj = host.create_object(&class)?;
-    let file_name = st.file_plain(FileState::get_file_name)??;
+    let (file_name, path) = st.file_plain(|f| (f.get_file_name(), f.get_path()))?;
+    let file_name = file_name?;
     if host.has_user_method(&obj, "__construct") {
         host.call_method(&obj, "__construct", &[Value::Str(file_name)])?;
     } else {
-        let path = st.file_plain(|f| f.get_path())?;
         let nst = fs_of(host, &obj)?;
-        nst.file(|f| {
+        nst.file_plain(|f| {
             f.file_name = Some(file_name);
             f.path = path;
         })?;
@@ -973,6 +993,7 @@ pub(crate) fn call(
     host: &mut dyn SplHost,
     class: &'static str,
     method: &str,
+    known: Option<&'static str>,
     this: Option<&Obj>,
     args: &[Value],
 ) -> Option<RtResult<Value>> {
@@ -980,9 +1001,15 @@ pub(crate) fn call(
         Ok(t) => t,
         Err(e) => return Some(Err(e)),
     };
-    let name = method_name(class, method)?;
-    let func = crate::classes::func_name(class, name);
-    let func = &*func;
+    // The name argument errors show: the caller's (`MethodNames::func`),
+    // else from the declaration found by name.
+    let made;
+    let func: &str = if let Some(f) = known {
+        f
+    } else {
+        made = crate::classes::func_name(class, method_name(class, method)?);
+        &made
+    };
     Some((|| -> RtResult<Value> {
         let st = state_of(host, this)?;
         match (class, method) {
@@ -2172,10 +2199,7 @@ impl ObjectIterator for DirIter {
         let mode = self.st.file_plain(|f| f.flags & CURRENT_MODE_MASK)?;
         let v = match mode {
             CURRENT_AS_PATHNAME => Value::Str(self.st.file_plain(FileState::get_file_name)??),
-            CURRENT_AS_FILEINFO => {
-                self.st.file_plain(FileState::get_file_name)??;
-                create_type_info(host, &self.st, None)?
-            }
+            CURRENT_AS_FILEINFO => create_type_info(host, &self.st, None)?,
             _ => return Ok(Some(Value::Object(self.obj.clone()))),
         };
         self.current = Some(v.clone());
@@ -2193,6 +2217,25 @@ impl ObjectIterator for DirIter {
     }
     fn supports_fetch(&self) -> bool {
         true
+    }
+    fn quick_next(&mut self) -> QuickStep {
+        let tree = self.tree;
+        let step = self.st.file_quick(|f| {
+            if !f.dir_at_hand() {
+                return QuickStep::No;
+            }
+            f.dir_next(tree && f.flags & SKIP_DOTS != 0);
+            if f.entry.is_empty() {
+                QuickStep::End
+            } else {
+                QuickStep::Item
+            }
+        });
+        let step = step.unwrap_or(QuickStep::No);
+        if step != QuickStep::No {
+            self.current = None;
+        }
+        step
     }
     fn quick_rewind(&mut self) -> bool {
         self.current = None;

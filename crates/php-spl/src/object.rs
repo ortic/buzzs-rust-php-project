@@ -228,6 +228,19 @@ impl SplObject {
         crate::observer::quick_has(self, offset, what)
     }
 
+    /// `$storage[$obj] = $value` of an `SplObjectStorage` done on the state
+    /// alone; `false`: nothing was done. The caller has seen to it that no
+    /// `getHash()` or `offsetSet()` of a subclass stands in the way.
+    #[must_use]
+    pub fn quick_storage_write(
+        &self,
+        offset: &php_runtime::Value,
+        value: &php_runtime::Value,
+    ) -> bool {
+        self.base() == "SplObjectStorage"
+            && crate::observer::quick_set(self, offset, Some(value)).is_some()
+    }
+
     /// Whether this is the state of an `SplObjectStorage` (the other
     /// class of that state, `MultipleIterator`, has no array access).
     fn is_object_storage(&self) -> bool {

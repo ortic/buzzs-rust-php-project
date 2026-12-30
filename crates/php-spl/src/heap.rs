@@ -9,11 +9,13 @@
 
 use crate::args::Args;
 use crate::exceptions::{exception, runtime};
-use crate::host::{ObjectIterator, SplHost};
+use crate::host::{ObjectIterator, QuickStep, SplHost};
 use crate::object::{state_of, SplObject};
 use crate::util::{private_prop, this_obj, to_long};
 use php_runtime::Owned;
-use php_runtime::{ops, ArrayKey, HashTable, Obj, RtResult, RuntimeError, Value, ZArray, ZStr};
+use php_runtime::{
+    ops, ArrayKey, HashTable, Kind, Obj, RtResult, RuntimeError, Value, ZArray, ZStr,
+};
 use std::rc::Rc;
 
 /// `SPL_PQUEUE_EXTR_DATA`.
@@ -285,63 +287,102 @@ pub(crate) fn quick_insert(
 /// integer. The class's `compare()` must be its own. `None`: nothing was
 /// done (an empty heap's exception is the handler's).
 pub(crate) fn quick_extract(st: &SplObject, pq: bool) -> Option<Value> {
-    let (top, flags) = st
-        .heap(|h| {
-            let kind = h.kind;
-            if h.corrupted
-                || h.write_locked
-                || h.count == 0
-                || h.elems.len() < h.count
-                || (kind == HeapKind::PriorityQueue) != pq
-            {
-                return None;
-            }
-            let n = h.count - 1;
-            // The way down of the hole the top leaves, before anything
-            // moves: a heap of `usize` elements is at most 64 deep.
-            let mut path = [0usize; 64];
-            let mut depth = 0;
-            if n > 0 {
-                let bottom = int_key(kind, &h.elems[n])?;
-                let limit = n / 2;
-                let mut parent = 0usize;
-                while parent < limit {
-                    let mut child = parent * 2 + 1;
-                    let mut ck = int_key(kind, &h.elems[child])?;
-                    if child != n {
-                        let c1 = int_key(kind, &h.elems[child + 1])?;
-                        if int_cmp(kind, c1, ck).is_gt() {
-                            child += 1;
-                            ck = c1;
-                        }
-                    }
-                    if int_cmp(kind, bottom, ck).is_lt() {
-                        *path.get_mut(depth)? = child;
-                        depth += 1;
-                        parent = child;
-                    } else {
-                        break;
-                    }
-                }
-            }
-            h.elems.truncate(h.count);
-            let mut hole = 0;
-            for &child in &path[..depth] {
-                h.elems.swap(hole, child);
-                hole = child;
-            }
-            // The top is at `hole`: the bottom takes its place.
-            h.elems.swap(hole, n);
-            h.count = n;
-            Some((h.elems.pop()?, h.flags))
-        })
-        .ok()
-        .flatten()?;
+    let (top, flags) = take_top(st, pq, |_| true)?;
     Some(if pq {
         extract_value(&top, flags)
     } else {
         top.data
     })
+}
+
+/// Whether `v` ends with `ours` of its handles, or may run code of its own
+/// when it is dropped (a reference, a resource).
+fn ends_with(v: &Value, ours: u32) -> bool {
+    match v.kind() {
+        Kind::Object(o) => o.refcount() <= ours,
+        Kind::Array(a) => !a.is_uncounted() && a.refcount() <= ours,
+        Kind::Reference(_) | Kind::Resource(_) => true,
+        _ => false,
+    }
+}
+
+/// The top taken out as [`quick_extract`] does, with the heap's flags, when
+/// `may` says so of it.
+fn take_top(
+    st: &SplObject,
+    pq: bool,
+    may: impl FnOnce(&HeapElem) -> bool,
+) -> Option<(HeapElem, i64)> {
+    st.heap(|h| {
+        let kind = h.kind;
+        if h.corrupted
+            || h.write_locked
+            || h.count == 0
+            || h.elems.len() < h.count
+            || (kind == HeapKind::PriorityQueue) != pq
+            || !may(&h.elems[0])
+        {
+            return None;
+        }
+        let n = h.count - 1;
+        // The way down of the hole the top leaves, before anything
+        // moves: a heap of `usize` elements is at most 64 deep.
+        let mut path = [0usize; 64];
+        let mut depth = 0;
+        if n > 0 {
+            let bottom = int_key(kind, &h.elems[n])?;
+            let limit = n / 2;
+            let mut parent = 0usize;
+            while parent < limit {
+                let mut child = parent * 2 + 1;
+                let mut ck = int_key(kind, &h.elems[child])?;
+                if child != n {
+                    let c1 = int_key(kind, &h.elems[child + 1])?;
+                    if int_cmp(kind, c1, ck).is_gt() {
+                        child += 1;
+                        ck = c1;
+                    }
+                }
+                if int_cmp(kind, bottom, ck).is_ge() {
+                    break;
+                }
+                *path.get_mut(depth)? = child;
+                depth += 1;
+                parent = child;
+            }
+        }
+        h.elems.truncate(h.count);
+        let mut hole = 0;
+        for &child in &path[..depth] {
+            h.elems.swap(hole, child);
+            hole = child;
+        }
+        // The top is at `hole`: the bottom takes its place.
+        h.elems.swap(hole, n);
+        h.count = n;
+        Some((h.elems.pop()?, h.flags))
+    })
+    .ok()
+    .flatten()
+}
+
+/// `top()` of a heap in order that has an element.
+pub(crate) fn quick_top(st: &SplObject) -> Option<Value> {
+    st.heap(|h| {
+        let top = h.elems.first().filter(|_| h.count != 0 && !h.corrupted)?;
+        Some(if h.is_pqueue() {
+            extract_value(top, h.flags)
+        } else {
+            top.data.deref()
+        })
+    })
+    .ok()
+    .flatten()
+}
+
+/// `count()`.
+pub(crate) fn quick_count(st: &SplObject) -> Option<i64> {
+    st.heap(|h| to_long(h.count)).ok()
 }
 
 /// `spl_ptr_heap_delete_top` without an element to copy to: the top is
@@ -813,16 +854,20 @@ pub struct HeapIter {
     /// A priority queue's value from its fetch to the next step
     /// (`zend_user_iterator.value`): it outlives the top's removal.
     value: Option<Value>,
+    /// Whether the class's `compare()` is its own.
+    own: bool,
 }
 
 impl HeapIter {
     /// Creates the iterator.
     #[must_use]
-    pub fn new(obj: Obj, st: Rc<SplObject>) -> Self {
+    pub fn new(host: &mut dyn SplHost, obj: Obj, st: Rc<SplObject>) -> Self {
+        let own = !host.has_user_method(&obj, "compare");
         HeapIter {
             obj,
             st,
             value: None,
+            own,
         }
     }
 }
@@ -868,6 +913,56 @@ impl ObjectIterator for HeapIter {
             Ok(()) => e,
             Err(later) => host.throw_after(e, later),
         }
+    }
+    /// The step on the state alone: integers compared, and an element left
+    /// behind whose release nobody sees.
+    fn quick_fetch(
+        &mut self,
+        advance: bool,
+        value: &mut Value,
+        key: Option<&mut Value>,
+    ) -> QuickStep {
+        if !self.own {
+            return QuickStep::No;
+        }
+        let Ok((pq, both)) = self
+            .st
+            .heap(|h| (h.is_pqueue(), h.flags & EXTR_BOTH == EXTR_BOTH))
+        else {
+            return QuickStep::No;
+        };
+        if advance {
+            // A priority queue's element has a handle more in `value`, or
+            // goes on in the array that is there.
+            let ours = 1 + u32::from(self.value.is_some() && !both);
+            let held = self.value.as_ref().is_none_or(|v| !ends_with(v, 1));
+            let quiet =
+                |top: &HeapElem| !ends_with(&top.data, ours) && !ends_with(&top.priority, 1);
+            if !held || take_top(&self.st, pq, quiet).is_none() {
+                return QuickStep::No;
+            }
+            self.value = None;
+        }
+        match self.st.heap(|h| (h.count, h.corrupted || h.write_locked)) {
+            Ok((0, false)) => return QuickStep::End,
+            Ok((n, false)) => {
+                *value = match &self.value {
+                    Some(held) => held.clone(),
+                    None => match quick_top(&self.st) {
+                        Some(top) => top,
+                        None => return QuickStep::No,
+                    },
+                };
+                if pq && self.value.is_none() {
+                    self.value = Some(value.clone());
+                }
+                if let Some(key) = key {
+                    *key = Value::Int(to_long(n) - 1);
+                }
+            }
+            _ => return QuickStep::No,
+        }
+        QuickStep::Item
     }
 }
 

@@ -8,7 +8,7 @@
 use crate::host::{rt_throw, VmHost};
 use php_runtime::ZStr;
 use php_runtime::{RtResult, Value};
-use php_spl::{ObjectIterator, QuickStep, SplHost};
+use php_spl::{ObjectIterator, QuickHint, QuickStep, SplHost};
 use php_vm::ext::{
     acc, class_flags, Args, ClassBuilder, ClassHooks, NativeFn, NativeIterator, QuickFetch,
     VmResult,
@@ -44,6 +44,8 @@ pub fn finish<T>(vm: &mut Vm, r: RtResult<T>) -> VmResult<T> {
 pub struct SplNativeIter {
     it: Box<dyn ObjectIterator>,
     index: i64,
+    /// Whether the steps without a host are tried.
+    hint: QuickHint,
     /// Whether the steps run with the VM lent to the stream layer: a
     /// directory or file iterator (also one wrapped in an
     /// `IteratorIterator` or `RegexIterator`) over a user stream wrapper
@@ -64,6 +66,7 @@ impl SplNativeIter {
         SplNativeIter {
             it,
             index: 0,
+            hint: QuickHint::default(),
             bridged: php_streams::wrapper::has_volatile(),
         }
     }
@@ -154,11 +157,19 @@ impl NativeIterator for SplNativeIter {
         value: &mut Value,
         key: Option<&mut Value>,
     ) -> QuickFetch {
-        let step = match self.it.quick_fetch(advance, value, key) {
-            QuickStep::No => return QuickFetch::No,
+        if !self.hint.try_it() {
+            return QuickFetch::No;
+        }
+        let step = self.it.quick_fetch(advance, value, key);
+        let step = match step {
+            QuickStep::No => {
+                self.hint.missed();
+                return QuickFetch::No;
+            }
             QuickStep::End => QuickFetch::End,
             QuickStep::Item => QuickFetch::Item,
         };
+        self.hint.hit();
         self.index += i64::from(advance);
         step
     }

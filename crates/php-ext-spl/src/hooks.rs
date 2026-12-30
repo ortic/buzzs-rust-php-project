@@ -240,10 +240,12 @@ pub fn register_gc() {
 /// ancestor.
 #[allow(clippy::unnecessary_wraps)] // signature fixed by `ClassHooks::create`
 fn create(_vm: &mut Vm, o: &Obj) -> VmResult<()> {
-    if let Some(st) =
-        stateful_base(php_vm::object::class_of(o)).map(php_spl::object::create_canonical_state)
-    {
-        crate::files::track(&st);
+    if let Some(base) = stateful_base(php_vm::object::class_of(o)) {
+        let st = php_spl::object::create_canonical_state(base);
+        // (An `SplFileInfo` that is nothing more never holds a stream.)
+        if base != "SplFileInfo" {
+            crate::files::track(&st);
+        }
         php_vm::object::set_internal(o, st);
     }
     Ok(())
@@ -457,15 +459,20 @@ fn storage_is_native(o: &Obj) -> bool {
 }
 
 /// `ClassHooks::quick_write_dimension`: a plain store from the state
-/// alone (`$ao[$k] = $v`, `$ao[] = $v`, `$fixed[$i] = $v`), no host, no
+/// alone (`$ao[$k] = $v`, `$ao[] = $v`, `$fixed[$i] = $v`,
+/// `$storage[$obj] = $v`), no host, no
 /// handler. Not for `$o[$k] = &$v`, and not when a user class declares
 /// `offsetSet()`, which the handler then calls: that is looked at first,
 /// a store cannot be taken back.
 fn quick_write_dimension(o: &Obj, k: Option<&Value>, v: &Value) -> bool {
+    let class = php_vm::object::class_of(o);
     !v.is_reference()
-        && !is_user_method(php_vm::object::class_of(o), "offsetSet")
-        && php_vm::object::internal::<Rc<php_spl::SplObject>, _>(o, |st| {
-            st.quick_dimension_write(k, v)
+        && !is_user_method(class, "offsetSet")
+        && php_vm::object::internal::<Rc<php_spl::SplObject>, _>(o, |st| match k {
+            Some(k) if matches!(k.kind(), Kind::Object(_)) => {
+                !is_user_method(class, "getHash") && st.quick_storage_write(k, v)
+            }
+            _ => st.quick_dimension_write(k, v),
         })
         .unwrap_or(false)
 }

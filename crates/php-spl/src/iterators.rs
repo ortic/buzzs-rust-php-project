@@ -12,7 +12,7 @@ use crate::args::Args;
 use crate::exceptions::{
     bad_method_call, error, invalid_argument, logic, out_of_bounds, unexpected_value,
 };
-use crate::host::{is_last_handle, ObjectIterator, QuickStep, SplHost};
+use crate::host::{is_last_handle, ObjectIterator, QuickHint, QuickStep, SplHost};
 use crate::object::{state_of, SplObject};
 use crate::util::{this_obj, to_long};
 use php_runtime::{
@@ -175,6 +175,8 @@ pub struct DualIt {
     /// What a step on the state alone left to the method that is called
     /// next, `next()`.
     left: Left,
+    /// Whether the inner iterator's step is tried without a host.
+    hint: QuickHint,
 }
 
 impl Left {
@@ -231,6 +233,7 @@ impl DualIt {
             key: None,
             pos: 0,
             left: Left::All,
+            hint: QuickHint::default(),
         }
     }
 
@@ -526,6 +529,9 @@ enum Step {
 /// `spl_dual_it_next` (but for [`Step::Stay`]) and `spl_dual_it_fetch` when
 /// they need no host. After [`QuickStep::No`] nothing has moved.
 fn take_step(d: &mut DualIt, depth: u32, to: Step) -> QuickStep {
+    if to != Step::Stay && !d.hint.try_it() {
+        return QuickStep::No;
+    }
     let quiet = match to {
         Step::Past => frees_quietly(d),
         _ => quick_free(d),
@@ -535,8 +541,10 @@ fn take_step(d: &mut DualIt, depth: u32, to: Step) -> QuickStep {
     }
     let (step, data, key) = inner_step(d, depth, to != Step::Stay);
     if step == QuickStep::No {
+        d.hint.missed();
         return step;
     }
+    d.hint.hit();
     d.left = Left::All;
     d.pos += i64::from(to == Step::Next);
     if to == Step::Past {
@@ -2075,21 +2083,31 @@ pub struct SubIter {
     /// The state of `obj` when its `hasChildren()` is the one of
     /// `RecursiveArrayIterator`, which a step may answer without the call.
     array: Option<Rc<SplObject>>,
+    /// The state of `obj` when its `hasChildren()` is the one of
+    /// `RecursiveDirectoryIterator`, likewise.
+    dir: Option<Rc<SplObject>>,
 }
 
 impl SubIter {
     /// The level of the iterator object `obj`, at its beginning.
     fn new(host: &mut dyn SplHost, obj: Obj, it: ItRef) -> Self {
-        let array = (host.instance_of(&obj, "RecursiveArrayIterator")
-            && !host.has_user_method(&obj, "hasChildren")
-            && !host.observer_enabled())
-        .then(|| host.spl_state(&obj))
-        .flatten();
+        let known = !host.has_user_method(&obj, "hasChildren") && !host.observer_enabled();
+        let mut state_of = |class: &str| {
+            (known && host.instance_of(&obj, class))
+                .then(|| host.spl_state(&obj))
+                .flatten()
+        };
+        let array = state_of("RecursiveArrayIterator");
+        let dir = match &array {
+            None => state_of("RecursiveDirectoryIterator"),
+            Some(_) => None,
+        };
         SubIter {
             it,
             obj,
             state: RsState::Start,
             array,
+            dir,
         }
     }
 }
@@ -2173,6 +2191,15 @@ fn sub(st: &SplObject, level: usize) -> RtResult<Option<SubIter>> {
     st.recursive(|r| r.iterators.as_ref().and_then(|v| v.get(level).cloned()))
 }
 
+/// Whether the current level is still `level`, with the iterator `it`.
+fn still_at(st: &SplObject, level: usize, it: &ItRef) -> RtResult<bool> {
+    st.recursive(|r| {
+        r.iterators.as_ref().is_some_and(|v| {
+            v.len() == level + 1 && v.last().is_some_and(|s| Rc::ptr_eq(&s.it, it))
+        })
+    })
+}
+
 fn set_state(st: &SplObject, level: usize, s: RsState) -> RtResult<()> {
     st.recursive(|r| {
         if let Some(sub) = r.iterators.as_mut().and_then(|v| v.get_mut(level)) {
@@ -2206,12 +2233,18 @@ fn catchable<R>(flags: i64, r: RtResult<R>) -> RtResult<Option<R>> {
 
 /// `spl_recursive_it_valid_ex`.
 fn rit_valid(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<bool> {
-    let Some(levels) = st.recursive(|r| r.iterators.clone())? else {
+    let Some(top) = level_of(st)? else {
         return Ok(false);
     };
-    for s in levels.iter().rev() {
-        if it_call(&s.it, host, |i, h| i.valid(h))? {
-            return Ok(true);
+    for level in (0..=top).rev() {
+        let it = st.recursive(|r| {
+            let levels = r.iterators.as_ref()?;
+            levels.get(level).map(|s| s.it.clone())
+        })?;
+        if let Some(it) = it {
+            if it_call(&it, host, |i, h| i.valid(h))? {
+                return Ok(true);
+            }
         }
     }
     let in_it = st.recursive(|r| r.in_iteration)?;
@@ -2246,9 +2279,7 @@ fn rit_move_forward(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtRes
         }
         if state == RsState::Start {
             let valid = it_call(&cur.it, host, |i, h| i.valid(h))?;
-            let reentered = level_of(st)? != Some(level)
-                || sub(st, level)?.is_none_or(|s| !Rc::ptr_eq(&s.it, &cur.it));
-            if reentered {
+            if !still_at(st, level, &cur.it)? {
                 return Ok(());
             }
             if !valid {
@@ -2258,9 +2289,7 @@ fn rit_move_forward(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtRes
                         let r = host.call_method(this, "endChildren", &[]);
                         catchable(flags, r)?;
                     }
-                    let still_same = level_of(st)? == Some(level)
-                        && sub(st, level)?.is_some_and(|s| Rc::ptr_eq(&s.it, &cur.it));
-                    if still_same {
+                    if still_at(st, level, &cur.it)? {
                         let garbage = st.recursive(|r| r.iterators.as_mut().and_then(Vec::pop))?;
                         // `zval_ptr_dtor(&garbage); zend_iterator_dtor(iterator)`:
                         // here the level's object is released before its
@@ -2413,6 +2442,12 @@ fn rit_rewind(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<()
     }
     st.recursive(|r| r.in_iteration = true)?;
     rit_move_forward(host, this, st)
+}
+
+/// The iterator of the current level.
+fn current_it(st: &SplObject) -> RtResult<ItRef> {
+    st.recursive(|r| Some(r.iterators.as_ref()?.last()?.it.clone()))?
+        .ok_or_else(not_initialized)
 }
 
 fn current_sub(st: &SplObject) -> RtResult<SubIter> {
@@ -2795,7 +2830,85 @@ fn rit_step(
     }
 }
 
+/// `spl_recursive_it_move_forward_ex` and `valid` when the current level is
+/// a directory that goes on to another entry which has no children, as
+/// reading it told. After [`QuickStep::No`] the level's state is the one
+/// the general step goes on from.
+fn rit_dir_step(r: &mut RecursiveIt) -> QuickStep {
+    let Some(levels) = r.iterators.as_mut() else {
+        return QuickStep::No;
+    };
+    let level = levels.len();
+    let Some(cur) = levels.last_mut() else {
+        return QuickStep::No;
+    };
+    let Some(dir) = cur.dir.as_ref().filter(|_| cur.state == RsState::Next) else {
+        return QuickStep::No;
+    };
+    let step = match cur.it.try_borrow_mut() {
+        Ok(mut it) => it.quick_next(),
+        Err(_) => QuickStep::No,
+    };
+    match step {
+        QuickStep::No => step,
+        QuickStep::End if level > 1 => {
+            cur.state = RsState::Start;
+            QuickStep::No
+        }
+        QuickStep::End => {
+            cur.state = RsState::Start;
+            r.in_iteration = false;
+            step
+        }
+        QuickStep::Item => {
+            let children = crate::directory::quick_has_children(dir).map(|v| v.as_bool());
+            if children == Some(Some(false)) {
+                step
+            } else {
+                cur.state = RsState::Test;
+                QuickStep::No
+            }
+        }
+    }
+}
+
 impl ObjectIterator for RecursiveItIter {
+    fn supports_fetch(&self) -> bool {
+        self.plain
+    }
+    fn fetch(
+        &mut self,
+        host: &mut dyn SplHost,
+        advance: bool,
+        want_key: bool,
+    ) -> RtResult<Option<(Option<Value>, Option<Value>)>> {
+        let step = if advance {
+            self.st.recursive(rit_dir_step)?
+        } else {
+            QuickStep::No
+        };
+        match step {
+            QuickStep::End => return Ok(None),
+            QuickStep::Item => {}
+            QuickStep::No => {
+                if advance {
+                    rit_move_forward(host, &self.obj, &self.st)?;
+                    host.run_pending_destructors()?;
+                }
+                if !rit_valid(host, &self.obj, &self.st)? {
+                    return Ok(None);
+                }
+            }
+        }
+        let it = current_it(&self.st)?;
+        let value = it_call(&it, host, |i, h| i.current(h))?;
+        let key = if want_key {
+            it_call(&it, host, |i, h| i.key(h))?
+        } else {
+            None
+        };
+        Ok(Some((value, key)))
+    }
     fn quick_fetch(
         &mut self,
         advance: bool,
@@ -2828,13 +2941,11 @@ impl ObjectIterator for RecursiveItIter {
     }
     fn current(&mut self, host: &mut dyn SplHost) -> RtResult<Option<Value>> {
         let st = state_of(host, &self.obj)?;
-        let cur = current_sub(&st)?;
-        it_call(&cur.it, host, |i, h| i.current(h))
+        it_call(&current_it(&st)?, host, |i, h| i.current(h))
     }
     fn key(&mut self, host: &mut dyn SplHost) -> RtResult<Option<Value>> {
         let st = state_of(host, &self.obj)?;
-        let cur = current_sub(&st)?;
-        it_call(&cur.it, host, |i, h| i.key(h))
+        it_call(&current_it(&st)?, host, |i, h| i.key(h))
     }
     fn next(&mut self, host: &mut dyn SplHost) -> RtResult<()> {
         let st = state_of(host, &self.obj)?;

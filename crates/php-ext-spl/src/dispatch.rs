@@ -108,7 +108,7 @@ fn names_of(key: usize, t: Target) -> &'static php_spl::MethodNames {
             *e = t;
         }
     });
-    LAST_METHOD.with(|c| c.set((key, Some(t))));
+    note_recent(key, Some(t));
     n
 }
 
@@ -119,8 +119,23 @@ type PtrMap<V> = HashMap<usize, V, rustc_hash::FxBuildHasher>;
 thread_local! {
     /// Native method handlers, keyed by the address of their `Builtin`.
     static METHODS: RefCell<PtrMap<Target>> = RefCell::new(PtrMap::default());
-    /// The entry of [`METHODS`] found last: `(key, target)`.
-    static LAST_METHOD: Cell<(usize, Option<Target>)> = const { Cell::new((0, None)) };
+    /// Entries of [`METHODS`] found before, `(key, target)`, each at the
+    /// place its key gives it ([`recent_at`]): a loop calls the same few
+    /// methods again and again.
+    static RECENT: [Cell<(usize, Option<Target>)>; RECENTS] =
+        const { [const { Cell::new((0, None)) }; RECENTS] };
+}
+
+/// The places of [`RECENT`].
+const RECENTS: usize = 32;
+
+/// The place in [`RECENT`] of a `Builtin`'s address.
+fn recent_at(key: usize) -> usize {
+    (key >> 4 ^ key >> 9) % RECENTS
+}
+
+fn note_recent(key: usize, t: Option<Target>) {
+    RECENT.with(|r| r[recent_at(key)].set((key, t)));
 }
 
 /// The SPL class table, indexed once per process: the stub signature of
@@ -446,6 +461,10 @@ fn register_class(vm: &mut Vm, idx: usize, c: &'static ClassDef) {
     }
     if uncloneable(c) {
         b = b.flags(class_flags::NO_CLONE);
+    }
+    if php_spl::object::canonical_class(c.name).is_some() {
+        // (`hooks::create` gives each instance its state.)
+        b = b.flags(class_flags::NATIVE_STATE);
     }
     if let Some(p) = c.parent {
         b = b.extends(vm, p);
@@ -797,6 +816,8 @@ pub(crate) fn quick_method(class: &[u8], method: &[u8]) -> Option<php_vm::ext::Q
         DualInner,
         DualValidOwn,
         DirHasChildren,
+        FileIsDir,
+        FileIsFile,
         FilePathname,
         FileFilename,
         FilePath,
@@ -851,6 +872,8 @@ pub(crate) fn quick_call_method(class: &[u8], method: &[u8]) -> Option<php_vm::e
         DirNext,
         DirRewind,
         TreeRewind,
+        DirHasChildren,
+        FileConstruct,
         FixedGet,
         FixedSet,
         FixedExists,
@@ -869,6 +892,10 @@ pub(crate) fn quick_call_method(class: &[u8], method: &[u8]) -> Option<php_vm::e
         HeapExtract,
         QueueInsert,
         QueueExtract,
+        HeapEmpty,
+        HeapValid,
+        HeapCount,
+        HeapTop,
         StorageGet,
         StorageExists,
         StorageSet,
@@ -897,16 +924,15 @@ fn method_handler(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         return Err(vm.throw("Error", "SPL method called without a function"));
     };
     check_stack(vm)?;
-    // The method called last (a loop calls one method again and again),
-    // then the table; both keyed by the builtin's address, which stays
-    // the method's for the process.
-    let last = LAST_METHOD.with(Cell::get);
+    // The methods called before, then the table; both keyed by the
+    // builtin's address, which stays the method's for the process.
+    let last = RECENT.with(|r| r[recent_at(key)].get());
     let found = if last.0 == key && key != 0 {
         last.1
     } else {
         let t = METHODS.with(|m| m.borrow().get(&key).copied());
         if t.is_some() {
-            LAST_METHOD.with(|c| c.set((key, t)));
+            note_recent(key, t);
         }
         t
     };

@@ -402,7 +402,7 @@ pub fn native_iterator(
             ))
         }
         Family::Fixed => Box::new(crate::fixedarray::FixedArrayIter::new(obj.clone(), st)),
-        Family::Heap => Box::new(crate::heap::HeapIter::new(obj.clone(), st)),
+        Family::Heap => Box::new(crate::heap::HeapIter::new(host, obj.clone(), st)),
         Family::DlList => Box::new(crate::dllist::DlListIter::new(st)?),
         Family::Array => match crate::array::native_iterator(host, obj, &st, by_ref)? {
             Some(it) => it,
