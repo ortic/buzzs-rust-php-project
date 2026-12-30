@@ -284,12 +284,17 @@ impl FileState {
     }
 
     /// The file name relative to the path (`getFilename()`).
-    fn filename_part(&self) -> Option<Vec<u8>> {
-        let f = self.file_name.as_ref()?;
-        let path = self.get_path();
-        Some(match path {
-            Some(p) if !p.is_empty() && p.len() < f.len() => f.as_bytes()[p.len() + 1..].to_vec(),
-            _ => f.as_bytes().to_vec(),
+    fn filename_part(&self) -> Option<&[u8]> {
+        let f = self.file_name.as_ref()?.as_bytes();
+        let path = if self.glob {
+            self.get_path().map_or(0, |p| p.len())
+        } else {
+            self.path.as_ref().map_or(0, ZStr::len)
+        };
+        Some(if path != 0 && path < f.len() {
+            &f[path + 1..]
+        } else {
+            f
         })
     }
 
@@ -366,7 +371,7 @@ pub(crate) fn quick_read(st: &SplObject, what: FileRead) -> Option<Value> {
             FileRead::Filename => Value::Str(ZStr::from(f.filename_part()?)),
             FileRead::Path => Value::Str(f.get_path().unwrap_or_default()),
             FileRead::Extension => {
-                let base = php_streams::pathname::basename(&f.filename_part()?, b"");
+                let base = php_streams::pathname::basename(f.filename_part()?, b"");
                 Value::Str(ZStr::from(extension_of(&base)))
             }
             FileRead::EntryName if open => Value::Str(ZStr::from(f.entry.as_slice())),
@@ -1026,14 +1031,13 @@ pub(crate) fn call(
             }
             ("SplFileInfo", "getfilename") => {
                 Args::none(func, args)?;
-                st.file_plain(|f| f.filename_part())?
-                    .map(|v| Value::Str(ZStr::from(v)))
+                st.file_plain(|f| f.filename_part().map(|v| Value::Str(ZStr::from(v))))?
                     .ok_or_else(|| error("Object not initialized"))
             }
             ("SplFileInfo", "getextension") => {
                 Args::none(func, args)?;
                 let part = st
-                    .file_plain(|f| f.filename_part())?
+                    .file_plain(|f| f.filename_part().map(<[u8]>::to_vec))?
                     .ok_or_else(|| error("Object not initialized"))?;
                 let base = php_streams::pathname::basename(&part, b"");
                 Ok(Value::Str(ZStr::from(extension_of(&base))))
@@ -1042,7 +1046,7 @@ pub(crate) fn call(
                 let a = Args::new(func, args, &["suffix"], 0, Some(1))?;
                 let suffix = a.opt_str(host, 0, "")?;
                 let part = st
-                    .file_plain(|f| f.filename_part())?
+                    .file_plain(|f| f.filename_part().map(<[u8]>::to_vec))?
                     .ok_or_else(|| error("Object not initialized"))?;
                 Ok(Value::Str(ZStr::from(php_streams::pathname::basename(
                     &part,
