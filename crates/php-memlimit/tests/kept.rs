@@ -25,6 +25,9 @@ fn a_thread_keeps_scripts_apart_from_its_requests() {
     let _memlimit_guard = crate::lock();
     let attached = php_memlimit::attach_thread().expect("a slot");
     let before = usage();
+    // What an earlier thread with this heap made for the whole process (the
+    // first VM's registries, say) is in it for good.
+    let there = kept(kept_usage);
 
     // Kept blocks, small and large, are not the request's.
     let (small, large) = kept(|| {
@@ -125,18 +128,100 @@ fn a_thread_keeps_scripts_apart_from_its_requests() {
     drop(mine);
 
     // A restart: all goes back when nothing is in use, else what is free.
-    let left = kept(|| Box::new([1u64; 4]));
+    let left = kept(|| std::hint::black_box(Box::new([1u64; 4])));
     assert_eq!(kept_restart(|| ()), LEFT);
     // (Told once.)
     assert_eq!(kept_restart(|| ()), 0);
     assert_eq!(left[3], 1);
     assert_eq!(kept_restart(move || drop(left)), 0);
-    assert_eq!(kept_usage(), 0);
+    assert_eq!(kept_usage(), there);
     let again = kept(|| vec![Box::new(5u64); 1000]);
     assert!(again.iter().all(|b| **b == 5));
     drop(again);
-    assert_eq!(kept_usage(), 0);
+    assert_eq!(kept_usage(), there);
     collect_heap();
     php_memlimit::set_limit(None).expect("no limit");
     drop(attached);
+}
+
+/// A request that makes and frees 500 blocks, and leaves one more in `keep` if
+/// it is to `leave` one. The address of its first block.
+fn request(keep: &mut Vec<Box<[u64; 6]>>, leave: bool) -> usize {
+    php_memlimit::request_start(None).expect("no limit");
+    let before = usage();
+    let blocks: Vec<Box<[u64; 6]>> = (0..500).map(|i| Box::new([i; 6])).collect();
+    assert_eq!(usage() - before, 500 * 48 + 4096);
+    let first = std::ptr::from_ref(&*blocks[0]).addr();
+    if leave {
+        keep.push(Box::new([keep.len() as u64; 6]));
+    }
+    drop(blocks);
+    php_memlimit::request_end();
+    php_memlimit::collect_at_request_end();
+    first
+}
+
+/// What the requests leave in use is the kept heap's after a while: the
+/// requests' heap is empty again when one ends.
+#[test]
+fn what_outlives_requests_moves_to_the_kept_heap() {
+    let _memlimit_guard = crate::lock();
+    let attached = php_memlimit::attach_thread().expect("a slot");
+    let mut lasting: Vec<Box<[u64; 6]>> = Vec::new();
+    lasting.reserve(16);
+    // (The thread has its kept heap from here on, with whatever is in it.)
+    kept(|| ());
+    let held = kept_usage();
+    // Bytes in use, not `usage()`: that is relative to a baseline, which is
+    // only this thread's from its first request on. Before, it is where the
+    // last thread with the slot left it, by 32 bytes elsewhere after a VM
+    // (a persistent list that grew after its last request).
+    let total = || php_memlimit::current().raw_usage() + kept_usage();
+    let before = total();
+    request(&mut lasting, true);
+    assert_eq!(total(), before + 48);
+    assert_eq!(kept_usage(), held);
+    for _ in 0..8 {
+        request(&mut lasting, false);
+    }
+    // (With the vector's own block, and what the thread's tables have.)
+    assert!(kept_usage() >= held + 48 + 128);
+    assert_eq!(total(), before + 48);
+    // From now on each request has the same pages.
+    let first = request(&mut lasting, false);
+    assert!((0..5).all(|_| request(&mut lasting, false) == first));
+    // A restart of the cache tells it from what is left of the scripts.
+    let script = kept(|| std::hint::black_box(Box::new([1u64; 4])));
+    assert_eq!(kept_restart(|| ()), LEFT);
+    assert_eq!(kept_restart(move || drop(script)), 0);
+    assert!(kept_usage() >= held + 48 + 128);
+    // The block is what it was, and goes back to the heap that has it now.
+    assert_eq!(*lasting[0], [0; 6]);
+    let held = kept_usage();
+    lasting.clear();
+    assert_eq!(kept_usage(), held - 48);
+    assert_eq!(total(), before);
+    drop(lasting);
+    drop(attached);
+}
+
+/// A thread that takes over the heaps of another one is told of what its own
+/// scripts leave.
+#[test]
+fn a_restart_does_not_count_what_another_thread_had_left() {
+    let _memlimit_guard = crate::lock();
+    let one = std::thread::spawn(|| {
+        let _attached = php_memlimit::attach_thread().expect("a slot");
+        let mut lasting: Vec<Box<[u64; 6]>> = Vec::with_capacity(16);
+        (0..9).for_each(|i| _ = request(&mut lasting, i == 0));
+        assert!(kept_usage() >= 48 + 128);
+    });
+    one.join().expect("the first thread");
+    let next = std::thread::spawn(|| {
+        let _attached = php_memlimit::attach_thread().expect("a slot");
+        let script = kept(|| std::hint::black_box(Box::new([1u64; 4])));
+        assert_eq!(kept_restart(|| ()), LEFT);
+        assert_eq!(kept_restart(move || drop(script)), 0);
+    });
+    next.join().expect("the next thread");
 }

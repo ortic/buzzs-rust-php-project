@@ -7,13 +7,16 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
+use crate::threads::MAX_THREADS;
+
 thread_local! {
     /// In [`kept_restart`](crate::kept_restart).
     static SEALS: Cell<bool> = const { Cell::new(false) };
-    /// What the sealed blocks count in the thread's kept heap, which has them
-    /// in use.
-    static BYTES: Cell<usize> = const { Cell::new(0) };
 }
+
+/// What the sealed blocks count in each kept heap, which has them in use: also
+/// for the next thread that has the heap.
+static BYTES: [AtomicUsize; MAX_THREADS + 1] = [const { AtomicUsize::new(0) }; MAX_THREADS + 1];
 
 /// Whether the thread's kept blocks are sealed instead of freed.
 pub(crate) fn seals() -> bool {
@@ -33,9 +36,9 @@ pub(crate) fn sealing(f: impl FnOnce()) {
     f();
 }
 
-/// What sealed blocks count in the thread's kept heap.
-pub(crate) fn bytes() -> usize {
-    BYTES.with(Cell::get)
+/// What sealed blocks count in the kept heap `heap` (its place among them).
+pub(crate) fn bytes(heap: usize) -> usize {
+    BYTES[heap].load(Relaxed)
 }
 
 /// In the place of a free: fills the block with a pattern, as an address
@@ -45,11 +48,11 @@ pub(crate) fn bytes() -> usize {
 ///
 /// # Safety
 ///
-/// A block of the thread's kept heap, never to be used again.
-pub(crate) unsafe fn seal(block: *mut u8, layout: std::alloc::Layout) {
+/// A block of the thread's kept heap `heap`, never to be used again.
+pub(crate) unsafe fn seal(heap: usize, block: *mut u8, layout: std::alloc::Layout) {
     static REGIONS: AtomicUsize = AtomicUsize::new(0);
     let size = crate::heap::charge(layout.size(), layout.align());
-    BYTES.with(|b| b.set(b.get() + size));
+    BYTES[heap].fetch_add(size, Relaxed);
     let page = crate::limit::PAGE_SIZE;
     let from = block.addr().next_multiple_of(page);
     let end = (block.addr() + layout.size()) & !(page - 1);

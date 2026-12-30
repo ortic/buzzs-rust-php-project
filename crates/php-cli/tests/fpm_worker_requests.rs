@@ -98,7 +98,8 @@ impl Fpm {
             clock: std::cell::Cell::new(0),
         };
         let deadline = Instant::now() + Duration::from_secs(20);
-        while UnixStream::connect(&fpm.socket).is_err() {
+        // The master listens before it forks the worker.
+        while UnixStream::connect(&fpm.socket).is_err() || fpm.worker() == 0 {
             assert!(Instant::now() < deadline, "php-fpm did not start");
             std::thread::sleep(Duration::from_millis(30));
         }
@@ -1667,6 +1668,98 @@ if (isset($_GET['reset'])) { opcache_reset(); }
         }
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Takes much of everything a worker empties in place for the next request
+/// (objects, roots, output buffers, constants, settings, variables, calls with
+/// many arguments), or a little of it, and leaves it behind in five ways.
+/// (A generator or fiber that waits when the memory limit ends the request
+/// keeps what it has; that is left out.)
+const LARGE: &str = r#"<?php
+$how = $_GET['how'] ?? 'many';
+$n = $how === 'few' ? 60 : 12000;
+class Node { public $next; public $list = []; function __construct(public $n) { $this->list[] = $this; } }
+class Loud { function __destruct() { static $calls = 0; $calls++; } }
+gc_disable();
+for ($i = 0; $i < $n; $i++) { $o = new Node($i); $o->next = $o; if ($i % 3 == 0) $all[] = $o; unset($o); }
+for ($i = 0; $i < $n; $i++) { $a = [$i]; $a[1] = &$a; $b = &$a[1]; unset($a, $b); }
+for ($i = 0; $i < $n; $i++) { $GLOBALS["left$i"] = [$i, "text $i", new Loud]; }
+for ($i = 0; $i < $n / 4; $i++) { define("LEFT_$i", ["constant $i"]); class_alias('Node', "Alias$i"); }
+function all(...$args) { return count($args); }
+function names(...$args) { return array_sum(array_filter($args, 'is_int')); }
+$r = range(1, $n); $s = all(...$r) + max(...$r) + names(...$r) + count(array_merge(...array_chunk($r, 7))) + call_user_func_array('all', $r);
+$s += strlen(sprintf(str_repeat('%d ', $n), ...$r)) + count(compact(...array_map(fn($i) => "left$i", range(0, $n - 1))));
+usort($r, fn($a, $b) => $b <=> $a); array_multisort($r);
+for ($i = 0; $i < ($how === 'few' ? 5 : 60); $i++) { ob_start(fn($x) => $x); }
+foreach (['precision' => 5, 'serialize_precision' => 4, 'date.timezone' => 'Asia/Tokyo', 'include_path' => '/nowhere', 'memory_limit' => '900M', 'zend.enable_gc' => 0, 'mbstring.language' => 'ja', 'user_agent' => 'x', 'default_charset' => 'latin1', 'max_execution_time' => 77] as $k => $v) ini_set($k, $v);
+for ($i = 0; $i < 40; $i++) { spl_autoload_register(function ($c) use ($i) {}); set_error_handler(fn() => true); set_exception_handler(function ($e) { echo 'handled ', $e->getMessage(), "\n"; }); register_shutdown_function(function () use ($i, $r) { return $i + count($r); }); $f[] = fopen('php://memory', 'w+'); }
+if ($how !== 'memory') {
+    $g = (function () use ($all) { try { yield 1; yield 2; } finally { $x = $all[0]; } })(); $g->current();
+    $fiber = new Fiber(function () use (&$fiber) { $big = range(1, 3000); Fiber::suspend($big); }); $fiber->start();
+}
+$w = new WeakMap; foreach ($all as $o) $w[$o] = [$o];
+error_reporting(0); setlocale(LC_ALL, 'C'); header('X-Large: 1'); http_response_code(202); $s += count(iterator_to_array(new ArrayIterator($r)));
+while ($how !== 'few' && ob_get_level() > 45) ob_end_clean();
+echo 'large ', $s, "\n";
+if ($how === 'throw') { restore_exception_handler(); set_exception_handler(null); throw new Exception('left'); }
+if ($how === 'memory') { while (ob_get_level()) ob_end_flush(); ini_set('memory_limit', (string) (memory_get_usage(true) + 30000000)); $x = str_repeat('x', 90000000); echo 'not reached'; }
+if ($how === 'exit') exit(3);
+"#;
+
+/// What the last request left would show here.
+const LITTLE: &str = r#"<?php
+class Own { public $me; static $s = 1; function __construct() { $this->me = $this; } function __destruct() { echo 'd', spl_object_id($this), ' '; } }
+function own(...$a) { static $calls = 0; return [++$calls, count($a), $a]; }
+$g = gc_status(); echo json_encode([spl_object_id(new stdClass), $g['runs'], $g['collected'], $g['threshold'], $g['roots'], gc_enabled(), ob_get_level(), ini_get('precision'), ini_get('serialize_precision'), date_default_timezone_get(), ini_get('memory_limit'), error_reporting(), ini_get('user_agent'), ini_get('default_charset'), ini_get('max_execution_time'), http_response_code(), headers_list(), count(spl_autoload_functions()), count(get_defined_constants(true)['user'] ?? []), count($GLOBALS), count(get_included_files()), defined('LEFT_1'), class_exists('Node'), class_exists('Alias1'), function_exists('all'), error_get_last(), set_error_handler(null), set_exception_handler(null), 0.1 + 0.2]), "\n";
+for ($i = 0; $i < 5; $i++) { $o = new Own; unset($o); }
+echo gc_status()['roots'], ' ', gc_collect_cycles(), ' ', json_encode(own(1, 'b', [3])), json_encode(own()), ' '; $x = new Own; echo spl_object_id($x), "\n";
+ob_start(fn($s) => strtoupper($s)); echo 'loud ', max(1, 2, 3), ' ', sprintf('%d %s', 4, 'x'), "\n"; ob_end_flush(); define('LEFT_1', 'mine'); echo LEFT_1, ' ', count(get_defined_vars()), "\n";
+$r = range(1, 30); $t = own(...$r)[1]; $a = [1]; $a[1] = &$a; unset($a); echo $t, ' ', gc_collect_cycles(), "\n";
+"#;
+
+/// A request that took much, then small ones: the tables emptied in place for
+/// them are of the size of the last request, and what they hold is this one's
+/// alone, whether the blocks are the worker's own by now or the last
+/// request's, and with a cache that starts again between them. (A build with
+/// debug assertions compares the heap's counts with its lists at every end.)
+#[test]
+fn small_requests_after_a_large_one() {
+    let fpm = Fpm::start("largelittle", &["opcache.validate_timestamps=0"]);
+    let large = fpm.write("large.php", LARGE);
+    let little = fpm.write("little.php", LITTLE);
+    let reset = fpm.write("reset.php", "<?php opcache_reset(); echo 'reset';");
+    let worker = fpm.worker();
+    let first = fpm.get(&little, &[]);
+    assert!(first.contains("LOUD 3 4 X\nmine "), "{first}");
+    let memory = || {
+        assert_eq!(fpm.worker(), worker, "the worker ended");
+        let status = std::fs::read_to_string(format!("/proc/{worker}/status")).unwrap();
+        let anon = status.lines().find_map(|l| l.strip_prefix("RssAnon:"));
+        let kb = anon.and_then(|l| l.trim().strip_suffix(" kB"));
+        kb.and_then(|kb| kb.parse::<usize>().ok()).unwrap()
+    };
+    let mut early = 0;
+    // (More rounds than requests that make the kept heap take over what they
+    // leave: 8 with blocks in use, then 64.)
+    for round in 0..11 {
+        for how in ["many", "few", "throw", "memory", "exit"] {
+            let sum = if how == "few" { 2361 } else { 72_138_894 };
+            let got = fpm.get(&large, &[("QUERY_STRING", &format!("how={how}"))]);
+            assert_eq!(got, format!("large {sum}\n"), "round {round}, {how}");
+            for n in 0..2 {
+                assert_eq!(fpm.get(&little, &[]), first, "round {round}, {how}, {n}");
+            }
+        }
+        if round % 5 == 4 {
+            assert_eq!(fpm.get(&reset, &[]), "reset");
+            assert_eq!(fpm.get(&little, &[]), first, "round {round}, reset");
+        }
+        if round == 5 {
+            early = memory();
+        }
+    }
+    let now = memory();
+    assert!(now < early + 16 * 1024, "{early} kB, then {now} kB");
 }
 
 /// The ops and constant arrays of a script's functions lie once in the

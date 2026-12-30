@@ -331,19 +331,56 @@ pub fn collect_at_request_end() {
         n == 1
     });
     let mut collect = LARGE.with(|l| l.replace(false));
+    collect |= current().collect_at_request_end(collect);
+    if LASTING.with(|l| l.take_over(settled, current().small_blocks())) {
+        kept::adopt_what_lasts();
+    }
     if settled {
         kept::settle();
-        current().settle();
+        current().settle_requests();
         collect = true;
-    } else {
-        collect |= current().collect_at_request_end(collect);
     }
     if collect {
         current().inner().collect();
     }
 }
 
+/// When the kept heap takes over what requests leave in use
+/// ([`kept::adopt_what_lasts`]).
+struct Lasting {
+    /// Requests that ended with blocks in use since the last time.
+    ended: std::cell::Cell<u32>,
+    /// How many of them make it due.
+    due: std::cell::Cell<u32>,
+}
+
+impl Lasting {
+    /// A request ended with `blocks` in use; `settled` as in
+    /// [`collect_at_request_end`]. Each time takes the requests' chunks away
+    /// from them, so it waits eight times as long after each one that new
+    /// scripts are not the reason for: a cache that has another entry after
+    /// every request keeps some blocks in use always.
+    fn take_over(&self, settled: bool, blocks: usize) -> bool {
+        if blocks == 0 {
+            return false;
+        }
+        let ended = self.ended.get().saturating_add(1);
+        let due = ended >= self.due.get();
+        self.ended.set(if settled || due { 0 } else { ended });
+        if due && !settled {
+            self.due.set(self.due.get().saturating_mul(8));
+        }
+        settled || due
+    }
+}
+
 thread_local! {
+    static LASTING: Lasting = const {
+        Lasting {
+            ended: std::cell::Cell::new(0),
+            due: std::cell::Cell::new(8),
+        }
+    };
     /// 2 in a request that loaded scripts, 1 in the next.
     static LOADING: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     /// See [`note_large_freed`].

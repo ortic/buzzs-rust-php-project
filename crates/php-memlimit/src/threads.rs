@@ -350,11 +350,11 @@ thread_local! {
 }
 
 /// [`OWNED`] of a thread that owns no allocator `ThreadAlloc` serves it
-/// from: a non-null address no allocator (a static) has and no chunk
-/// header names ([`heap::chunk_home`] is a static allocator, or null for
-/// the unit tests' bare heaps), so the free fast path needs one compare
-/// and no null test.
-const NOT_OWNED: *const CountingAlloc<MiHeap> = ptr::dangling();
+/// from: an allocator nobody is served by, whose heap has no chunk, so the
+/// free fast path asks it as any other and needs no test for it.
+const NOT_OWNED: *const CountingAlloc<MiHeap> = &raw const NOBODY;
+
+static NOBODY: CountingAlloc<MiHeap> = CountingAlloc::new(MiHeap::main());
 
 /// [`OWNED`]: one TLS load.
 #[inline(always)]
@@ -704,25 +704,18 @@ unsafe impl GlobalAlloc for ThreadAlloc {
         // owns. The bin and charged bytes come from `layout` (constant-folded
         // for fixed-size types like `ArrBox`, one L1-hot `SIZE_INFO` load for
         // dynamic small sizes), avoiding the `chunk->map[page]` and `BIN_SIZE`
-        // loads on every free.
+        // loads on every free; the heap itself knows its chunks, so their
+        // headers aren't read either.
         if let Some(info) = heap::small_layout_info(layout) {
-            if heap::is_heap_block(ptr) {
-                #[expect(
-                    clippy::cast_ptr_alignment,
-                    reason = "a chunk's home is an allocator's address"
-                )]
-                // SAFETY: a block of a live heap chunk, held by the caller.
-                let home = unsafe { heap::chunk_home(ptr) }.cast::<CountingAlloc<MiHeap>>();
-                let a = owned();
-                if ptr::eq(home, a) {
-                    // SAFETY: `home` equals `OWNED`, so it is not `NOT_OWNED`
-                    // (no chunk names that address) and, by `OWNED`'s
-                    // invariant, a static allocator the calling thread owns;
-                    // `ptr` is a live small block of its heap whose bin is a
-                    // pure function of `layout`.
-                    unsafe { (*a).free_small_owned(ptr, info) };
-                    return;
-                }
+            // SAFETY: `OWNED` is a static allocator.
+            let a = unsafe { &*owned() };
+            if a.holds_small(ptr) {
+                // SAFETY: a heap that holds a chunk is not `NOT_OWNED`'s, so
+                // by `OWNED`'s invariant the calling thread owns `a`; `ptr`
+                // is a live small block of its heap whose bin is a pure
+                // function of `layout`.
+                unsafe { a.free_small_owned(ptr, info) };
+                return;
             }
         }
         // SAFETY: forwarded contract.
@@ -748,24 +741,18 @@ unsafe impl GlobalAlloc for ThreadAlloc {
         // As in `dealloc`: a small block of the heap the calling thread
         // owns, resized to a small size, without the accounting layers.
         if let Some(info) = heap::small_layout_info(layout) {
-            if heap::is_heap_block(ptr) {
-                // SAFETY: a block of a live heap chunk, held by the caller.
-                // (`home` is only compared, never read through.)
-                #[allow(clippy::cast_ptr_alignment)]
-                let home = unsafe { heap::chunk_home(ptr) }.cast::<CountingAlloc<MiHeap>>();
-                let a = owned();
-                if ptr::eq(home, a) {
-                    // SAFETY: `realloc`'s contract makes this a valid layout.
-                    let new_layout =
-                        unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
-                    // SAFETY: as in `dealloc`, `a` is the static allocator
-                    // the calling thread owns and `ptr` a live small block of
-                    // its heap of `layout`, whose info is `info`.
-                    let q =
-                        unsafe { (*a).realloc_small_owned(ptr, info, layout.size(), new_layout) };
-                    if !q.is_null() {
-                        return q;
-                    }
+            // SAFETY: `OWNED` is a static allocator.
+            let a = unsafe { &*owned() };
+            if a.holds_small(ptr) {
+                // SAFETY: `realloc`'s contract makes this a valid layout.
+                let new_layout =
+                    unsafe { Layout::from_size_align_unchecked(new_size, layout.align()) };
+                // SAFETY: as in `dealloc`, `a` is the static allocator
+                // the calling thread owns and `ptr` a live small block of
+                // its heap of `layout`, whose info is `info`.
+                let q = unsafe { a.realloc_small_owned(ptr, info, layout.size(), new_layout) };
+                if !q.is_null() {
+                    return q;
                 }
             }
         }
@@ -831,17 +818,16 @@ unsafe fn alloc_unowned(layout: Layout, zeroed: bool) -> *mut u8 {
 #[inline(never)]
 unsafe fn dealloc_slow(ptr: *mut u8, layout: Layout) {
     #[cfg(all(debug_assertions, target_os = "linux"))]
-    if crate::sealed::seals() && crate::kept::is_mine(owner_of(ptr, layout)) {
-        // SAFETY: a block being freed.
-        unsafe { crate::sealed::seal(ptr, layout) };
-        return;
-    }
-    if !THREADED.load(Relaxed) {
-        // SAFETY: every block is `GLOBAL`'s while no thread attached.
-        return unsafe { GLOBAL.dealloc_general(ptr, layout) };
+    if crate::sealed::seals() {
+        if let Some(heap) = crate::kept::my_place(owner_of(ptr, layout)) {
+            // SAFETY: a block being freed.
+            unsafe { crate::sealed::seal(heap, ptr, layout) };
+            return;
+        }
     }
     // Mostly a block of the thread's other heap: of its scripts while a
-    // request runs, or of the request while a script is made.
+    // request runs, or of the request while a script is made. Or one of the
+    // same heap, in a chunk whose place in `Heap::near` another has.
     if let Some(info) = heap::small_layout_info(layout) {
         if heap::is_heap_block(ptr) {
             #[allow(clippy::cast_ptr_alignment)] // the allocator's own address
@@ -853,12 +839,17 @@ unsafe fn dealloc_slow(ptr: *mut u8, layout: Layout) {
                     .as_ref()
             };
             if let Some(a) = home.filter(|a| a.is_owner()) {
+                a.note_near(ptr);
                 // SAFETY: as in `dealloc`: the thread owns `a`, whose block
                 // of `layout` it is.
                 unsafe { a.free_small_owned(ptr, info) };
                 return;
             }
         }
+    }
+    if !THREADED.load(Relaxed) {
+        // SAFETY: every block is `GLOBAL`'s while no thread attached.
+        return unsafe { GLOBAL.dealloc_general(ptr, layout) };
     }
     let cur = current();
     let owner = if owns(cur, ptr, layout) {

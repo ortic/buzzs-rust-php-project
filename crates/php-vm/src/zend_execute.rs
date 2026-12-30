@@ -224,6 +224,7 @@ pub(crate) fn trait_method_op_array(
 /// `ex` is null or a live frame on C's ops.
 #[inline(always)]
 #[allow(clippy::inline_always)] // `EX(func)->common.scope`, mostly
+#[allow(clippy::cast_ptr_alignment)] // `func` of a user frame is its `OpArray`
 pub unsafe fn frame_scope_ptr(vm: &Vm, ex: *mut ExecuteData) -> Option<*const crate::class::Class> {
     // SAFETY: the caller's.
     unsafe {
@@ -40793,6 +40794,7 @@ const fn static_prop_cls(opline: &ZendOp) -> u8 {
 /// `ex` is the running frame of a user function, `class` from its run-time
 /// cache, and `CLS` matches `static_prop_cls(opline)`.
 #[inline(always)]
+#[allow(clippy::cast_ptr_alignment)] // `func` of a user frame is its `OpArray`
 unsafe fn static_prop_class_fast<const CLS: u8>(
     vm: &Vm,
     ex: *mut ExecuteData,

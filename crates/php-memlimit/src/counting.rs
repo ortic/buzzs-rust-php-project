@@ -1618,6 +1618,20 @@ impl<A> CountingAlloc<A> {
             .store(self.owned.load(Relaxed).wrapping_sub(size), Relaxed);
     }
 
+    /// Whether the small block `p` is surely one of this allocator's heap
+    /// ([`heap::Heap::holds`]). Asked by the owner only.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // in every small free
+    pub(crate) fn holds_small(&self, p: *const u8) -> bool {
+        self.heap.holds(p)
+    }
+
+    /// Has [`holds_small`](Self::holds_small) know the chunk of `p`, a block
+    /// of this allocator's heap, whose owner the calling thread is.
+    pub(crate) fn note_near(&self, p: *const u8) {
+        self.heap.note_near(p);
+    }
+
     /// Whether the calling thread owns this allocator and its heap: one
     /// load and a compare with the thread's token (`AG(mm_heap)` is the
     /// thread's own heap in C, so `_efree` needs no such test).
@@ -2468,18 +2482,15 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
         }
     }
 
-    /// The collection [`request_end`](Self::request_end) makes for a thread
-    /// that [`request_start`](Self::request_start) bound, for a thread that
-    /// keeps its heap across requests (an
-    /// [attached](crate::attach_thread) PHP thread): after the request's
-    /// teardown, the heap's empty runs and chunks go back once the free
-    /// lists hold more than a little beyond the last collection, or when
-    /// the thread holds much more than its requests usually take. Whether
-    /// that was so: the caller then has the inner allocator give back what
-    /// it holds for other blocks. The memory of the free pages goes back to
-    /// the system then too, but for as many as requests usually take, as it
-    /// does if the request freed large blocks it had `for_once`
-    /// ([`crate::note_large_freed`]).
+    /// The end of a request, after its teardown, for a thread that keeps its
+    /// heap across requests (an [attached](crate::attach_thread) PHP
+    /// thread): the heap starts anew
+    /// ([`request_ends`](heap::Heap::request_ends)), and its empty chunks go
+    /// back when the thread holds much more than its requests usually take.
+    /// Whether that was so: the caller then has the inner allocator give
+    /// back what it holds for other blocks. The memory of the free pages goes
+    /// back then too, as it does if the request freed large blocks it had
+    /// `for_once` ([`crate::note_large_freed`]).
     pub fn collect_at_request_end(&self, for_once: bool) -> bool {
         if !self.is_owner() {
             return false;
@@ -2489,32 +2500,56 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
         // from `inner`.
         unsafe {
             if outgrown {
+                self.heap.request_ends();
                 self.heap.gc(&self.inner);
             } else {
                 self.heap.gc_at_request_end(&self.inner);
             }
-            let next = self.heap.note_large_pages(for_once || outgrown, false);
             if for_once || outgrown {
-                self.heap.trim(next);
+                self.heap.trim();
             }
         }
         outgrown
     }
 
-    /// Gives back what the thread's heap holds beyond what is in use, once
-    /// the thread has loaded what its requests need ([`crate::note_loading`]):
-    /// the runs whose blocks are all free, and the memory of the free pages
-    /// this request did not take.
-    pub(crate) fn settle(&self) {
-        if !self.is_owner() {
-            return;
+    /// Gives back what the thread's heap holds beyond what is in use, once the
+    /// thread has loaded what its requests need ([`crate::note_loading`]).
+    /// After the [end of the request](Self::collect_at_request_end).
+    pub(crate) fn settle_requests(&self) {
+        if self.is_owner() {
+            self.give_back();
         }
-        // SAFETY: the calling thread owns the heap, whose chunks all come
-        // from `inner`.
-        unsafe {
-            self.heap.gc(&self.inner);
-            self.heap.trim(self.heap.note_large_pages(false, true));
+    }
+
+    /// Small blocks in use in the thread's heap.
+    pub(crate) fn small_blocks(&self) -> usize {
+        self.heap.live_blocks()
+    }
+
+    /// Takes over the small blocks in use of `from`, the calling thread's
+    /// other allocator, with the chunks they are in: they are this one's from
+    /// here on, in its counts too. Returns their bytes. Between two requests
+    /// only.
+    pub(crate) fn adopt_blocks(&self, from: &Self) -> usize {
+        debug_assert!(self.is_owner() && from.is_owner());
+        // SAFETY: the calling thread owns both. (Any mimalloc heap frees the
+        // chunks of another.)
+        let bytes = unsafe { self.heap.adopt(&from.heap) };
+        let owned = from.owned.load(Relaxed).wrapping_sub(bytes);
+        from.owned.store(owned, Relaxed);
+        let owned = self.owned.load(Relaxed).wrapping_add(bytes);
+        self.owned.store(owned, Relaxed);
+        bytes
+    }
+
+    /// Gives back what the thread's kept heap holds beyond what is in use,
+    /// after scripts were loaded; whether the thread owns it.
+    pub(crate) fn settle(&self) -> bool {
+        let settles = self.is_owner();
+        if settles {
+            self.give_back();
         }
+        settles
     }
 
     /// Gives back what is free in the thread's heap.
@@ -2524,7 +2559,7 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
         // from `inner`.
         unsafe {
             self.heap.gc(&self.inner);
-            self.heap.trim(0);
+            self.heap.trim();
         }
     }
 
@@ -2743,6 +2778,8 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
         let next = unsafe { heap::read_next(p) };
         head.store(next, Relaxed);
         heap::prefetch(next);
+        // SAFETY: the owner's heap and a bin below `BINS`, as above.
+        unsafe { self.heap.count_live(heap::size_info_bin(info)) };
         self.owned.store(owned, Relaxed);
         if new > self.peak.load(Relaxed) {
             self.peak.store(new, Relaxed);

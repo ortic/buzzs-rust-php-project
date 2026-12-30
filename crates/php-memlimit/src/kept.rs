@@ -224,7 +224,7 @@ pub fn lasting<R>(f: impl FnOnce() -> R) -> R {
 pub fn kept_usage() -> usize {
     let usage = mine().map_or(0, CountingAlloc::raw_usage);
     #[cfg(all(debug_assertions, target_os = "linux"))]
-    let usage = usage - crate::sealed::bytes();
+    let usage = usage - mine().map_or(0, |k| crate::sealed::bytes(place(k)));
     usage
 }
 
@@ -254,16 +254,45 @@ pub fn left_of_scripts() -> Vec<(usize, usize)> {
     Vec::new()
 }
 
-/// Whether `alloc` is the thread's kept heap.
+/// The place of `alloc` among the kept heaps, if it is the thread's.
 #[cfg(all(debug_assertions, target_os = "linux"))]
-pub(crate) fn is_mine(alloc: &CountingAlloc<MiHeap>) -> bool {
-    mine().is_some_and(|k| std::ptr::eq(k, alloc))
+pub(crate) fn my_place(alloc: &CountingAlloc<MiHeap>) -> Option<usize> {
+    mine().filter(|k| std::ptr::eq(*k, alloc)).map(place)
+}
+
+/// The place of the kept heap `kept` among them.
+#[cfg(all(debug_assertions, target_os = "linux"))]
+fn place(kept: &CountingAlloc<MiHeap>) -> usize {
+    let at = std::ptr::from_ref(kept).addr() - KEPT.as_ptr().addr();
+    at / size_of::<CountingAlloc<MiHeap>>()
+}
+
+/// What the thread's requests left in use among their blocks (tables that
+/// last, caches) becomes the kept heap's, so that the next request has a heap
+/// without a block in it, as in C ([`Heap::request_ends`]). What is free in the
+/// kept heap goes back to the system then: most of the pages that come with
+/// those blocks, and what earlier ones among them left.
+///
+/// [`Heap::request_ends`]: crate::heap::Heap::request_ends
+pub(crate) fn adopt_what_lasts() {
+    let cur = current();
+    if in_kept() || !cur.is_owner() || cur.is_observing() {
+        return;
+    }
+    let kept = beside(cur);
+    if kept.is_owner() || threads::take_kept(kept, cur) {
+        kept.adopt_blocks(cur);
+        kept.give_back();
+    }
 }
 
 /// [`CountingAlloc::settle`] of the kept heap.
-pub(crate) fn settle() {
-    if let Some(kept) = mine() {
-        kept.settle();
-        kept.inner().collect();
-    }
+pub(crate) fn settle() -> bool {
+    mine().is_some_and(|k| {
+        let settled = k.settle();
+        if settled {
+            k.inner().collect();
+        }
+        settled
+    })
 }
