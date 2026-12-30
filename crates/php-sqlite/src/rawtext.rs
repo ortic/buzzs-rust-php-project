@@ -72,15 +72,11 @@ pub(crate) fn is_ascii(bytes: &[u8]) -> bool {
     bytes.iter().fold(0, |any, b| any | b) < 0x80
 }
 
-/// [`is_ascii`] of what isn't at the end. No byte makes it stop, so that many are
-/// looked at in one step.
+/// [`is_ascii`] of the others, out of line. The engine looks at many bytes of a
+/// long text in one step.
+#[inline(never)]
 fn is_long_ascii(bytes: &[u8]) -> bool {
-    let (blocks, _) = bytes.as_chunks::<16>();
-    let any = blocks.iter().fold([0; 16], |mut any, block| {
-        any.iter_mut().zip(block).for_each(|(a, b)| *a |= b);
-        any
-    });
-    any.iter().all(|&b| b < 0x80)
+    turso_core::raw_text::is_ascii(bytes)
 }
 
 /// Whether UTF-8 bytes might contain `U+F0080..=U+F0100` (whose UTF-8 encoding
