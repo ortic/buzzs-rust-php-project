@@ -2385,11 +2385,16 @@ impl Vm {
         // runs no PHP code; anything else gets `None` and the framed call.
         let leaf = b.leaf_id();
         if leaf >= crate::direct::BASE && n <= DIRECT_ARGS && !b.sends_ref_within(n) {
-            let mut sent: [&Value; DIRECT_ARGS] = [Value::null_ref(); DIRECT_ARGS];
-            for (slot, a) in sent.iter_mut().zip(args.iter()) {
-                *slot = a;
-            }
-            if let Some(res) = crate::direct::eval(self, leaf, &sent[..n]) {
+            let res = if let [a] = &*args {
+                crate::direct::eval(self, leaf, &[a])
+            } else {
+                let mut sent: [&Value; DIRECT_ARGS] = [Value::null_ref(); DIRECT_ARGS];
+                for (slot, a) in sent.iter_mut().zip(args.iter()) {
+                    *slot = a;
+                }
+                crate::direct::eval(self, leaf, &sent[..n])
+            };
+            if let Some(res) = res {
                 if let Err(e) = self.check_interrupt() {
                     return Some(Err(e));
                 }
