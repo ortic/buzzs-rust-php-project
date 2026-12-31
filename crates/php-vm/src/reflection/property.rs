@@ -83,7 +83,7 @@ pub(crate) fn coerce_static(
         class: sp.class.clone(),
         default: None,
         doc_comment: None,
-        attributes: Vec::new(),
+        attributes: crate::few::Few::new(),
         hooks: None,
     };
     vm.coerce_prop(None, &pi, v)

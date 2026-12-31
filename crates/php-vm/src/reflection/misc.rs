@@ -364,7 +364,7 @@ impl GenFrame {
             scope: oa
                 .scope_lc
                 .as_ref()
-                .and_then(|lc| vm.classes.get(lc.as_slice()).cloned()),
+                .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned()),
             args,
         }
     }
@@ -1401,7 +1401,7 @@ pub(crate) fn register_hook_type(vm: &mut Vm) {
                 class: name.clone(),
                 default: None,
                 doc_comment: None,
-                attributes: Vec::new(),
+                attributes: crate::few::Few::new(),
                 hooks: None,
             })
         };
@@ -1463,6 +1463,7 @@ pub(crate) fn register_hook_type(vm: &mut Vm) {
             defaults_last: Cell::new(false),
             update: std::cell::OnceCell::new(),
             backing: Some(mask::STRING),
+            cases_at: Cell::new(0),
             enum_cases: crate::class::ResetCell::new(NameMap::default()),
             decl: None,
             internal: InternalKind::None,

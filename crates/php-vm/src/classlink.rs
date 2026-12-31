@@ -2859,7 +2859,7 @@ struct TraitAbstractCheck {
 /// A copy of a trait method for the using class, under the name it is
 /// added with: it gets its own static variables (`zend_add_trait_method`
 /// copies the op array).
-fn trait_method_copy(f: &Func, name: &ZStr, scope_lc: &[u8]) -> Func {
+fn trait_method_copy(f: &Func, name: &ZStr, scope_lc: &ZStr) -> Func {
     match f {
         Func::User(u) => Func::User(trait_function_copy(u, name, scope_lc, u.class_name.clone())),
         Func::Builtin(_) => f.clone(),
@@ -2871,7 +2871,7 @@ fn trait_method_copy(f: &Func, name: &ZStr, scope_lc: &[u8]) -> Func {
 fn trait_hooks_copy(
     h: &crate::class::PropHooks,
     class: &ZStr,
-    scope_lc: &[u8],
+    scope_lc: &ZStr,
 ) -> Rc<crate::class::PropHooks> {
     let copy =
         |u: &Rc<UserFunction>| trait_function_copy(u, &u.name, scope_lc, Some(class.clone()));
@@ -2887,7 +2887,7 @@ fn trait_hooks_copy(
 fn trait_function_copy(
     u: &Rc<UserFunction>,
     name: &ZStr,
-    scope_lc: &[u8],
+    scope_lc: &ZStr,
     class_name: Option<ZStr>,
 ) -> Rc<UserFunction> {
     Rc::new(UserFunction {
@@ -2935,6 +2935,7 @@ fn alias_flags(modifiers: u32, fn_flags: u32) -> u32 {
 /// `zend_add_trait_method` over the method table being built.
 struct TraitMethodBinder<'a> {
     class: &'a ZStr,
+    lc_class: &'a ZStr,
     weak: &'a Weak<Class>,
     parent: Option<&'a Rc<Class>>,
     traits: &'a [Rc<Class>],
@@ -3068,7 +3069,7 @@ impl TraitMethodBinder<'_> {
         let proto = inherited_proto_scope(self.parent, &key, self.weak);
         let m = Rc::new(Method {
             name: name.clone(),
-            func: trait_method_copy(&tm.func, name, &self.class.as_bytes().to_ascii_lowercase()),
+            func: trait_method_copy(&tm.func, name, self.lc_class),
             flags: fl | flags::FROM_TRAIT,
             scope: self.weak.clone(),
             proto_scope: proto,
@@ -3858,9 +3859,7 @@ fn build_class(
     }
     for (ti, t) in traits.iter().enumerate() {
         for mut p in trait_prop_decls(t) {
-            p.hooks = p
-                .hooks
-                .map(|h| trait_hooks_copy(&h, &name, decl.lc_name.as_bytes()));
+            p.hooks = p.hooks.map(|h| trait_hooks_copy(&h, &name, &decl.lc_name));
             all_props.push((std::borrow::Cow::Owned(p), name.clone(), Some(ti)));
         }
     }
@@ -4137,7 +4136,7 @@ fn build_class(
                     .then_some(ConstExpr::Value(Value::Null))
             }),
             doc_comment: pd.doc_comment.clone(),
-            attributes: pd.attributes.clone(),
+            attributes: pd.attributes.clone().into(),
             hooks: inherit_prop_hooks(
                 existing
                     .as_ref()
@@ -4293,6 +4292,7 @@ fn build_class(
     // before inheritance, abstract ones (requirements) after it.
     let mut binder = TraitMethodBinder {
         class: &name,
+        lc_class: &decl.lc_name,
         weak,
         parent: parent.as_ref(),
         traits: &traits,
@@ -4409,6 +4409,7 @@ fn build_class(
         defaults_last: Cell::new(false),
         update: std::cell::OnceCell::new(),
         backing: decl.backing,
+        cases_at: Cell::new(0),
         enum_cases: crate::class::ResetCell::new(NameMap::default()),
         decl: Some(decl.clone()),
         internal,

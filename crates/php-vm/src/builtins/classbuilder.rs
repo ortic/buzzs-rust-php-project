@@ -594,7 +594,7 @@ impl ClassBuilder {
                     class: name.clone(),
                     default: def.clone().map(ConstExpr::Value),
                     doc_comment: None,
-                    attributes: Vec::new(),
+                    attributes: crate::few::Few::new(),
                     hooks: None,
                 });
                 if (slot as usize) < props.len() {
@@ -708,6 +708,7 @@ impl ClassBuilder {
                 defaults_last: Cell::new(false),
                 update: std::cell::OnceCell::new(),
                 backing: self.enum_backing.mask(),
+                cases_at: Cell::new(0),
                 enum_cases: crate::class::ResetCell::new(NameMap::default()),
                 decl: None,
                 internal,

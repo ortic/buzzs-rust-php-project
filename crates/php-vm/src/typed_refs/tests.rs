@@ -166,7 +166,7 @@ fn int_prop(name: &str) -> Rc<crate::class::PropInfo> {
         class: php_runtime::ZStr::from("C"),
         default: None,
         doc_comment: None,
-        attributes: Vec::new(),
+        attributes: crate::few::Few::new(),
         hooks: None,
     })
 }

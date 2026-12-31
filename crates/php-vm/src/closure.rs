@@ -381,9 +381,9 @@ fn zend_closure_call_first(o: &Obj) -> Option<ZendClosureCall> {
     // still the one at that address in a later request as long as the
     // generation is the same (`crate::kept_cache`): the names are compared
     // once.
-    let scope_lc = d.scope.as_ref().map(|c| c.lc_name.as_bytes());
+    let scope_lc = d.scope.as_ref().map(|c| &c.lc_name);
     let known = scope_ptr != 0 && was_scope == scope_ptr && same_generation;
-    let same_scope = known || scope_lc == base.scope_lc.as_deref();
+    let same_scope = known || scope_lc == base.scope_lc.as_ref();
     // A first-class callable's (`ZEND_ACC_FAKE_CLOSURE`) is the function
     // itself, with its static variables and its run-time cache; only the
     // object its calls hold is the closure.
@@ -410,7 +410,7 @@ fn zend_closure_call_first(o: &Obj) -> Option<ZendClosureCall> {
         let oa = (&raw mut (*p).oa).cast::<crate::zend_execute::OpArray>();
         std::ptr::copy_nonoverlapping(std::ptr::from_ref(base), oa, 1);
         if !same_scope {
-            give_own_scope(oa, scope_lc, base.cache.len());
+            give_own_scope(oa, scope_lc.cloned(), base.cache.len());
         }
         (&raw mut (*oa).scope_ptr).write(std::cell::Cell::new(scope_ptr));
         if !d.fake {
@@ -475,13 +475,13 @@ pub(crate) unsafe fn bind_plain_var(closure: &Obj, idx: usize, var: *const Value
 #[inline(never)]
 unsafe fn give_own_scope(
     oa: *mut crate::zend_execute::OpArray,
-    scope_lc: Option<&[u8]>,
+    scope_lc: Option<ZStr>,
     cache_len: usize,
 ) {
     let cache = crate::run_time_cache::RunTimeCache::new(cache_len);
     // SAFETY: the caller's.
     unsafe {
-        (&raw mut (*oa).scope_lc).write(scope_lc.map(<[u8]>::to_vec));
+        (&raw mut (*oa).scope_lc).write(scope_lc);
         (&raw mut (*oa).cache).write(cache);
         // (Its own cache goes with it: nothing of it is kept.)
         (&raw mut (*oa).kept_from).write(std::cell::Cell::new(crate::zend_execute::NO_KEPT));

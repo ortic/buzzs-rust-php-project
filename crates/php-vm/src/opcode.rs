@@ -249,7 +249,7 @@ pub struct Code {
     /// A trait method's copy in a class using the trait
     /// (`zend_add_trait_method`): the code the trait declared, and the
     /// lower-case name of the class, its op array's scope.
-    trait_origin: Option<Box<(Rc<Code>, Vec<u8>)>>,
+    trait_origin: Option<Box<(Rc<Code>, ZStr)>>,
 }
 
 impl Code {
@@ -265,7 +265,7 @@ impl Code {
         Self::with_origin(data, None)
     }
 
-    fn with_origin(data: Rc<OpArray>, trait_origin: Option<Box<(Rc<Code>, Vec<u8>)>>) -> Rc<Self> {
+    fn with_origin(data: Rc<OpArray>, trait_origin: Option<Box<(Rc<Code>, ZStr)>>) -> Rc<Self> {
         Rc::new(Self {
             data,
             used: Cell::new(0),
@@ -287,7 +287,7 @@ impl Code {
     /// The code of a trait method copied into the class `scope_lc` names
     /// (`zend_add_trait_method`).
     #[must_use]
-    pub(crate) fn trait_copy(origin: &Rc<Code>, scope_lc: &[u8]) -> Rc<Self> {
+    pub(crate) fn trait_copy(origin: &Rc<Code>, scope_lc: &ZStr) -> Rc<Self> {
         let root = origin
             .trait_origin
             .as_ref()
@@ -295,7 +295,7 @@ impl Code {
             .clone();
         Self::with_origin(
             origin.data.clone(),
-            Some(Box::new((root, scope_lc.to_vec()))),
+            Some(Box::new((root, scope_lc.clone()))),
         )
     }
 

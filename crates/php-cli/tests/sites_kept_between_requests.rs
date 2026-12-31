@@ -26,6 +26,8 @@
 //! request's, that read class constants, some of them evaluated in every
 //! request, and that ask whether an object is of a class by its name
 //! (`instanceof`, `catch`), declared there, an alias or missing.
+//! And sites that read enum cases, whose backing values are the request's:
+//! checked in each, whether or not `cases()` made the cases before.
 //! And calls of builtin functions from a namespace, which has functions of
 //! those names in some requests, from the start or later.
 //! And requests that end with hundreds of objects alive, held in every
@@ -124,6 +126,13 @@ fn requests_answer_as_in_php(fixture: &str, versions: &[u32], env: (&str, &str))
 }
 
 const WAYS: [(&str, &str); 2] = [("BUZZS_JIT", "1"), ("BUZZS_JIT", "0")];
+
+#[test]
+fn enum_cases_of_other_requests() {
+    for env in WAYS {
+        requests_answer_as_in_php("kept_enums", &[1, 1, 2, 2, 1, 4, 3, 4, 1], env);
+    }
+}
 
 /// Array tables whose keys all share one hash chain (integers equal in their
 /// low 32 bits, strings of one CRC-32C), which `php_runtime` lays out in

@@ -167,7 +167,7 @@ pub struct UserFunction {
     /// The code.
     pub code: Rc<Code>,
     /// Closure `use` variables.
-    pub uses: Box<[ClosureUse]>,
+    pub uses: Few<ClosureUse>,
     /// `ZEND_ACC_*` flags (visibility etc. for methods).
     pub flags: u32,
     /// What the plain-call test of `Vm::push_simple_ucall` needs to know
@@ -203,11 +203,12 @@ pub struct UserFunction {
     pub(crate) held_by: Cell<u32>,
 }
 
-/// The first cache line of a function's allocation, and its size: a worker
-/// holds a declaration of every function of every script it ran.
+/// The first cache line of a function's allocation, and its size (128 bytes
+/// with an `Rc`'s counts): a worker holds a declaration of every function of
+/// every script it ran.
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(
-    std::mem::offset_of!(UserFunction, name) == 64 - 16 && size_of::<UserFunction>() <= 128
+    std::mem::offset_of!(UserFunction, name) <= 64 - 16 && size_of::<UserFunction>() <= 112
 );
 
 /// A list of static variables, by slot.

@@ -1375,7 +1375,7 @@ pub(super) fn decode_op_array(
     let scope_lc = Option::decode(r)?;
     let has_type_hints = r.bool()?;
     let return_mask = r.u32()?;
-    let static_variables = Vec::decode(r)?;
+    let static_variables = Few::decode(r)?;
     let ref_args = r.u64()?;
     let fn_flags = r.u32()?;
     let strict_types = r.bool()?;
@@ -1396,7 +1396,7 @@ pub(super) fn decode_op_array(
     let oa = ZendOpArray {
         ty,
         block,
-        vars,
+        vars: vars.into(),
         last_var,
         t,
         filename,
@@ -1406,8 +1406,8 @@ pub(super) fn decode_op_array(
         cache: crate::run_time_cache::RunTimeCache::new(cache_len),
         cache_epoch: Cell::new(0),
         kept_from: Cell::new(kept_from),
-        try_catch,
-        live_range,
+        try_catch: try_catch.into(),
+        live_range: live_range.into(),
         decls,
         scope_lc,
         arg_info,

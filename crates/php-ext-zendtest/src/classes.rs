@@ -784,7 +784,8 @@ fn register_attribute_users(vm: &mut Vm) {
             p.attributes = vec![
                 attribute("ZendTestRepeatableAttribute", vec![]),
                 attribute("ZendTestPropertyAttribute", vec![(None, s("testProp"))]),
-            ];
+            ]
+            .into();
         });
     });
     vm.builtin_attributes.insert(
@@ -825,7 +826,7 @@ fn register_attribute_users(vm: &mut Vm) {
         .register(vm);
     rebuild_class(vm, &cls, |c, _| {
         edit_prop(c, "attributed", |p| {
-            p.attributes = vec![attribute("ZendTestAttribute", vec![])];
+            p.attributes = vec![attribute("ZendTestAttribute", vec![])].into();
         });
     });
 }

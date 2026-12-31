@@ -380,7 +380,7 @@ pub(crate) fn static_prop_info(sp: &StaticProp, ty: TypeDecl) -> PropInfo {
         class: sp.class.clone(),
         default: None,
         doc_comment: None,
-        attributes: Vec::new(),
+        attributes: crate::few::Few::new(),
         hooks: None,
     }
 }

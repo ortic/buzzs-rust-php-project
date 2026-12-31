@@ -967,7 +967,7 @@ impl DeclMeta {
             held_by: std::cell::Cell::default(),
             doc_comment: spec.doc_comment.map(|d| ZStr::from(d.as_slice())),
             statics: crate::func::Statics::default(),
-            uses: Box::default(),
+            uses: crate::few::Few::default(),
             class_name: self.current_class().map(|c| c.name.clone()),
             attributes: attributes.into(),
             hook_prop: None,
