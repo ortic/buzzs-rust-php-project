@@ -811,19 +811,11 @@ impl Vm {
         // its last reference stays allocated (`GC_DELREF`, no release).
         let mut keep = Vec::new();
         let mut i = 0;
-        while i < object::store_len() {
-            // The object's own handle (`GC_ADDREF(obj)`), not a second
-            // `Rc`: `$this` in the destructor is identical (`===`, the
-            // recursion guards of `var_dump`) to the other references.
-            let slot = object::live_obj_at(i);
-            i += 1;
-            let Some(o) = slot else {
-                continue;
-            };
+        // The object's own handle (`GC_ADDREF(obj)`), not a second `Rc`:
+        // `$this` in the destructor is identical (`===`, the recursion
+        // guards of `var_dump`) to the other references.
+        while let Some(o) = object::next_to_destruct(&mut i) {
             let d = object::data(&o);
-            if d.flags.get() & object::oflags::DESTRUCTED != 0 || !d.class.has_destructor() {
-                continue;
-            }
             d.flags.set(d.flags.get() | object::oflags::DESTRUCTED);
             if let Err(e) = self.call_destructor(&o) {
                 return self.destructor_error(e);
