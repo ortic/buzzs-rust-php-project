@@ -94,9 +94,7 @@ impl Vm {
             let mut entries = of.0.borrow_mut();
             entries.clear();
             entries.reserve_exact(end - start);
-            for _ in start..end {
-                entries.extend(self.functions.pop());
-            }
+            self.functions.pop_after(start, &mut entries);
         }
         self.declared.clear();
         self.functions

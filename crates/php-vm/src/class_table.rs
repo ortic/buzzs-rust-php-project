@@ -306,6 +306,12 @@ impl ClassTable {
         self.forget();
         self.classes.retain_from(first, keep);
     }
+
+    /// Drops the classes after the first `first`, the last one first.
+    pub(crate) fn discard_after(&mut self, first: usize) {
+        self.forget();
+        self.classes.discard_after(first);
+    }
 }
 
 #[cfg(test)]
