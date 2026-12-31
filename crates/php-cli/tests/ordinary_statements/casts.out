@@ -1,0 +1,51 @@
+null: int 0 float 0.0 bool false string '' array []0 object stdClass
+false: int 0 float 0.0 bool false string '' array [0]1 object stdClass
+true: int 1 float 1.0 bool true string '1' array [0]1 object stdClass
+0: int 0 float 0.0 bool false string '0' array [0]1 object stdClass
+9: int 9 float 9.0 bool true string '9' array [0]1 object stdClass
+10: int 10 float 10.0 bool true string '10' array [0]1 object stdClass
+-1: int -1 float -1.0 bool true string '-1' array [0]1 object stdClass
+min: int -9223372036854775807-1 float -9.223372036854776E+18 bool true string '-9223372036854775808' array [0]1 object stdClass
+max: int 9223372036854775807 float 9.223372036854776E+18 bool true string '9223372036854775807' array [0]1 object stdClass
+1.5: int 1 float 1.5 bool true string '1.5' array [0]1 object stdClass
+-0.0: int 0 float -0.0 bool false string '-0' array [0]1 object stdClass
+1e30: int <The float 1.0E+30 is not representable as an int, cast occurred>5076964154930102272 float 1.0E+30 bool true string '1.0E+30' array [0]1 object stdClass
+nan: int <The float NAN is not representable as an int, cast occurred>0 float NAN bool <unexpected NAN value was coerced to bool>true string <unexpected NAN value was coerced to string>'NAN' array <unexpected NAN value was coerced to array>[0]<unexpected NAN value was coerced to array>1 object <unexpected NAN value was coerced to object>stdClass
+inf: int <The float INF is not representable as an int, cast occurred>0 float INF bool true string 'INF' array [0]1 object stdClass
+empty: int 0 float 0.0 bool false string '' array [0]1 object stdClass
+s0: int 0 float 0.0 bool false string '0' array [0]1 object stdClass
+s12: int 12 float 12.0 bool true string '12' array [0]1 object stdClass
+s12x: int 12 float 12.0 bool true string '12x' array [0]1 object stdClass
+s 7: int 7 float 7.0 bool true string '7' array [0]1 object stdClass
+s7 : int 7 float 7.0 bool true string '7' array [0]1 object stdClass
+s1e3: int 1000 float 1000.0 bool true string '1e3' array [0]1 object stdClass
+s1.9: int 1 float 1.9 bool true string '1.9' array [0]1 object stdClass
+s.5: int 0 float 0.5 bool true string '.5' array [0]1 object stdClass
+sx: int 0 float 0.0 bool true string 'x' array [0]1 object stdClass
+sbig: int 9223372036854775807 float 1.0E+20 bool true string '99999999999999999999' array [0]1 object stdClass
+s-big: int -9223372036854775807-1 float -1.0E+20 bool true string '-99999999999999999999' array [0]1 object stdClass
+long: int 0 float 0.0 bool true string 'abababababababababababababababababababab' array [0]1 object stdClass
+arr0: int 0 float 0.0 bool false string <Array to string conversion>'Array' array []0 object stdClass
+arr: int 1 float 1.0 bool true string <Array to string conversion>'Array' array [0,"k"]2 object stdClass
+obj: int <Object of class S could not be converted to int>1 float <Object of class S could not be converted to float>1.0 bool true string 's' array []0 object S
+q: int <Object of class Q could not be converted to int>1 float <Object of class Q could not be converted to float>1.0 bool true string Object of class Q could not be converted to string array ["\u0000P\u0000a","\u0000*\u0000b","c","\u0000P\u0000u","\u0000Q\u0000a","\u0000Q\u0000z","e"]7 object Q
+std: int <Object of class stdClass could not be converted to int>1 float <Object of class stdClass could not be converted to float>1.0 bool true string Object of class stdClass could not be converted to string array ["a",5]2 object stdClass
+closure: int <Object of class Closure could not be converted to int>1 float <Object of class Closure could not be converted to float>1.0 bool true string Object of class Closure could not be converted to string array [0]1 object Closure
+refs: int 0 float 0.0 bool true string 'ref' array [0]1 object stdClass
+refa: int 1 float 1.0 bool true string <Array to string conversion>'Array' array [0,1]2 object stdClass
+[1 gone]1|0|aref|42
+<Array to string conversion>[2 gone]Array
+[3 gone]2
+[3 gone]1|
+from the destructor before
+<Undefined variable $no>''<Undefined variable $no>0<Undefined variable $no>array()<Undefined variable $no>0.0
+5x5
+78
+23
+1012100010.1
+~P~a=1 ~*~b=2 c=3 ~P~u= 
+~P~a=1 ~*~b=2 c=3 ~P~u= ~Q~a=4 ~Q~z=5 e=6 
+{"x":1,"y":[1],"z":3}{"x":2,"y":[1,2]}
+{"x":1,"3":2}{"x":9,"3":3}
+8
+1.2346

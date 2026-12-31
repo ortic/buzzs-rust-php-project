@@ -175,6 +175,7 @@ mod php_cli_tests {
     mod long_class_name_memory;
     mod made_objects;
     mod magic_lets_go;
+    mod ordinary_statements;
     mod memory_size_classes;
     mod multibyte;
     mod named_arguments_callbacks;
