@@ -7393,10 +7393,18 @@ unsafe fn unset_dim_after_throw(
         } else {
             d
         };
+        // (The array itself is not held: it would be copied.)
+        let native = container
+            .as_object()
+            .filter(|o| vm.instance_of(o, b"arrayaccess"))
+            .and_then(|o| Some((o.clone(), crate::ext::hooks_of(o)?.unset_dimension?)));
         drop(container);
         // (Diagnostics raised meanwhile reach no handler and are not shown.)
         let r = if skip {
             Ok(Value::Null)
+        } else if let Some((o, f)) = native {
+            // (One that leaves it to `offsetUnset()`: that isn't called.)
+            vm.with_diagnostics_lost(|vm| f(vm, &o, &d).map(|_| Value::Null))
         } else {
             let seg = crate::place::RSeg::Dim(d);
             vm.with_diagnostics_lost(|vm| {
@@ -8890,6 +8898,7 @@ unsafe fn zend_isset_isempty_static_prop_slow<const SB: u8>(
 /// property found for writing, then `OP_DATA`'s value assigned (or the
 /// operation with it).
 #[inline(always)]
+#[allow(clippy::cast_ptr_alignment)] // run-time cache slots are 8-byte words
 unsafe fn zend_assign_static_prop_handler<const T3: u8, const OP: bool, const CLS: u8>(
     vm: &mut Vm,
     ex: *mut ExecuteData,
@@ -8898,7 +8907,6 @@ unsafe fn zend_assign_static_prop_handler<const T3: u8, const OP: bool, const CL
     // SAFETY: the op's operands, its `OP_DATA`'s, and the cache slots.
     unsafe {
         // `SAVE_OPLINE()`.
-#[allow(clippy::cast_ptr_alignment)] // run-time cache slots are 8-byte words
         (*ex).opline = opline.cast();
         // The cached cell's common case: an uncounted value replaced by a
         // defined one that is not a reference, the result unused.
@@ -20444,35 +20452,6 @@ unsafe fn concat_slow<const T1: u8, const T2: u8>(
     opline: *const ZendOp,
     op1: *mut Value,
     op2: *mut Value,
-/// [`concat_two_ops`] as the ops do it: [`concat_strings`] of each.
-///
-/// # Safety
-/// `op1` and `op2` are the operands of `opline`, `op3` the second one of the
-/// op behind it (which [`concat_goes_on`]), all of them strings.
-#[inline(never)]
-unsafe fn concat_both_steps<const T1: u8, const T2: u8>(
-    ex: *mut ExecuteData,
-    opline: *const ZendOp,
-    op1: *mut Value,
-    op2: *mut Value,
-    op3: *mut Value,
-) -> *const ZendOp {
-    // SAFETY: the caller's. The first op's result is the second one's
-    // temporary, of which it takes the string.
-    unsafe {
-        let q = opline.add(1);
-        let made = ex_var(ex, (*opline).result);
-        let done = concat_strings::<T1, T2>(ex, opline, op1, op2).is_some()
-            && if (*q).op2_type == IS_CONST {
-                concat_strings::<IS_TMP_VAR, IS_CONST>(ex, q, made, op3).is_some()
-            } else {
-                concat_strings::<IS_TMP_VAR, IS_CV>(ex, q, made, op3).is_some()
-            };
-        debug_assert!(done, "three strings");
-        q.add(1)
-    }
-}
-
 ) -> Body {
     // SAFETY: the op's operands and result slot.
     unsafe {
