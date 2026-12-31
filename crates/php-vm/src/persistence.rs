@@ -248,7 +248,7 @@ impl ImageBuilder {
             held_by: std::cell::Cell::default(),
             doc_comment: original.doc_comment.clone(),
             statics: crate::func::Statics::default(),
-            uses: original.uses.clone(),
+            uses: original.uses.to_vec().into(),
             class_name: original.class_name.clone(),
             attributes: self.attributes(&original.attributes).into(),
             hook_prop: original.hook_prop.clone(),
