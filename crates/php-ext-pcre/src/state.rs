@@ -496,7 +496,7 @@ fn compile_slow(vm: &mut Vm, pattern: &[u8], locale: Option<&[u8]>) -> VmResult<
     // The cache outlives the request (`pemalloc` in php-src): what a
     // compilation keeps is not part of `memory_get_usage()`.
     let (result, warnings) = with(|p| {
-        let r = php_memlimit::persistent(|| p.compile_with_locale(pattern, locale));
+        let r = php_memlimit::cached(|| p.compile_with_locale(pattern, locale));
         (r, p.take_warnings())
     });
     for w in warnings {

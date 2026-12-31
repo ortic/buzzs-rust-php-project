@@ -63,7 +63,7 @@
 //! ```
 
 pub use crate::code_unit::CodeUnit;
-pub use crate::compile::{compile, compile_in, Code, CompileError, Compiled};
+pub use crate::compile::{compile, compile_in, make_native_within, Code, CompileError, Compiled};
 pub use crate::consts::*;
 pub use crate::context::{CompileContext, ConvertContext, GuardFn, MatchContext, StackGuard};
 pub use crate::convert::{pattern_convert, ConvertError};

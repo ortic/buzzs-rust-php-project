@@ -289,6 +289,9 @@ same results, in less code:
   options that the plan has from the code. A pattern without captures makes
   no room for them. Test: `the_starts_of_a_plain_call_are_in_the_subject`,
   and `plain_searches_answer_as_the_interpreter` in pcre2-oxide-jit.
+- `make_native_within()` (`src/compile.rs`) names a function that runs what
+  makes a pattern's native code: that happens in a search, but the code lasts
+  as long as the pattern, and php-pcre allocates the two in different places.
 
 ## Tests
 

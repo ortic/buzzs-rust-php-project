@@ -118,6 +118,11 @@ pub fn copy_images() -> ImageCopies {
     })
 }
 
+/// Forgets the images no unit reads from any more.
+pub(crate) fn forget_images() {
+    IMAGES.with(|i| i.borrow_mut().retain(|i| i.strong_count() != 0));
+}
+
 impl ImageCopies {
     /// In the child: its units read from the copies from now on.
     pub fn adopt(self) {
@@ -151,7 +156,7 @@ impl SharedImage {
             if images.len() == images.capacity() {
                 images.retain(|i| i.strong_count() != 0);
             }
-            images.push(Rc::downgrade(&image));
+            php_memlimit::lasting(|| images.push(Rc::downgrade(&image)));
         });
         image
     }
@@ -279,13 +284,14 @@ impl Stored {
             // SAFETY: `find` gives what `share` made of the same bytes, which
             // stays as the image does.
             let block = block.and_then(|b| unsafe { OpBlock::shared(b) });
+            let kept = php_runtime::kept_array_count();
             let mut oa = graph::decode_op_array(&mut r, shared, block)?;
             r.expect_end()?;
             if let Some(memory) = blocks.filter(|_| !oa.block.is_shared()) {
                 if let Some(shared) = oa.block.share(image.place.generation, key, memory) {
                     let own = std::mem::replace(&mut oa.block, shared);
                     // SAFETY: nothing has seen the op array yet.
-                    unsafe { own.free() };
+                    unsafe { own.free(kept) };
                 }
             }
             oa.statics_of = statics_of;
@@ -451,7 +457,10 @@ impl OpArraySlot {
             Unasked::Made(oa) => oa,
             // (Not the request's memory: it stays with the kept unit.)
             Unasked::Stored(stored) => {
-                php_memlimit::persistent(|| stored.read().unwrap_or_else(|e| lost(&e)))
+                debug_assert!(!crate::Vm::is_preloading(), "preloading reads all");
+                crate::kept_heap::of_a_script(|| {
+                    php_memlimit::persistent(|| stored.read().unwrap_or_else(|e| lost(&e)))
+                })
             }
         };
         Some(&**self.made.get_or_init(|| oa))
@@ -569,12 +578,14 @@ impl Bodies {
     /// are the places of ([`super::encode_in_two`]).
     pub unsafe fn leave_unasked(self, place: Place) {
         // (They are the script cache's, not the request's.)
-        php_memlimit::persistent(|| {
-            // SAFETY: the caller's.
-            let image = unsafe { SharedImage::new(place) };
-            for (code, at, len) in self.0 {
-                code.zend.leave_unasked(&image, at, len);
-            }
+        crate::kept_heap::of_a_script(|| {
+            php_memlimit::persistent(|| {
+                // SAFETY: the caller's.
+                let image = unsafe { SharedImage::new(place) };
+                for (code, at, len) in self.0 {
+                    code.zend.leave_unasked(&image, at, len);
+                }
+            });
         });
     }
 }

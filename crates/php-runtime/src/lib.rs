@@ -53,6 +53,7 @@ pub mod sort;
 pub mod string;
 pub mod value;
 
+pub use array::{free_first_kept_arrays, free_kept_arrays, kept_array_bytes, kept_array_count};
 pub use array::{ArrayKey, FeStep, HashTable, IterId, KeyOwned, KeyRef, WeakZArray, ZArray};
 pub use error::{
     BinaryOp, CastTarget, CollectingContext, Diagnostic, ErrorLevel, ObjectDump, ObjectKind,

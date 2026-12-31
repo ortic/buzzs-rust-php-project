@@ -46,6 +46,12 @@ pub(crate) fn uncharged<R>(f: impl FnOnce() -> R) -> R {
     php_memlimit::persistent(|| php_memlimit::uncounted(f))
 }
 
+/// [`uncharged`] for what the thread keeps from one request to the next and
+/// makes when it is first needed.
+fn pooled<R>(f: impl FnOnce() -> R) -> R {
+    php_memlimit::cached(|| php_memlimit::uncounted(f))
+}
+
 /// An owned, compiled PCRE2 pattern.
 #[derive(Debug)]
 pub(crate) struct Code(raw::Code);
@@ -75,6 +81,7 @@ impl Code {
             .map(|code| {
                 // A pattern without native code (one that the generator does
                 // not cover, or `(*NO_JIT)`) stays on the interpreter.
+                raw::make_native_within(|make| pooled(make));
                 let _ = code.jit_when_hot();
                 Self(code)
             })
@@ -208,13 +215,13 @@ impl MatchData {
     fn with_capacity(pairs: usize) -> Option<Box<Self>> {
         let wanted = pairs.max(MIN_POOLED_PAIRS);
         let req = u32::try_from(wanted).unwrap_or(u32::MAX);
-        let md = uncharged(|| raw::MatchData::new_in(req, Heap))?;
+        let md = pooled(|| raw::MatchData::new_in(req, Heap))?;
         let capacity = md.ovector_count() as usize;
         if capacity < pairs {
             uncharged(|| drop(md));
             return None;
         }
-        Some(uncharged(|| {
+        Some(pooled(|| {
             Box::new(Self {
                 md,
                 pairs,

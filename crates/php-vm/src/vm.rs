@@ -140,9 +140,9 @@ impl DirectLoader {
         if self.scope != 0 {
             // (Emptied with the run-time cache, once a request.)
             // SAFETY: the caller's.
-            let at = unsafe { &(*self.oa).scope_ptr };
-            match at.get() {
-                0 => at.set(self.scope),
+            let oa = unsafe { &*self.oa };
+            match oa.state().scope() {
+                0 => oa.own_state().set_scope(self.scope),
                 same if same == self.scope => {}
                 _ => return None,
             }
@@ -663,7 +663,7 @@ impl CallBufs {
             pool.truncate(target_len);
             for v in pool.iter_mut() {
                 v.clear();
-                if v.capacity() > cap * 4 {
+                if v.capacity() > cap * 4 || php_memlimit::is_of_requests(v) {
                     *v = Vec::with_capacity(cap);
                 }
             }
@@ -678,12 +678,14 @@ impl CallBufs {
         self.lent_values.clear();
         if self.lent_values.capacity() > ZPP_BUF_CAP * 4
             || self.lent_values.capacity() < ZPP_BUF_CAP
+            || php_memlimit::is_of_requests(&self.lent_values)
         {
             self.lent_values = Vec::with_capacity(ZPP_BUF_CAP);
         }
         self.lent_passed.clear();
         if self.lent_passed.capacity() > ZPP_BUF_CAP * 4
             || self.lent_passed.capacity() < ZPP_BUF_CAP
+            || php_memlimit::is_of_requests(&self.lent_passed)
         {
             self.lent_passed = Vec::with_capacity(ZPP_BUF_CAP);
         }
@@ -782,7 +784,7 @@ impl CallBufs {
     #[cold]
     #[inline(never)]
     fn new_args() -> Box<crate::func::Args> {
-        php_memlimit::persistent(|| {
+        php_memlimit::cached(|| {
             Box::new(crate::func::Args {
                 values: crate::func::ArgValues::with_capacity(8),
                 passed: crate::func::ArgPassed::with_capacity(8),
@@ -795,7 +797,7 @@ impl CallBufs {
     #[cold]
     #[inline(never)]
     fn drop_args(a: Box<crate::func::Args>) {
-        php_memlimit::persistent(|| drop(a));
+        php_memlimit::cached(|| drop(a));
     }
 
     /// An empty value vector for a builtin's [`crate::func::Args`]: the
@@ -4833,7 +4835,7 @@ pub struct Vm {
     /// its own, as C runs it), for `get_active_function_name()` and its
     /// arguments in an error's origin ([`Vm::running_bare_icall`]).
     pub(crate) zend_bare_icall: BareIcall,
-    /// Current request epoch for `OpArray::cache_epoch` checks (mirrors
+    /// Current request epoch for `RequestState::epoch` checks (mirrors
     /// `REQUEST_EPOCH` without a TLS read on every `ZEND_DO_UCALL`).
     pub(crate) cache_epoch: usize,
     /// The last class `class_exists()` found by name

@@ -428,6 +428,11 @@ pub fn sync_settings(vm: &Vm) {
     if hit {
         return;
     }
+    php_memlimit::with_script(|| read_settings(vm, generation));
+}
+
+/// The rest of [`sync_settings`]: both copies last until a value changes.
+fn read_settings(vm: &Vm, generation: u64) {
     let get = |n: &str| vm.ini_string(n).unwrap_or_default();
     let snap = state::Settings {
         include_path: get("include_path"),

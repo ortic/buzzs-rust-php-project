@@ -1470,6 +1470,8 @@ fn worker(cfg: &Config, m: &master::Master, pi: usize, slot: usize, id: &Ident) 
         if os::soft_quit() {
             break;
         }
+        drop((done, c));
+        request::request_memory_ends(&mut conn);
     }
     master::EXIT_OK
 }

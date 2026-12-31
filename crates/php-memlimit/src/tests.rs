@@ -983,10 +983,10 @@ fn owner_small_blocks_come_from_the_heap() {
     assert!(is_heap_block(large.p), "large blocks: whole pages");
     assert_eq!(large.p.addr() % PAGE_SIZE, 0);
     // SAFETY: non-zero size.
-    let wide = unsafe { a.alloc(Layout::from_size_align(64, 64).expect("layout")) };
+    let wide = unsafe { a.alloc(Layout::from_size_align(64, 128).expect("layout")) };
     assert!(!is_heap_block(wide), "over-aligned: the inner allocator");
     // SAFETY: allocated just above with this layout.
-    unsafe { a.dealloc(wide, Layout::from_size_align(64, 64).expect("layout")) };
+    unsafe { a.dealloc(wide, Layout::from_size_align(64, 128).expect("layout")) };
     // Charged by size class: 20 bytes take the 24-byte bin, 3073 a page.
     assert_eq!(a.stats().current, 24 + 24 + PAGE_SIZE);
     // A block allocated before binding goes back to the inner allocator.
@@ -1624,25 +1624,26 @@ fn a_request_started_while_observed_keeps_its_frees_reported() {
 }
 
 #[test]
-fn sixteen_aligned_requests_of_odd_sizes_are_served_aligned() {
+fn aligned_requests_of_odd_sizes_are_served_aligned() {
     let a = CountingAlloc::new(System);
     assert!(a.bind_to_current_thread());
     let mut live = Vec::new();
-    for size in [1usize, 17, 33, 100, 1000, 3057, 3072] {
-        let layout = Layout::from_size_align(size, 16).expect("layout");
+    let sizes = [1usize, 17, 33, 100, 320, 1000, 1120, 3057, 3072];
+    for (size, align) in sizes.iter().flat_map(|&s| [(s, 16), (s, 32), (s, 64)]) {
+        let layout = Layout::from_size_align(size, align).expect("layout");
         // SAFETY: non-zero size.
         let p = unsafe { a.alloc(layout) };
         assert!(!p.is_null() && is_heap_block(p), "{size}");
-        assert_eq!(p.addr() % 16, 0, "{size}");
+        assert_eq!(p.addr() % align, 0, "{size}/{align}");
         // SAFETY: `p` holds `size` bytes.
         unsafe { ptr::write_bytes(p, 0xee, size) };
         live.push((p, layout));
     }
-    // 3073 bytes at 16 is past the last bin: whole pages; 8 bytes at 32 is
+    // 3073 bytes at 16 is past the last bin: whole pages; 8 bytes at 128 is
     // over-aligned.
     for (layout, heap) in [
         (Layout::from_size_align(3073, 16).expect("layout"), true),
-        (Layout::from_size_align(8, 32).expect("layout"), false),
+        (Layout::from_size_align(8, 128).expect("layout"), false),
         (Layout::from_size_align(8192, 8192).expect("layout"), false),
     ] {
         // SAFETY: non-zero size.
@@ -1770,28 +1771,33 @@ fn request_end_collects_the_heap_of_a_request_bound_thread() {
 
 #[test]
 fn what_loading_took_goes_back_however_little() {
-    // A worker whose scripts took and freed less than a chunk: once the
-    // scripts are loaded the pages are free for blocks of every size.
+    // A worker whose scripts took and freed too little for the end of the
+    // request to look at the blocks beside one in use: once the scripts are
+    // loaded the pages are free for blocks of every size.
     let a = CountingAlloc::new(System);
     assert!(a.bind_to_current_thread());
     let stays = alloc(&a, 3072);
     let before = a.heap_used_pages();
-    let blocks: Vec<Block<'_>> = (0..200).map(|_| alloc(&a, 3072)).collect();
+    let blocks: Vec<Block<'_>> = (0..60).map(|_| alloc(&a, 3072)).collect();
     let loaded = a.heap_used_pages();
-    assert!(loaded > before + 100 && a.heap_chunks() == 1);
+    assert!(loaded > before + 40 && a.heap_chunks() == 1);
     drop(blocks);
     a.collect_at_request_end(false);
     assert_eq!(a.heap_used_pages(), loaded, "the next request's");
     std::thread::scope(|s| {
-        s.spawn(|| a.settle());
+        s.spawn(|| (a.settle_requests(), assert!(!a.settle(true))));
     });
     assert_eq!(
         a.heap_used_pages(),
         loaded,
         "only the heap's owner settles it"
     );
-    a.settle();
+    // (The heap of the scripts, asked at the end of every request, waits for
+    // more than that, unless some were loaded.)
+    assert!(!a.settle(false));
+    a.settle_requests();
     assert_eq!(a.heap_used_pages(), before);
+    assert!(a.settle(true));
     drop(stays);
     a.unbind_current_thread();
 }
@@ -2275,11 +2281,13 @@ fn charge_is_zend_size_at_the_size_the_heap_serves() {
         for align in [1, 2, 4, 8] {
             assert_eq!(charge(size, align), zend_size(size), "{size}/{align}");
         }
-        // 16-aligned requests are served (and charged) at their size
-        // rounded up to 16; over-aligned ones come from the inner
-        // allocator and are charged their size's class.
-        assert_eq!(charge(size, 16), zend_size(size.next_multiple_of(16)));
-        assert_eq!(charge(size, 64), zend_size(size));
+        // Requests aligned to 16, 32 or 64 are served (and charged) at
+        // their size rounded up to that; over-aligned ones come from the
+        // inner allocator and are charged their size's class.
+        for align in [16, 32, 64] {
+            assert_eq!(charge(size, align), zend_size(size.next_multiple_of(align)));
+        }
+        assert_eq!(charge(size, 128), zend_size(size));
         let layout = Layout::from_size_align(size, 8).expect("layout");
         match small_layout_info(layout) {
             Some(info) => {

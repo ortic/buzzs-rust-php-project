@@ -2700,6 +2700,7 @@ name = "php-ext-session"
 version = "0.1.0"
 dependencies = [
  "php-ext-streams",
+ "php-memlimit",
  "php-runtime",
  "php-session",
  "php-stdstr",
@@ -2824,6 +2825,7 @@ name = "php-ext-streams"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "php-memlimit",
  "php-runtime",
  "php-stdstr",
  "php-streams",

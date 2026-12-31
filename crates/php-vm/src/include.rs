@@ -605,7 +605,7 @@ impl Vm {
             if l.0 != generation {
                 let path = self.ini.get("include_path").unwrap_or_default();
                 if path != l.1.as_slice() {
-                    l.1 = path.to_vec();
+                    php_memlimit::with_script(|| l.1 = path.to_vec());
                     l.2 = path.windows(3).any(|w| w == b"://");
                 }
                 l.0 = generation;
@@ -686,6 +686,11 @@ impl Vm {
     /// Built once per request and rebuilt only when internal or deprecated
     /// constants are added or removed.
     pub(crate) fn ct_constants(&mut self) -> CtConstants {
+        // (The VM's, not of the script being compiled.)
+        php_memlimit::lasting(|| self.ct_constants_here())
+    }
+
+    fn ct_constants_here(&mut self) -> CtConstants {
         let key = (
             self.constants.version(),
             self.deprecated_constants.version(),
@@ -845,7 +850,8 @@ impl Vm {
         }
         // (What the compile leaves allocated is what keeping its unit costs.)
         let usage_before = reuse.then(php_memlimit::usage);
-        let parsed = self.parse_source(&src, is_eval, skip_shebang);
+        // (The tree is the request's, though the script may be kept.)
+        let parsed = php_memlimit::as_request(|| self.parse_source(&src, is_eval, skip_shebang));
         let program = match parsed {
             Ok(p) => p,
             Err(e) => {
@@ -1047,7 +1053,7 @@ impl Vm {
             // scope (`Vm::units`): hand the strings its compilation interned
             // to the permanent table before anything can free them.
             ZStr::permanentize_literals(gen);
-            self.units.push(unit.clone());
+            php_memlimit::lasting(|| self.units.push(unit.clone()));
         }
         if let (Some(src), Some(lookups)) = (kept_src, lookups) {
             let compiled = usage_before.map_or(0, |u| php_memlimit::usage().saturating_sub(u));
@@ -3178,7 +3184,9 @@ impl Vm {
         }
         let p = match parsed {
             Some(p) => p,
-            None => Rc::new(self.parse_source(src, is_eval, !is_eval).ok()?),
+            None => Rc::new(
+                php_memlimit::as_request(|| self.parse_source(src, is_eval, !is_eval)).ok()?,
+            ),
         };
         // opcache's DFA pass with its dead code elimination (passes 6 and
         // 14): what it removes that a script can see.
@@ -5177,7 +5185,7 @@ fn include_name(kind: IncludeKind) -> &'static str {
 /// the request's: `memory_get_usage()` does not count them. Not to be
 /// nested: what the inner one allocates would be left out twice.
 pub fn beyond_request<R>(f: impl FnOnce() -> R) -> R {
-    php_memlimit::persistent(f)
+    php_memlimit::cached(f)
 }
 
 fn declares_anything(unit: &CompiledUnit) -> bool {

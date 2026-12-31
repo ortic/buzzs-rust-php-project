@@ -68,6 +68,15 @@ fn request_ini(vm: &Vm) -> Rc<RequestIni> {
             return c;
         }
     }
+    php_memlimit::cached(|| {
+        REQUEST_INI.with(|r| drop(r.take()));
+        let c = Rc::new(read_request_ini(vm, generation));
+        REQUEST_INI.with(|r| *r.borrow_mut() = Some(Rc::clone(&c)));
+        c
+    })
+}
+
+fn read_request_ini(vm: &Vm, generation: u64) -> RequestIni {
     let settings = input_settings(vm);
     let filter = default_filter(vm);
     let default_fast = filter.is_none() && settings.arg_separator_input == b"&";
@@ -80,19 +89,15 @@ fn request_ini(vm: &Vm) -> Rc<RequestIni> {
             default_fast,
         });
     });
-    let c = php_memlimit::persistent(|| {
-        Rc::new(RequestIni {
-            generation,
-            settings,
-            filter,
-            separator_output: match vm.ini.get("arg_separator.output") {
-                Some(v) if !v.is_empty() => v.to_vec(),
-                _ => b"&".to_vec(),
-            },
-        })
-    });
-    REQUEST_INI.with(|r| *r.borrow_mut() = Some(Rc::clone(&c)));
-    c
+    RequestIni {
+        generation,
+        settings,
+        filter,
+        separator_output: match vm.ini.get("arg_separator.output") {
+            Some(v) if !v.is_empty() => v.to_vec(),
+            _ => b"&".to_vec(),
+        },
+    }
 }
 
 /// `E_COMPILE_WARNING`.

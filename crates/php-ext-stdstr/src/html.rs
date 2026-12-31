@@ -22,7 +22,7 @@ thread_local! {
     /// for: php-src reads `PG(internal_encoding)` and `SG(default_charset)`
     /// from globals, where reading both settings here copied each into a
     /// new vector on every call. Process memory, like the INI values it
-    /// mirrors (`php_memlimit::persistent`).
+    /// mirrors (`php_memlimit::cached`).
     static DEFAULT_HINT: RefCell<(u64, Option<Rc<[u8]>>)> = const { RefCell::new((u64::MAX, None)) };
 }
 
@@ -44,7 +44,7 @@ fn charset_hint(vm: &Vm, arg: Option<&ZStr>) -> Option<Rc<[u8]>> {
                 vm.ini.get("internal_encoding"),
                 vm.ini.get("default_charset"),
             );
-            php_memlimit::persistent(|| {
+            php_memlimit::cached(|| {
                 *c = (generation, hint.map(Rc::from));
             });
         }

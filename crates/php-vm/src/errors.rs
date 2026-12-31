@@ -722,9 +722,20 @@ impl Vm {
     }
 
     /// Reports an error (binary-safe message) at a given location.
-    #[allow(clippy::too_many_lines)]
     #[cold]
     pub fn error_at_bytes(
+        &mut self,
+        level: i64,
+        msg: &[u8],
+        file: &ZStr,
+        line: u32,
+    ) -> VmResult<()> {
+        // (Compiling or linking a script that is kept may report one.)
+        php_memlimit::lasting(|| self.error_at_bytes_here(level, msg, file, line))
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn error_at_bytes_here(
         &mut self,
         level: i64,
         msg: &[u8],

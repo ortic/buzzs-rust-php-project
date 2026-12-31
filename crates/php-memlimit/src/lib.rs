@@ -47,9 +47,20 @@ mod counting;
 mod heap;
 mod huge_map;
 mod huge_pages;
+mod kept;
 mod limit;
+#[cfg(all(debug_assertions, target_os = "linux"))]
+mod of_scripts;
+#[cfg(all(debug_assertions, target_os = "linux"))]
+mod sealed;
 mod threads;
 
+#[cfg(debug_assertions)]
+pub use kept::tell_left_of_requests;
+pub use kept::{
+    as_request, cached, in_kept, is_of_requests, kept, kept_compile, kept_restart, kept_usage,
+    lasting, left_of_scripts, with_script,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use mimalloc::MiMalloc;
 #[cfg(debug_assertions)]
@@ -315,28 +326,74 @@ pub fn request_end() {
 /// unmaps a huge block when it is freed.)
 ///
 /// After requests that [loaded scripts](note_loading), the first that did not
-/// gives back what loading took.
+/// gives back what loading took. The later ones give back what became free in
+/// the kept heap, once that is much.
 pub fn collect_at_request_end() {
-    let settled = LOADING.with(|l| {
+    let (settled, loads) = LOADING.with(|l| {
         let n = l.get();
-        if n > 0 {
-            l.set(n - 1);
-        }
-        n == 1
+        l.set(n.saturating_sub(1));
+        (n == 1, n > 1)
     });
     let mut collect = LARGE.with(|l| l.replace(false));
+    collect |= current().collect_at_request_end(collect);
+    #[cfg(debug_assertions)]
+    kept::tell_left();
+    if LASTING.with(|l| l.take_over(settled, current().small_blocks())) {
+        kept::adopt_what_lasts();
+    }
+    if !loads {
+        collect |= kept::settle(settled);
+    }
     if settled {
-        current().settle();
+        current().settle_requests();
         collect = true;
-    } else {
-        collect |= current().collect_at_request_end(collect);
     }
     if collect {
         current().inner().collect();
     }
 }
 
+/// When the kept heap takes over what requests leave in use
+/// ([`kept::adopt_what_lasts`]).
+struct Lasting {
+    /// Requests that ended with blocks in use since the last time.
+    ended: std::cell::Cell<u32>,
+    /// How many of them make it due.
+    due: std::cell::Cell<u32>,
+}
+
+/// The first time comes after this many requests, and does again once one has
+/// left nothing.
+const DUE: u32 = 8;
+
+impl Lasting {
+    /// A request ended with `blocks` in use; `settled` as in
+    /// [`collect_at_request_end`]. Each time takes the requests' chunks away
+    /// from them, so it waits eight times as long after each one that new
+    /// scripts are not the reason for: a cache that has another entry after
+    /// every request keeps some blocks in use always.
+    fn take_over(&self, settled: bool, blocks: usize) -> bool {
+        if blocks == 0 {
+            self.due.set(DUE);
+            return false;
+        }
+        let ended = self.ended.get().saturating_add(1);
+        let due = ended >= self.due.get();
+        self.ended.set(if settled || due { 0 } else { ended });
+        if due && !settled {
+            self.due.set(self.due.get().saturating_mul(8));
+        }
+        settled || due
+    }
+}
+
 thread_local! {
+    static LASTING: Lasting = const {
+        Lasting {
+            ended: std::cell::Cell::new(0),
+            due: std::cell::Cell::new(DUE),
+        }
+    };
     /// 2 in a request that loaded scripts, 1 in the next.
     static LOADING: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
     /// See [`note_large_freed`].

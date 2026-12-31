@@ -1149,6 +1149,7 @@ thread_local! {
 pub fn all_encodings_cached() -> ZArray {
     ALL_ENCODINGS.with(|c| {
         c.get_or_init(|| {
+            debug_assert!(!php_memlimit::in_kept(), "the list outlives the scripts");
             php_memlimit::persistent(|| {
                 let raw = ZArray::from_values(
                     php_mbstring::state::mb_list_encodings()
@@ -1180,6 +1181,7 @@ pub(crate) fn mb_encoding_aliases_cached(name: &ZStr) -> Option<ZArray> {
         return Some(hit);
     }
     let aliases = state(None, |st| st.encoding_aliases(bytes))?;
+    debug_assert!(!php_memlimit::in_kept(), "the list outlives the scripts");
     let arr = php_memlimit::persistent(|| {
         let raw = ZArray::from_list_sized(
             aliases.len(),

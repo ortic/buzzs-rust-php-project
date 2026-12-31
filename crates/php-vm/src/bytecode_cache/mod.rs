@@ -90,9 +90,14 @@ pub fn encode_in_two(prefix: &[u8], unit: &CompiledUnit) -> EResult<Encoded> {
     // The functions are read from it one by one, when it is too late for an
     // error ([`body`]).
     #[cfg(debug_assertions)]
-    php_memlimit::persistent(|| {
-        let back = decode(&image.concat()[prefix.len()..]);
-        assert!(back.is_ok(), "{}: {back:?}", unit.main.code.filename);
+    crate::kept_heap::of_a_script(|| {
+        php_memlimit::persistent(|| {
+            let arrays = php_runtime::kept_array_count();
+            let back = decode(&image.concat()[prefix.len()..]);
+            assert!(back.is_ok(), "{}: {back:?}", unit.main.code.filename);
+            // SAFETY: the unit that has them is dropped here.
+            unsafe { php_runtime::free_kept_arrays(arrays) };
+        });
     });
     Ok(Encoded { image, bodies })
 }

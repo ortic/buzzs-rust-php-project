@@ -89,6 +89,12 @@ pub fn shutdown(_vm: &mut Vm) {
     }
 }
 
+/// The end of the request's code: nothing asks for its objects any more. Kept
+/// for the next request, the list would hold the block of each of them.
+pub fn forget(_vm: &mut Vm) {
+    STATES.with(|s| drop(s.take()));
+}
+
 /// `spl_filesystem_object_destroy_object` (the `dtor_obj` of the
 /// `SplFileInfo` family, after any `__destruct`): the directory or file
 /// stream is closed when the object is released or destructed at

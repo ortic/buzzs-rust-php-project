@@ -141,6 +141,12 @@ thread_local! {
 /// `php_basic_early_rinit()` / `PHP_RINIT(basic)`: discard contexts left
 /// behind by a bailout before any request hooks can deserialize sessions.
 fn request_startup(_vm: &mut Vm) {
+    forget();
+}
+
+/// Drops the contexts, so that no block of theirs outlives the request
+/// ([`Vm::request_reset`]).
+pub(crate) fn forget() {
     LOCK.with(|l| l.set(0));
     let ser = SER.with(|s| std::mem::take(&mut *s.borrow_mut()));
     let unser = UNSER.with(|s| std::mem::take(&mut *s.borrow_mut()));
@@ -163,7 +169,8 @@ fn request_startup(_vm: &mut Vm) {
 /// `serialize()` kept) goes with the request, as php-src frees them with
 /// the request's memory. The contexts themselves stay until the next
 /// request's startup clears them ([`request_startup`]), where php-src
-/// clears `BG(serialize)` and `BG(unserialize)`; kept, those objects
+/// clears `BG(serialize)` and `BG(unserialize)`, or the VM is made ready
+/// for it ([`forget`]); kept, those objects
 /// would outlive the request, and a later request would get their
 /// handles back while its own objects have them.
 fn request_shutdown(_vm: &mut Vm) {

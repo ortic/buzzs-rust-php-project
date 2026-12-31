@@ -9,7 +9,7 @@
 //! What lies in the segment goes with a restart of the cache. No process waits
 //! for another there: a restart waits for the requests that run, and each
 //! process gives up what it has of those functions before its next request
-//! runs code ([`crate::Vm::forget_shared_functions`]). Until then its handles
+//! runs code ([`crate::Vm::give_up_scripts`]). Until then its handles
 //! point to memory that may be another script's; dropping them does not look
 //! there ([`crate::func::Handle`]).
 
@@ -111,7 +111,7 @@ pub(super) fn lease(image: &Rc<SharedImage>) -> Rc<Lease> {
 pub(crate) fn op_array(f: &UserFunction) -> Option<&OpArray> {
     let there = f.code.zend.in_image()?;
     // (Not the request's memory.)
-    let own = php_memlimit::persistent(|| {
+    let own = crate::kept_heap::of_a_script(|| {
         let known = IMAGES.with(|i| i.borrow().get(&there.image).map(|k| k.image.clone()));
         let stored = Stored {
             image: known.unwrap_or_else(|| lost(&DecodeError("no unit has it"))),

@@ -130,7 +130,7 @@ impl LocaleState {
             reset_lc_ctype();
             self.ctype_string = None;
             self.locale_changed = false;
-            self.chosen.clear();
+            self.chosen = Vec::new();
         }
     }
 

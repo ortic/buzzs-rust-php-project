@@ -193,18 +193,8 @@ impl crate::Vm {
 }
 
 impl crate::Vm {
-    /// Forgets the functions that lie in the script cache's segment, before a
-    /// request runs code after a restart: they are other scripts' by now. The
-    /// units that had them are gone already.
-    pub fn forget_shared_functions(&mut self) {
-        crate::classlink::drop_links_of_no_script();
-        crate::bytecode_cache::for_all::give_up();
-        self.forget_name_addresses();
-        self.kept_caches.start_over();
-    }
-
-    /// The same for the functions of units that went for another reason (a
-    /// script that changed). For the start of a request.
+    /// Forgets the functions of units that went (a script that changed), but
+    /// for a restart: [`Vm::give_up_scripts`]. For the start of a request.
     pub(crate) fn forget_functions_of_gone_units(&mut self) {
         if crate::bytecode_cache::for_all::sweep() {
             self.forget_name_addresses();

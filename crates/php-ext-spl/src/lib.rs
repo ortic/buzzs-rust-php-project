@@ -43,6 +43,10 @@ impl Extension for Spl {
         // resources; it was registered earlier, and the hooks run in
         // reverse): see `files::shutdown`.
         m.on_close_resources(files::shutdown);
+        m.on_post_deactivate(|vm| {
+            files::forget(vm);
+            host::reset_request();
+        });
         m.on_request_shutdown(|_| php_spl::functions::forget_autoloaders());
         // `PHP_RINIT(spl)`: the autoloader registry is the request's (a
         // server process runs many requests on one thread).

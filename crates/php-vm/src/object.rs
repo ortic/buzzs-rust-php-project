@@ -1877,7 +1877,7 @@ pub fn reset_store() {
         s.no_reuse = false;
         s.followers.clear();
     });
-    PENDING.with(|p| p.borrow_mut().clear());
+    PENDING.with(|p| drop(p.take()));
     HAS_PENDING.with(|p| p.set(false));
     PENDING_SEQ.with(|p| p.set(0));
     DESTRUCTORS_ENABLED.with(|d| d.set(true));

@@ -28,7 +28,7 @@ pub fn compiled_regex_cache(
     // The cache outlives the request (`pemalloc` in php-src): what a
     // compilation keeps is not part of `memory_get_usage()`.
     let (result, warnings) = state::with(|p| {
-        let r = php_memlimit::persistent(|| p.compile_with_locale(pattern, locale.as_deref()));
+        let r = php_memlimit::cached(|| p.compile_with_locale(pattern, locale.as_deref()));
         (r, p.take_warnings())
     });
     match result {

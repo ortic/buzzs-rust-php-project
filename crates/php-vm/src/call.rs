@@ -4453,7 +4453,11 @@ impl Vm {
                     if hook_scope.is_some() {
                         crate::zend_execute::fresh_run_time_cache(&*oa);
                     }
-                    let was = hook_scope.map(|s| (*oa).scope_ptr.replace(s));
+                    let own = (*oa).own_state();
+                    let was = own.scope();
+                    if let Some(s) = hook_scope {
+                        own.set_scope(s);
+                    }
                     let r = crate::zend_execute::call_function_named(
                         self,
                         &*oa,
@@ -4464,8 +4468,8 @@ impl Vm {
                         named,
                         closure,
                     );
-                    if let Some(was) = was {
-                        (*oa).scope_ptr.set(was);
+                    if hook_scope.is_some() {
+                        own.set_scope(was);
                     }
                     r
                 };
@@ -5269,8 +5273,8 @@ impl Vm {
             return None;
         }
         let scope = m.scope.as_ptr() as usize;
-        match oa.scope_ptr.get() {
-            0 => oa.scope_ptr.set(scope),
+        match oa.state().scope() {
+            0 => oa.own_state().set_scope(scope),
             s if s == scope => {}
             _ => return None,
         }

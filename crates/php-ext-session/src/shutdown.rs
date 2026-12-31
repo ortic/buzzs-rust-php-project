@@ -55,7 +55,8 @@ pub(crate) fn request_shutdown(vm: &mut Vm) {
     let bailouts = vm.bailouts;
     let err = with_host(vm, |h| {
         let r = php_session::request_shutdown(h);
-        php_session::ini::deactivate(h);
+        // (The values a session starts with last until the next change.)
+        php_memlimit::with_script(|| php_session::ini::deactivate(h));
         // The next request's body is parsed before its `RINIT`, with
         // `PG(modules_activated)` off (a VM that serves several requests:
         // mod_php).

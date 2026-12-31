@@ -150,7 +150,7 @@ fn input_settings(vm: &Vm) -> Rc<InputSettings> {
         if let Some((_, settings)) = r.as_ref().filter(|(g, _)| *g == generation) {
             return settings.clone();
         }
-        let settings = php_memlimit::persistent(|| {
+        let settings = php_memlimit::cached(|| {
             let sep = ini_bytes(vm, "arg_separator.input");
             Rc::new(InputSettings {
                 arg_separator_input: if sep.is_empty() { b"&".to_vec() } else { sep },
@@ -217,7 +217,7 @@ struct CgiLazy {
 /// freed with the request (php-src builds them only when asked).
 pub(crate) fn drop_armed() {
     ARMED.with(|a| *a.borrow_mut() = [None, None, None]);
-    REQUEST_ORDER.with(|o| o.borrow_mut().clear());
+    REQUEST_ORDER.with(|o| drop(o.take()));
     CGI_LAZY.with(|l| *l.borrow_mut() = None);
 }
 
@@ -900,9 +900,9 @@ thread_local! {
 }
 
 /// `php_import_environment_variables()`: the process environment, built once
-/// and shared copy-on-write until it changes. The kept copy lives in
-/// "persistent" memory, as `environ` does: it does not show in
-/// `memory_get_usage()`.
+/// and shared copy-on-write until it changes. It is a cache of the thread
+/// ([`php_memlimit::cached`]), as `environ` is no memory of the request: it does
+/// not show in `memory_get_usage()`.
 fn process_env() -> ZArray {
     // Read before building: a change made meanwhile leaves the kept copy
     // under the older count, so the next request builds again.
@@ -912,7 +912,10 @@ fn process_env() -> ZArray {
         if let Some(k) = kept.as_ref().filter(|k| k.generation == generation) {
             return k.array.clone();
         }
-        let array = php_memlimit::persistent(php_stdmisc::system::getenv_all);
+        let array = php_memlimit::cached(|| {
+            *kept = None;
+            php_stdmisc::system::getenv_all()
+        });
         *kept = Some(EnvArray {
             generation,
             array: array.clone(),

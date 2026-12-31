@@ -559,11 +559,13 @@ fn run(argv: &[Vec<u8>]) -> i32 {
                     start = std::time::Instant::now();
                 }
                 request::keep_worker_vm(Rc::new(sapi_ini(&cfg)), prepared);
+                request::request_memory_ends(&mut None);
                 continue;
             }
             repeats -= 1;
             if repeats > 0 {
                 request::keep_worker_vm(Rc::new(sapi_ini(&cfg)), prepared);
+                request::request_memory_ends(&mut None);
                 continue;
             }
         }
@@ -810,6 +812,8 @@ fn fastcgi_main(
             }
             break;
         }
+        drop(c);
+        request::request_memory_ends(&mut conn);
     }
     exit_status
 }

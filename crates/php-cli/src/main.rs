@@ -139,6 +139,15 @@ fn main() {
         // SAFETY: first statement in `main()`, single-threaded process.
         unsafe { std::env::remove_var("PHP_MULTICALL_MODE") };
     }
+    // (Before the dispatch: php-cgi and php-fpm are asked the same way.)
+    #[cfg(debug_assertions)]
+    if std::env::var_os("BUZZS_POISON_FREED").is_some() {
+        php_memlimit::poison_freed();
+    }
+    #[cfg(debug_assertions)]
+    if let Some(file) = std::env::var_os("BUZZS_LEFT_OF_REQUESTS") {
+        php_memlimit::tell_left_of_requests(file.into());
+    }
     let dispatch = env_mode.or_else(|| std::env::args_os().next());
     if let Some(arg0) = dispatch {
         let bytes = arg0.as_bytes();
@@ -161,10 +170,6 @@ fn main() {
         }
     }
     let argv: Vec<Vec<u8>> = std::env::args_os().map(OsStringExt::into_vec).collect();
-    #[cfg(debug_assertions)]
-    if std::env::var_os("BUZZS_POISON_FREED").is_some() {
-        php_memlimit::poison_freed();
-    }
     let on_main_thread = main_stack::ensure(&argv);
     memcap::limit_memory();
     // An allocation over the hard ceiling above `memory_limit`: PHP's

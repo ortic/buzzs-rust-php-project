@@ -131,7 +131,10 @@ fn get_include_path(vm: &Vm, args: &[&Value]) -> Option<Value> {
     let Some(bytes) = vm.ini.get("include_path") else {
         return Some(Value::Bool(false));
     };
-    let z = php_memlimit::persistent(|| ZStr::from(bytes));
+    let z = php_memlimit::cached(|| {
+        LAST.with(|c| drop(c.take()));
+        ZStr::from(bytes)
+    });
     LAST.with(|c| *c.borrow_mut() = Some((generation, z.clone())));
     Some(Value::Str(z))
 }

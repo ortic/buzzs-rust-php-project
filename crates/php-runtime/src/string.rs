@@ -3051,9 +3051,11 @@ impl ZStr {
                 i.gens.pop();
             }
             i.gen += 1;
-            i.gens.push((i.gen, Vec::new(), false));
+            let gen = i.gen;
+            // (The list is the thread's, whatever the compile is for.)
+            lasting(&mut || i.gens.push((gen, Vec::new(), false)));
             i.compiling = true;
-            i.gen
+            gen
         })
     }
 
@@ -4079,6 +4081,12 @@ impl Interner {
         if let Some(p) = shm_intern_hook().and_then(|hook| hook(hash, bytes)) {
             return p;
         }
+        let mut p = ptr::null_mut();
+        lasting(&mut || p = self.add_here(hash, bytes, permanent));
+        p
+    }
+
+    fn add_here(&mut self, hash: u64, bytes: &[u8], permanent: bool) -> *mut u8 {
         // The thread now owns memory to give back when it ends.
         let _ = INTERNER_GUARD.try_with(|_| ());
         if permanent || self.depth == 0 {
@@ -4104,8 +4112,10 @@ impl Interner {
             }
             wr32(p.add(OFF_FLAGS), rd32(p.add(OFF_FLAGS)) | F_PERMANENT);
         }
-        self.perm.insert(hash, p);
-        self.kept.push(p as usize);
+        lasting(&mut || {
+            self.perm.insert(hash, p);
+            self.kept.push(p as usize);
+        });
     }
 
     /// Records that the current literal generation brought `bytes` (at
@@ -4134,6 +4144,10 @@ impl Interner {
     /// open: an op array registered with the VM keeps interning from its
     /// literal pools as it runs, and those strings must go permanent too.
     fn permanentize(&mut self, gen: u32) {
+        lasting(&mut || self.permanentize_here(gen));
+    }
+
+    fn permanentize_here(&mut self, gen: u32) {
         let Some((_, list, registered)) = self.gens.iter_mut().find(|(g, _, _)| *g == gen) else {
             return;
         };
@@ -4185,7 +4199,7 @@ impl Interner {
                 .release_except(&self.kept, &mut self.perm_arena.chunks);
             self.kept.clear();
         }
-        self.gens.clear();
+        self.gens = Vec::new();
         self.gen = 0;
         self.compiling = false;
     }
@@ -4266,6 +4280,25 @@ fn shm_intern_hook() -> Option<ShmInternFn> {
         // SAFETY: only ever set from a `ShmInternFn` function pointer via
         // `set_shm_intern_hook`.
         Some(unsafe { std::mem::transmute::<*mut (), ShmInternFn>(p) })
+    }
+}
+
+/// Runs a closure's allocations as the thread's own, though the thread is
+/// making something that is given up sooner (`php_memlimit::lasting`).
+pub type LastingFn = fn(&mut dyn FnMut());
+
+static LASTING_HOOK: std::sync::OnceLock<LastingFn> = std::sync::OnceLock::new();
+
+/// Installs the hook for the memory of the interner and of other tables.
+pub fn set_lasting_hook(hook: LastingFn) {
+    let _ = LASTING_HOOK.set(hook);
+}
+
+/// `f`, which allocates for the interner or another table of the process.
+pub(crate) fn lasting(f: &mut dyn FnMut()) {
+    match LASTING_HOOK.get() {
+        Some(hook) => hook(f),
+        None => f(),
     }
 }
 
@@ -4467,6 +4500,12 @@ fn lower_cache_put(p: *const u8, s: &ZStr) {
             }
         }
     });
+}
+
+/// Frees the lower-cased copies of names: at a request's end, as they lie among
+/// its blocks.
+pub fn forget_lower_cased_copies() {
+    lower_cache_clear();
 }
 
 fn lower_cache_clear() {
