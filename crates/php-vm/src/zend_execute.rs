@@ -173,7 +173,7 @@ pub const CODE_SCOPE_OPEN: usize = usize::MAX;
 /// `owner`'s, its run-time cache its own.
 pub(crate) fn trait_method_op_array(
     base: &OpArray,
-    scope_lc: &[u8],
+    scope_lc: &ZStr,
     owner: *const crate::func::UserFunction,
 ) -> Box<OpArray> {
     // SAFETY: `owner` is the live function asking for its op array.
@@ -192,7 +192,7 @@ pub(crate) fn trait_method_op_array(
         try_catch: base.try_catch.clone(),
         live_range: base.live_range.clone(),
         decls: base.decls.clone(),
-        scope_lc: Some(ZStr::from(scope_lc)),
+        scope_lc: Some(scope_lc.clone()),
         arg_info: base.arg_info.clone(),
         has_type_hints: base.has_type_hints,
         return_type: base.return_type.clone(),
