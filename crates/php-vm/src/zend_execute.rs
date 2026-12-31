@@ -15,6 +15,7 @@
 
 use crate::call::ff;
 use crate::errors::level::WARNING as E_WARNING;
+use crate::few::Few;
 use crate::held::{beside_object, beside_op1, Operand};
 use crate::vm::{Throw, Vm, VmResult};
 use crate::vm_stack::{ExecuteData, Placeholder};
@@ -95,27 +96,31 @@ pub struct OpArray {
     /// are (the store the old ops share), null before it is attached.
     pub statics_of: *const crate::func::UserFunction,
     /// `vars`.
-    pub vars: Vec<ZStr>,
+    pub vars: Few<ZStr>,
     /// `filename`.
     pub filename: ZStr,
     /// `function_name` (empty for a script's main code).
     pub function_name: ZStr,
     /// `try_catch_array`.
-    pub try_catch: Vec<crate::zend_compile::TryCatch>,
+    pub try_catch: Few<crate::zend_compile::TryCatch>,
     /// `live_range`.
-    pub live_range: Vec<crate::zend_opcode::LiveRange>,
+    pub live_range: Few<crate::zend_opcode::LiveRange>,
     /// The old unit's declarations, whose classes `ZEND_DECLARE_CLASS`
     /// binds.
     pub decls: Option<std::rc::Rc<crate::opcode::DeclTable>>,
     /// `scope`: the lower-case name of a method's class (looked up when
     /// needed: the class is linked after its methods are compiled).
-    pub scope_lc: Option<Vec<u8>>,
+    pub scope_lc: Option<ZStr>,
     /// `arg_info`: the parameters' names and types (the old unit's, set
     /// when the op array is attached to its function).
     pub arg_info: crate::few::Few<crate::opcode::ParamInfo>,
     /// `static_variables`: the initial values of its `static` variables.
-    pub static_variables: Vec<Value>,
+    pub static_variables: Few<Value>,
 }
+
+/// A worker holds one for every function that ran.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<OpArray>() <= 216);
 
 /// [`RequestState::kept_from`] of a cache that is the request's as a whole.
 pub const NO_KEPT: u16 = u16::MAX;
@@ -187,7 +192,7 @@ pub(crate) fn trait_method_op_array(
         try_catch: base.try_catch.clone(),
         live_range: base.live_range.clone(),
         decls: base.decls.clone(),
-        scope_lc: Some(scope_lc.to_vec()),
+        scope_lc: Some(ZStr::from(scope_lc)),
         arg_info: base.arg_info.clone(),
         has_type_hints: base.has_type_hints,
         return_type: base.return_type.clone(),
@@ -257,7 +262,7 @@ unsafe fn frame_scope_walk(
                     if let Some(c) = oa
                         .scope_lc
                         .as_ref()
-                        .and_then(|lc| vm.classes.get(lc.as_slice()))
+                        .and_then(|lc| vm.classes.get(lc.as_bytes()))
                     {
                         let p = std::rc::Rc::as_ptr(c);
                         oa.own_state().set_scope(p as usize);
@@ -284,7 +289,7 @@ unsafe fn frame_scope_walk(
                     if let Some(c) = oa
                         .scope_lc
                         .as_ref()
-                        .and_then(|lc| vm.classes.get(lc.as_slice()))
+                        .and_then(|lc| vm.classes.get(lc.as_bytes()))
                     {
                         let p = std::rc::Rc::as_ptr(c);
                         oa.own_state().set_scope(p as usize);
@@ -12425,7 +12430,7 @@ fn func_display_of_op_array(vm: &Vm, oa: &OpArray) -> String {
     match oa
         .scope_lc
         .as_ref()
-        .and_then(|lc| vm.classes.get(lc.as_slice()))
+        .and_then(|lc| vm.classes.get(lc.as_bytes()))
     {
         Some(c) => format!("{}::{}", c.name, oa.function_name),
         None => oa.function_name.to_string_lossy(),
@@ -17666,7 +17671,7 @@ unsafe fn zend_verify_return_type_handler<const T1: u8>(
             let scope = oa
                 .scope_lc
                 .as_ref()
-                .and_then(|lc| vm.classes.get(lc.as_slice()).cloned());
+                .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned());
             let ctx = crate::typecheck::TypeCtx {
                 scope: scope.as_ref(),
                 called: None,
@@ -17690,7 +17695,7 @@ unsafe fn zend_verify_return_type_handler<const T1: u8>(
         {
             oa.scope_lc
                 .as_ref()
-                .and_then(|lc| vm.classes.get(lc.as_slice()).cloned())
+                .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned())
         } else {
             None
         };
@@ -17776,7 +17781,7 @@ fn return_type_error(vm: &mut Vm, oa: &OpArray, ty: &crate::types::TypeDecl, giv
     let scope = oa
         .scope_lc
         .as_ref()
-        .and_then(|lc| vm.classes.get(lc.as_slice()).cloned());
+        .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned());
     // `zend_type_to_string_resolved`: `static` is named as the called
     // scope (`zend_get_called_scope(EG(current_execute_data))`) when the
     // function has a scope.
@@ -17818,7 +17823,7 @@ unsafe fn zend_verify_never_type_handler(
         let scope = oa
             .scope_lc
             .as_ref()
-            .and_then(|lc| vm.classes.get(lc.as_slice()).cloned());
+            .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned());
         let fname = match &scope {
             Some(c) => format!("{}::{}", c.name, oa.function_name),
             None => oa.function_name.to_string_lossy(),
@@ -25162,7 +25167,7 @@ unsafe fn zend_missing_arg_error(vm: &mut Vm, ex: *mut ExecuteData) -> Throw {
         let scope = f
             .scope_lc
             .as_ref()
-            .and_then(|lc| vm.classes.get(lc.as_slice()).cloned());
+            .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned());
         let name = match &scope {
             Some(c) => format!("{}::{}", c.name, f.function_name),
             None => f.function_name.to_string_lossy(),
@@ -26388,7 +26393,7 @@ unsafe fn zend_recv_init_ast_handler(
                 let scope = oa
                     .scope_lc
                     .as_ref()
-                    .and_then(|lc| vm.classes.get(lc.as_slice()).cloned());
+                    .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned());
                 // `zval_update_constant_ex(param, EX(func)->op_array.scope)`:
                 // evaluated from the function's frame, which a trace of an
                 // error in it shows.
@@ -26488,7 +26493,7 @@ unsafe fn verify_recv_arg_type(
         let find_scope = |vm: &Vm| {
             oa.scope_lc
                 .as_ref()
-                .and_then(|lc| vm.classes.get(lc.as_slice()).cloned())
+                .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned())
         };
         let refs = ty.class_refs();
         let mut scope = if refs
@@ -33946,7 +33951,7 @@ unsafe fn frame_class(vm: &Vm, call: *mut ExecuteData) -> (Option<ZStr>, bool) {
                 oa.scope_lc
                     .as_ref()
                     .and_then(|lc| match oa.state().scope() {
-                        0 => vm.classes.get(lc.as_slice()).map(|c| c.name.clone()),
+                        0 => vm.classes.get(lc.as_bytes()).map(|c| c.name.clone()),
                         p => Some((*(p as *const crate::class::Class)).name.clone()),
                     })
             }
@@ -33961,7 +33966,7 @@ unsafe fn frame_class(vm: &Vm, call: *mut ExecuteData) -> (Option<ZStr>, bool) {
                 .magic_oa
                 .as_ref()
                 .and_then(|oa| oa.scope_lc.as_ref())
-                .and_then(|lc| vm.classes.get(lc.as_slice()))
+                .and_then(|lc| vm.classes.get(lc.as_bytes()))
                 .map(|c| c.name.clone()),
             _ => None,
         };
@@ -36318,10 +36323,6 @@ fn build_op_array_with_decls(
     }
     let kept_from = c.place_kept_slots();
     let last_var = u32::try_from(c.vars.len()).ok()?;
-    // `pass_two`: `op_array->vars` is reallocated to `last_var` entries
-    // (`lookup_cv` grows it 16 at a time while compiling).
-    let mut vars = c.vars;
-    vars.shrink_to_fit();
     let block = crate::zend_opcode::pass_two(
         c.ops,
         c.literals,
@@ -36347,10 +36348,10 @@ fn build_op_array_with_decls(
     let live_range = crate::zend_opcode::calc_live_ranges(ops, last_var, c.t);
     Some(Box::new(OpArray {
         ty: ZEND_USER_FUNCTION,
-        try_catch: c.try_catch,
-        live_range,
+        try_catch: c.try_catch.into(),
+        live_range: live_range.into(),
         decls: None,
-        scope_lc: c.class_lc,
+        scope_lc: c.class_lc.map(ZStr::from),
         arg_info: crate::few::Few::default(),
         has_type_hints: false,
         return_type: None,
@@ -36359,14 +36360,14 @@ fn build_op_array_with_decls(
         closure_obj: 0,
         lambdas: std::cell::Cell::new(ptr::null()),
         block,
-        vars,
+        vars: c.vars.into(),
         last_var,
         t: c.t,
         filename: filename.clone(),
         function_name: c.function_name,
         num_args: c.num_args,
         required_num_args: c.required_num_args,
-        static_variables: c.static_variables,
+        static_variables: c.static_variables.into(),
         ref_args: 0,
         statics_of: ptr::null(),
         fn_flags: 0,
@@ -37550,11 +37551,11 @@ mod tests {
         assert_ne!(first, second);
         let oa = OpArray {
             ty: ZEND_USER_FUNCTION,
-            try_catch: Vec::new(),
-            live_range: Vec::new(),
+            try_catch: Few::new(),
+            live_range: Few::new(),
             decls: None,
             scope_lc: None,
-            static_variables: Vec::new(),
+            static_variables: Few::new(),
             statics_of: std::ptr::null(),
             fn_flags: 0,
             ref_args: 0,
@@ -37568,7 +37569,7 @@ mod tests {
             closure_obj: 0,
             lambdas: std::cell::Cell::new(ptr::null()),
             block: pass_two(Vec::new(), Vec::new(), PassTwo::default()),
-            vars: Vec::new(),
+            vars: Few::new(),
             last_var: 0,
             t: 0,
             filename: ZStr::from("t.php"),
@@ -37705,11 +37706,11 @@ mod tests {
         let first = ops.as_ptr();
         let oa = OpArray {
             ty: ZEND_USER_FUNCTION,
-            try_catch: Vec::new(),
-            live_range: Vec::new(),
+            try_catch: Few::new(),
+            live_range: Few::new(),
             decls: None,
             scope_lc: None,
-            static_variables: Vec::new(),
+            static_variables: Few::new(),
             ref_args: 0,
             statics_of: std::ptr::null(),
             fn_flags: 0,
@@ -40300,7 +40301,7 @@ pub(crate) unsafe fn zend_handle_undef_args_user(
                         let scope = oa
                             .scope_lc
                             .as_ref()
-                            .and_then(|lc| vm.classes.get(lc.as_slice()).cloned());
+                            .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned());
                         match e {
                             // (Evaluated with the fake frame current:
                             // the callee is in a backtrace.)

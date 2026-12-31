@@ -364,7 +364,7 @@ impl GenFrame {
             scope: oa
                 .scope_lc
                 .as_ref()
-                .and_then(|lc| vm.classes.get(lc.as_slice()).cloned()),
+                .and_then(|lc| vm.classes.get(lc.as_bytes()).cloned()),
             args,
         }
     }

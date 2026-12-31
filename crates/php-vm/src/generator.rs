@@ -1908,7 +1908,7 @@ fn g_debug_info(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     // long as the closure, which the generator holds.
     let name = unsafe { func.as_ref() }.map_or_else(ZStr::empty, |oa| {
         let class = oa.scope_lc.as_ref();
-        match class.and_then(|lc| vm.classes.get(lc.as_slice())) {
+        match class.and_then(|lc| vm.classes.get(lc.as_bytes())) {
             Some(c) => ZStr::from([c.name.as_bytes(), b"::", oa.function_name.as_bytes()].concat()),
             None => oa.function_name.clone(),
         }

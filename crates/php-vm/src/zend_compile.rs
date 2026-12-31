@@ -15413,11 +15413,11 @@ mod tests {
         let first = ops.as_ptr();
         let oa = OpArray {
             ty: crate::zend_execute::ZEND_USER_FUNCTION,
-            try_catch: Vec::new(),
-            live_range: Vec::new(),
+            try_catch: crate::few::Few::new(),
+            live_range: crate::few::Few::new(),
             decls: None,
             scope_lc: None,
-            static_variables: Vec::new(),
+            static_variables: crate::few::Few::new(),
             statics_of: std::ptr::null(),
             fn_flags: 0,
             ref_args: 0,
@@ -15431,7 +15431,7 @@ mod tests {
             closure_obj: 0,
             lambdas: std::cell::Cell::new(std::ptr::null()),
             block,
-            vars: c.vars,
+            vars: c.vars.into(),
             last_var,
             t: c.t,
             filename: ZStr::from("t.php"),
