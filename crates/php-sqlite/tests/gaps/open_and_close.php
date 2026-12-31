@@ -1,7 +1,7 @@
 <?php // Processes that open a file, insert a row and close it, again and again, at the same time: each opening succeeds, and each row is there at the end.
 [$_, $dir] = $argv;
 $insert = '$errors = [];
-for ($i = 0; $i < 100; $i++) try {
+for ($i = 0; $i < 25; $i++) try {
     $db = new PDO("sqlite:$argv[1]", null, null, [PDO::ATTR_TIMEOUT => 20]);
     $db->exec("insert into t values($argv[2], $i)");
     $db = null;

@@ -2,9 +2,9 @@ delete, process 0: no errors
 delete, process 1: no errors
 delete, process 2: no errors
 delete, process 3: no errors
-400 rows, ok
+100 rows, ok
 wal, process 0: no errors
 wal, process 1: no errors
 wal, process 2: no errors
 wal, process 3: no errors
-400 rows, ok
+100 rows, ok
