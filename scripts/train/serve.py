@@ -24,13 +24,14 @@ Env:   TRAIN_ROUNDS=<n>  rounds over the pages of the site for each server (defa
        BOLT_TESTS=<file> the process ids of the servers of `tests` are added to it, for
                          scripts/bolt-op-pairs.py; `failed` behind it: not to be counted
        MYSQL_TEST_HOST, _USER, _PASSWD, _DB  a server for the mysqli and PDO parts; without
-                         them these are left out
+                         them, or when it does not answer, a line says that these are left out
 Logs:  target/train/     Exit: 0 trained, 1 a server did not start or no page was right.
 """
 import collections
 import concurrent.futures
 import glob
 import http.client
+import json
 import os
 import re
 import shutil
@@ -174,13 +175,23 @@ FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 PAGES = [("GET", url, {}, None) for url in (
     "/", "/?items=1", "/articles", "/articles?page=2&sort=title", "/articles?page=3&sort=author", "/articles?sort=words&tag=river",
     "/report", "/report?by=year", "/api/articles", "/api/numbers", "/api/echo?a=1&b=2&list[]=3&list[]=4", "/api/thing/12",
-    "/text", "/files", "/language?rounds=2", "/data", "/contact", "/old/articles", "/nothing")] + [
+    "/text", "/files", "/language?rounds=2", "/calls", "/data", "/contact", "/old/articles", "/nothing")] + [
     ("GET", "/articles", {"Accept": "application/json"}, None),
     ("GET", "/articles?page=2", {"Accept-Encoding": "gzip"}, None),
     ("POST", "/contact", FORM, "name=A&email=x&topic=2&text=short"),
     ("POST", "/contact", FORM, "name=Ada+Morgan&email=ada%40example.org&topic=2&text=A+longer+text%2C+with+words"),
     ("POST", "/api/echo", {"Content-Type": "application/json"}, '{"a": 1, "b": {"c": [1, 2, "x"]}}')]
 STATUS = {"/old/articles": 301, "/nothing": 404}
+
+
+def without_mysql(kind, data):
+    """Says when the page over the databases had no MySQL server: a program that uses one then
+    runs code of ours that lies where the linker put it, and nothing else would tell."""
+    if "mysqli" in data and "mysql" in data:
+        return
+    names = [n for n in ("HOST", "USER", "PASSWD", "DB") if not os.environ.get("MYSQL_TEST_" + n)]
+    why = ", ".join("MYSQL_TEST_" + n for n in names) + " not set" if names else data.get("failed", "no answer")
+    print(f"train/serve: the site by {kind}: NO MYSQL SERVER ({why}): mysqli and PDO's MySQL driver are not trained")
 
 
 def site(php):
@@ -215,6 +226,8 @@ def site(php):
                     if name.lower() == "set-cookie":
                         k, _, v = value.partition(";")[0].partition("=")
                         cookies[k] = v
+                if url == "/data" and not i and status == 200:
+                    without_mysql(kind, json.loads(text))
                 if url == "/articles" and not i:
                     articles = sorted(set(re.findall(r'href="/(articles/[a-z0-9-]+)"', text.decode("utf-8", "replace")))) or [""]
         server.stop()

@@ -177,8 +177,10 @@ benchmarks, of Doctrine DBAL (`scripts/train/app.sh`; fetch it once with
 `app-tests/run-all-app-tests.sh --fetch-only doctrine-dbal`, without it that part is left out),
 of a small site and a file with every operation on every kind of operand, both written for this,
 and of php-src's tests that expect no message (`scripts/train/serve.py`; the tests count little:
-they say what can run, not how often). The code requests run is packed together, which saves few
-instructions but instruction-cache misses. Measured on 26 Dec 2026 on warm Laravel pages, which nothing is
+they say what can run, not how often). mysqli and PDO's MySQL driver are only trained with a
+server to talk to, given in `MYSQL_TEST_HOST`, `MYSQL_TEST_USER`, `MYSQL_TEST_PASSWD` and
+`MYSQL_TEST_DB`; without one the build says so and goes on. The code requests run is packed
+together, which saves few instructions but instruction-cache misses. Measured on 26 Dec 2026 on warm Laravel pages, which nothing is
 trained on, in CPU time a round (C PHP: 15.86 ms): plain build 35.9 ms, non-PIE 34.7, with BOLT
 trained on the benchmarks alone 34.5, on the benchmarks and DBAL 31.05. Non-PIE is there because
 BOLT cannot rewrite the PIE build. The profile-guided build below is opt-in: trained on the

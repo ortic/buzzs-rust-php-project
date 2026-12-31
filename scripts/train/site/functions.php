@@ -99,6 +99,13 @@ function compare_by(string ...$keys): callable
     };
 }
 
+/** Calls through strings and arrays. */
+function calls_page(Train\Request $request): Train\Response
+{
+    require_once __DIR__ . '/calls.php';
+    return new Train\Response(calls_run());
+}
+
 /** The program scripts/train/operands.php wrote. */
 function operands_page(Train\Request $request): Train\Response
 {

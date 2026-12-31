@@ -38,6 +38,7 @@ final class App
         $router->get('/text', [Texts::class, 'show']);
         $router->get('/files', [Files::class, 'show']);
         $router->get('/language', [Language::class, 'show']);
+        $router->get('/calls', 'calls_page');
         $router->get('/operands', 'operands_page');
         $router->get('/old/{rest:.*}', static fn (Request $request, string $rest): Response => Response::redirect('/' . $rest, 301));
         $router->middleware('session', static function (Request $request, callable $next): Response {

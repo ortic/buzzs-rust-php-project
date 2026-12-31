@@ -19,8 +19,12 @@ final class Data
         $result = ['sqlite' => $this->pdo(new PDO('sqlite::memory:'), true)];
         $my = $this->config['mysql'];
         if (count($my) === 4) {
-            $result['mysqli'] = $this->mysqli($my);
-            $result['mysql'] = $this->pdo(new PDO("mysql:host={$my['host']};dbname={$my['database']};charset=utf8mb4", $my['user'], $my['password']), false);
+            try {
+                $result['mysqli'] = $this->mysqli($my);
+                $result['mysql'] = $this->pdo(new PDO("mysql:host={$my['host']};dbname={$my['database']};charset=utf8mb4", $my['user'], $my['password']), false);
+            } catch (\mysqli_sql_exception | \PDOException $e) {
+                $result['failed'] = $e->getMessage();  // (serve.py says so, and the rest is trained.)
+            }
         }
         return Response::json($result);
     }

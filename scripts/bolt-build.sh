@@ -44,6 +44,10 @@
 # A server in BOLT_TRAIN must end through its own exit path (SIGINT or SIGTERM, not
 # SIGKILL): the profile is written then.
 # Env:   BOLT=<llvm-bolt>   the tool (default llvm-bolt-21, then llvm-bolt; apt: bolt-21)
+#        MYSQL_TEST_HOST, MYSQL_TEST_USER, MYSQL_TEST_PASSWD, MYSQL_TEST_DB
+#                           a MySQL or MariaDB server for the training; without one the build
+#                           goes on, says so, and mysqli and PDO's MySQL driver stay where the
+#                           linker put them
 #        BOLT_KEEP=1        keep the instrumented copy and the profile (beside OUT)
 #        BOLT_SYMBOLS=1     keep the symbol table in OUT (for perf and the like); without it
 #                           OUT is stripped, as the release profile strips a plain build
