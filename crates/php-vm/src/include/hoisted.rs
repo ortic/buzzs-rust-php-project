@@ -55,7 +55,7 @@ impl Vm {
                 self.functions.last(),
                 Some(Func::User(f)) if crate::func::Fun::ptr_eq(
                     f,
-                    &unit.decls.functions.borrow()[unit.hoisted_functions[done] as usize]
+                    &unit.decls.functions[unit.hoisted_functions[done] as usize]
                 )
             ));
             done += 1;

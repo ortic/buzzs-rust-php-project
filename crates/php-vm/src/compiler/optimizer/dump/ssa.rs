@@ -338,7 +338,7 @@ pub(super) fn resolver<'a>(
 ) -> Resolver<'a> {
     let mut fn_index = HashMap::new();
     {
-        let table = unit.decls.functions.borrow();
+        let table = &unit.decls.functions;
         for &i in &unit.hoisted_functions {
             if let Some(f) = table.get(i as usize) {
                 if let Some(pos) = entries
@@ -352,7 +352,7 @@ pub(super) fn resolver<'a>(
     }
     let mut classes: HashMap<Vec<u8>, _> = HashMap::new();
     let mut ambiguous = Vec::new();
-    for c in unit.decls.classes.borrow().iter() {
+    for c in unit.decls.classes.iter() {
         let mut methods = HashMap::new();
         for m in &c.methods {
             if let Some(pos) = entries
@@ -2538,7 +2538,7 @@ fn convert_type(res: &Resolver<'_>, ty: Option<&TypeDecl>) -> (u32, Option<Ce>) 
     if !ty.classes.is_empty() || !ty.intersections.is_empty() {
         r |= t::OBJECT;
         // One class name (`ZEND_TYPE_HAS_NAME`): its entry.
-        if let [name] = ty.classes.as_slice() {
+        if let [name] = &ty.classes[..] {
             if ty.intersections.is_empty() {
                 ce = class_by_name(res, name.as_bytes()).map(|c| Ce {
                     name: c.name.as_bytes().to_vec(),

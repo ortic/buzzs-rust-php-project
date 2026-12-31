@@ -12,7 +12,7 @@ use crate::bytecode_cache::body::OpArraySlot;
 use crate::few::Few;
 use crate::types::TypeDecl;
 use php_runtime::{Value, ZStr};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// Relative class reference resolved at runtime (`self`, `parent`, `static`).
@@ -470,29 +470,62 @@ impl OpArray {
     }
 }
 
+/// A list that gets its elements once, with [`fill`](Self::fill), and is
+/// empty until then: a table read back is named before its functions are
+/// read. (One word, and looking at it writes nothing.)
+#[derive(Debug)]
+pub struct Filled<T>(std::cell::OnceCell<Few<T>>);
+
+impl<T> Default for Filled<T> {
+    fn default() -> Self {
+        Filled(std::cell::OnceCell::new())
+    }
+}
+
+impl<T> Filled<T> {
+    /// Gives the list its elements.
+    ///
+    /// # Panics
+    /// When it has some.
+    pub fn fill(&self, elements: Vec<T>) {
+        if !elements.is_empty() {
+            assert!(self.0.set(elements.into()).is_ok(), "a list filled twice");
+        }
+    }
+}
+
+impl<T> std::ops::Deref for Filled<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        self.0.get().map_or(&[], |list| list)
+    }
+}
+
+const _: () = assert!(size_of::<DeclTable>() == 5 * size_of::<usize>());
+
 /// Declarations belonging to an op array (functions, closures, classes,
 /// constant attributes).
 #[derive(Debug, Default)]
 pub struct DeclTable {
     /// User functions (named and closures, by index).
-    pub functions: RefCell<Vec<crate::func::Fun>>,
+    pub functions: Filled<crate::func::Fun>,
     /// Class declarations.
-    pub classes: RefCell<Vec<Rc<crate::class::ClassDecl>>>,
+    pub classes: Filled<Rc<crate::class::ClassDecl>>,
     /// Attributes of `const` statements (PHP 8.5): one list a statement
     /// with attributes, in the file's order.
-    pub const_attributes: RefCell<Vec<Rc<Vec<crate::class::AttributeInfo>>>>,
+    pub const_attributes: Filled<Rc<Vec<crate::class::AttributeInfo>>>,
     /// The closures' source offsets: each closure's start byte and its
     /// index in `functions` (a file's table).
-    pub closure_starts: RefCell<Vec<(u32, u32)>>,
+    pub closure_starts: Filled<(u32, u32)>,
     /// The anonymous classes' source offsets: each one's start byte and its
     /// index in `classes`.
-    pub anon_class_starts: RefCell<Vec<(u32, u32)>>,
+    pub anon_class_starts: Filled<(u32, u32)>,
 }
 
 impl Drop for DeclTable {
     /// A kept link of a class declared here may be of no script any more.
     fn drop(&mut self) {
-        if !self.classes.get_mut().is_empty() {
+        if !self.classes.is_empty() {
             crate::classlink::note_decls_gone();
         }
     }
@@ -509,7 +542,7 @@ impl DeclTable {
     #[must_use]
     pub fn const_attributes_at(&self, offset: u32) -> Option<Rc<Vec<crate::class::AttributeInfo>>> {
         let mut first = 0usize;
-        for list in self.const_attributes.borrow().iter() {
+        for list in self.const_attributes.iter() {
             if first == offset as usize {
                 return Some(Rc::clone(list));
             }

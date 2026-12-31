@@ -81,7 +81,7 @@ fn add_entry(
 ) {
     let dyn_defs = dyn_defs_of(&func);
     let nested: Vec<Fun> = {
-        let table = func.code.decls.functions.borrow();
+        let table = &func.code.decls.functions;
         dyn_defs
             .iter()
             .filter_map(|&i| table.get(i as usize).cloned())
@@ -107,7 +107,7 @@ fn collect(unit: &CompiledUnit) -> Vec<Entry> {
     let mut out = Vec::new();
     add_entry(&mut out, b"$_main".to_vec(), unit.main.clone(), true, None);
     let functions: Vec<Fun> = {
-        let table = unit.decls.functions.borrow();
+        let table = &unit.decls.functions;
         unit.hoisted_functions
             .iter()
             .filter_map(|&i| table.get(i as usize).cloned())
@@ -117,7 +117,7 @@ fn collect(unit: &CompiledUnit) -> Vec<Entry> {
         let n = f.name.as_bytes().to_vec();
         add_entry(&mut out, n, f, false, None);
     }
-    let classes: Vec<Rc<ClassDecl>> = unit.decls.classes.borrow().clone();
+    let classes: Vec<Rc<ClassDecl>> = unit.decls.classes.to_vec();
     for c in classes {
         let lc = c.name.as_bytes().to_ascii_lowercase();
         for m in &c.methods {

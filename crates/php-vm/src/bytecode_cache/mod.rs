@@ -336,12 +336,12 @@ mod tests {
         assert!(Rc::ptr_eq(&back.decls, &back.main.code.decls));
         // A function declared inside `outer` is in `outer`'s table and in
         // the unit's table: both must be the same decoded function.
-        let unit_fns = back.decls.functions.borrow();
+        let unit_fns = &back.decls.functions;
         let outer = unit_fns
             .iter()
             .find(|f| f.name.as_bytes().eq_ignore_ascii_case(b"app\\outer"))
             .expect("outer");
-        let nested = outer.code.decls.functions.borrow();
+        let nested = &outer.code.decls.functions;
         assert!(!nested.is_empty(), "outer declares functions");
         for f in nested.iter() {
             assert!(
@@ -398,8 +398,8 @@ mod tests {
 
     /// The functions of a unit, those of its classes too.
     fn all_functions(unit: &CompiledUnit) -> Vec<Fun> {
-        let mut all = unit.decls.functions.borrow().clone();
-        for class in unit.decls.classes.borrow().iter() {
+        let mut all = unit.decls.functions.to_vec();
+        for class in unit.decls.classes.iter() {
             all.extend(class.methods.iter().map(|m| m.func.clone()));
         }
         all
@@ -478,7 +478,7 @@ mod tests {
         let read = || {
             // SAFETY: the image was leaked, and nothing writes it.
             let unit = unsafe { decode_in_place(place) }.expect("decode");
-            let f = unit.decls.functions.borrow()[0].clone();
+            let f = unit.decls.functions[0].clone();
             let block = &f.zend_op_array().expect("on C's ops").block;
             assert!(block.is_shared());
             let array = |v: &php_runtime::Value| v.as_array().cloned();
@@ -518,7 +518,7 @@ mod tests {
             place.image = std::ptr::NonNull::from(unsafe { &place.image.as_ref()[4..] });
             // SAFETY: the image was leaked, and nothing writes it.
             let back = unsafe { decode_in_place(place) }.expect("decode");
-            for f in back.decls.functions.borrow().iter() {
+            for f in back.decls.functions.iter() {
                 assert!(
                     format!("{:?}", f.code.zend).starts_with('('),
                     "not read yet"
@@ -526,7 +526,7 @@ mod tests {
             }
             let again = encode(&back).expect("re-encode");
             assert_eq!(image, again, "level {level}: re-encoding differs");
-            for f in back.decls.functions.borrow().iter() {
+            for f in back.decls.functions.iter() {
                 let oa = f.zend_op_array().expect("on C's ops");
                 assert!(
                     std::ptr::eq(oa.arg_info.as_ptr(), f.params.as_ptr()),
@@ -545,7 +545,7 @@ mod tests {
             let unit = compile_src(PROGRAM, level);
             let Encoded { image, bodies } = encode_in_two(&[0; 4], &unit).expect("encode");
             let image = image.concat();
-            let functions = unit.decls.functions.borrow();
+            let functions = &unit.decls.functions;
             let left = || functions.iter().filter(|f| f.code.zend.is_left()).count();
             assert_eq!(left(), 0);
             let asked = std::ptr::from_ref(functions[0].zend_op_array().expect("on C's ops"));
@@ -581,11 +581,8 @@ mod tests {
         let unit = compile_src(src, 0);
         let image = encode(&unit).expect("encode");
         let docs = |u: &CompiledUnit| {
-            let f = u.decls.functions.borrow()[0].doc_comment.clone();
-            let m = u.decls.classes.borrow()[0].methods[0]
-                .func
-                .doc_comment
-                .clone();
+            let f = u.decls.functions[0].doc_comment.clone();
+            let m = u.decls.classes[0].methods[0].func.doc_comment.clone();
             [f.expect("comment"), m.expect("comment")]
         };
         let copied = docs(&decode(&image).expect("decode"));

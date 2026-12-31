@@ -176,13 +176,12 @@ fn reusable(unit: &CompiledUnit) -> bool {
         && unit.anon_end == unit.meta.anon_base
         && unit.hoisted_functions.is_empty()
         && unit.hoisted_classes.is_empty()
-        && unit.decls.classes.borrow().is_empty()
-        && unit.decls.const_attributes.borrow().is_empty()
+        && unit.decls.classes.is_empty()
+        && unit.decls.const_attributes.is_empty()
         && unit.main.code.num_statics == 0
         && unit
             .decls
             .functions
-            .borrow()
             .iter()
             .all(|f| f.flags & flags::CLOSURE != 0 && !declaration_cached(f))
 }

@@ -297,7 +297,7 @@ impl Vm {
         if !SEEN.with(Cell::take) || level & PASSES_6_7 != PASSES_6_7 {
             return;
         }
-        let (functions, classes) = (unit.decls.functions.borrow(), unit.decls.classes.borrow());
+        let (functions, classes) = (&unit.decls.functions, &unit.decls.classes);
         let mut script = Script {
             vm: self,
             functions: (unit.hoisted_functions.iter())

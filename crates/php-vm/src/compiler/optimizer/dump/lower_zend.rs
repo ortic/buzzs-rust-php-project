@@ -484,7 +484,6 @@ pub(crate) fn early_bound_classes_zend(main: &UserFunction) -> Vec<Vec<u8>> {
             .code
             .decls
             .classes
-            .borrow()
             .get(o.extended_value as usize)
             .cloned()
         else {
@@ -755,7 +754,6 @@ impl<'a> LowerZend<'a> {
                 .code
                 .decls
                 .classes
-                .borrow()
                 .get(o.extended_value as usize)
                 .cloned()
             {
@@ -1178,7 +1176,6 @@ impl<'a> LowerZend<'a> {
                     .code
                     .decls
                     .classes
-                    .borrow()
                     .get(o.extended_value as usize)
                     .cloned()
                 {

@@ -165,7 +165,6 @@ impl OpArray {
         let declares = first.opcode == crate::zend_op::op::DECLARE_CLASS
             && self.decls.as_ref().is_some_and(|t| {
                 t.classes
-                    .borrow()
                     .get(first.extended_value as usize)
                     .is_some_and(|c| std::rc::Rc::ptr_eq(c, d))
             });
@@ -15159,12 +15158,11 @@ unsafe fn zend_declare_class_handler(
     unsafe {
         (*ex).opline = opline.cast();
         let oa: &OpArray = &*(*ex).func.cast::<OpArray>();
-        let Some(d) = oa.decls.as_ref().and_then(|t| {
-            t.classes
-                .borrow()
-                .get((*opline).extended_value as usize)
-                .cloned()
-        }) else {
+        let Some(d) = oa
+            .decls
+            .as_ref()
+            .and_then(|t| t.classes.get((*opline).extended_value as usize).cloned())
+        else {
             return Err(vm.throw_error("Error", "class declaration not found"));
         };
         vm.declare_class_stmt(&d)?;
@@ -15198,7 +15196,6 @@ unsafe fn zend_declare_anon_class_handler(
                 .unwrap_or_else(ZStr::empty);
             let Some(d) = oa.decls.as_ref().and_then(|t| {
                 t.classes
-                    .borrow()
                     .iter()
                     .find(|d| d.name.as_bytes() == key.as_bytes())
                     .cloned()
@@ -15823,7 +15820,7 @@ unsafe fn zend_declare_function_handler(
         let Some(f) = oa
             .decls
             .as_ref()
-            .and_then(|t| t.functions.borrow().get((*opline).op2 as usize).cloned())
+            .and_then(|t| t.functions.get((*opline).op2 as usize).cloned())
         else {
             return Err(vm.throw_error("Error", "function declaration not found"));
         };
@@ -15894,12 +15891,9 @@ unsafe fn zend_declare_lambda_function_handler(
 #[cold]
 #[inline(never)]
 fn first_lambda<'a>(vm: &mut Vm, oa: &'a OpArray, idx: usize) -> VmResult<&'a crate::func::Fun> {
-    // SAFETY: the table is written while its file is compiled only, and
-    // lives as long as the op array, which holds it.
-    let found = oa
-        .decls
-        .as_ref()
-        .and_then(|t| unsafe { t.functions.try_borrow_unguarded() }.ok());
+    // (The table lives as long as the op array, which holds it, and gets its
+    // functions once.)
+    let found = oa.decls.as_ref().map(|t| &t.functions);
     let Some((functions, f)) = found.and_then(|t| Some((t, t.get(idx)?))) else {
         return Err(vm.throw_error("Error", "closure declaration not found"));
     };
@@ -36325,7 +36319,7 @@ fn build_op_array_with_decls(
         let oa = build_op_array_with_decls(f, filename, functions, decls, &inlines)?;
         if collect_inlines && crate::zend_compile::closure_key_index(&lc).is_none() {
             if let Some(decls) = decls {
-                let funcs = decls.functions.borrow();
+                let funcs = &decls.functions;
                 let mut found = None;
                 let mut count = 0usize;
                 for u in funcs.iter() {
@@ -37097,7 +37091,7 @@ pub(crate) fn attach_unit_op_arrays(
         // A body under its name is a top-level declaration's: one nested in
         // a function or a block, by its index above, may have the name too.
         let u = {
-            let all = decls.functions.borrow();
+            let all = &decls.functions;
             let named =
                 |u: &&crate::func::Fun| u.name.as_bytes().eq_ignore_ascii_case(lc.as_bytes());
             let mut top = unit.hoisted_functions.iter();
@@ -37212,8 +37206,8 @@ pub(crate) fn localize_decls(
     };
     let mut moved = Vec::new();
     {
-        let (uf, of) = (unit.functions.borrow(), own.functions.borrow());
-        let (uc, oc) = (unit.classes.borrow(), own.classes.borrow());
+        let (uf, of) = (&unit.functions, &own.functions);
+        let (uc, oc) = (&unit.classes, &own.classes);
         for (i, o) in ops.iter().enumerate() {
             match o.opcode {
                 op::DECLARE_FUNCTION | op::DECLARE_LAMBDA_FUNCTION => {
@@ -37260,7 +37254,7 @@ pub(crate) fn attach_closure_body(
     mut f: Box<OpArray>,
 ) {
     let Some(d) = decls else { return };
-    let Some(u) = d.functions.borrow().get(idx as usize).cloned() else {
+    let Some(u) = d.functions.get(idx as usize).cloned() else {
         return;
     };
     if u.code.zend.is_set() {

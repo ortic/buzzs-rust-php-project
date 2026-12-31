@@ -56,14 +56,12 @@ fn zend_op_arrays(unit: &CompiledUnit) -> usize {
     let functions = unit
         .decls
         .functions
-        .borrow()
         .iter()
         .filter(|f| f.code.has_zend_op_array())
         .count();
     let methods = unit
         .decls
         .classes
-        .borrow()
         .iter()
         .flat_map(|c| c.methods.iter())
         .filter(|m| m.func.code.has_zend_op_array())
