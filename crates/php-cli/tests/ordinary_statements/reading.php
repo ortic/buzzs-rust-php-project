@@ -129,3 +129,25 @@ foreach ([new stdClass, new Node, new OnlyGet, new OnlyIsset, $stored, $lazy, ne
         if ($i == 1 && $o instanceof stdClass) { $o->x = 'added'; }
     }
 }
+// `??` that asks `__isset()`, then `__get()`.
+class Both { public $log = ''; private $d = ['x' => 'dx', 'n' => null]; function __isset($n) { $this->log .= "isset $n,"; return isset($this->d[$n]); } function __get($n) { $this->log .= "get $n,"; return $this->d[$n]; } }
+class MakesNot { function __isset($n) { $this->$n = 'made'; return false; } }
+class Again { public $deep = 0; function __isset($n) { $this->deep++; return ($this->x ?? null) === null && !isset($this->x); } function __get($n) { $this->deep++; return $this->x ?? 'inner'; } }
+class Fails { function __isset($n) { throw new Exception("isset $n"); } }
+class FailsLater { function __isset($n) { return 1; } function __get($n) { throw new Exception("get $n"); } }
+class ByRef { private $v = [1]; function __isset($n) { return [0]; } function &__get($n) { return $this->v; } }
+class Drops { static $kept; function __isset($n) { self::$kept = null; return true; } function __get($n) { return 'dropped'; } function __destruct() { echo '~Drops '; } }
+class Hidden extends Both { private $x = 'private'; protected $n = 'protected'; function own() { return $this->x ?? 'none'; } }
+class HiddenChild extends Hidden { }
+class Unset_ { public $x = 1; public int $n = 1; function __construct() { unset($this->x, $this->n); } function __isset($n) { echo "isset $n "; return true; } function __get($n) { return 5; } }
+class Stat { public static $x = 'static'; function __isset($n) { echo "isset $n "; return false; } }
+foreach (['Both', 'MakesNot', 'Again', 'Fails', 'FailsLater', 'ByRef', 'Hidden', 'HiddenChild', 'Unset_', 'Stat'] as $c) {
+    $o = new $c;
+    $w = (object) ['o' => $o];
+    for ($i = 0; $i < 3; $i++) {
+        try { show($c, $o->x ?? 'none', $w->o->x ?? 'none', $o->n ?? 'none', (new $c)->x ?? 'none', $o?->x ?? 'none'); } catch (Exception $e) { show($e->getMessage()); }
+        if ($i == 1) { try { @$o->x = 'set'; } catch (Error $e) { show($e->getMessage()); } }
+    }
+    show(get_object_vars($o), $o instanceof Hidden ? $o->own() : 0);
+}
+for ($i = 0; $i < 2; $i++) { Drops::$kept = new Drops; show(Drops::$kept->x ?? 'none'); show((new Drops)->x ?? 'none'); }

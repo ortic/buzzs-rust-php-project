@@ -14463,8 +14463,8 @@ unsafe fn dyn_cache_fill(
 /// `ZEND_FETCH_OBJ_R`'s hit: the cached declared slot's value when set, or
 /// the `__get` dispatch when the cached word is [`MAGIC_READ_WORD`].
 /// `Ok(None)` is the slow path's (a class miss that declined the fill, an
-/// unset slot, a dynamic word, the magic word under [`FETCH_OBJ_IS`]'s
-/// `__isset` semantics, or a magic dispatch C would not make — a mangled
+/// unset slot, a dynamic word nothing answers, or a magic dispatch C would
+/// not make — a mangled
 /// name, a static of the class or the calling scope, a lazy object, a gone
 /// `__get`); an `Err` is a throw from `__get`, which the caller propagates
 /// after releasing the op's operands.
@@ -14497,16 +14497,22 @@ unsafe fn prop_cache_read(
         };
         if slot >= SPECIAL_WORD_MIN {
             if is_dyn_word(slot) {
-                return Ok(prop_cache_read_dyn(opline, &*o_ptr, pair, slot));
+                let v = prop_cache_read_dyn(opline, &*o_ptr, pair, slot);
+                let ask = is_mode
+                    && v.is_none()
+                    && crate::object::class_of(&*o_ptr).magic.isset.is_some();
+                if !ask {
+                    return Ok(v);
+                }
+                let owned = (*o_ptr).clone();
+                return prop_cache_read_magic::<true>(vm, opline, owned);
             }
             if slot == MAGIC_READ_WORD {
-                // `FETCH_OBJ_IS` keeps its `__isset` semantics on the slow
-                // path; the marker is a read-slot's and Is-mode never claims it.
+                let owned = (*o_ptr).clone();
                 return if is_mode {
-                    Ok(None)
+                    prop_cache_read_magic::<true>(vm, opline, owned)
                 } else {
-                    let owned = (*o_ptr).clone();
-                    prop_cache_read_magic(vm, opline, owned)
+                    prop_cache_read_magic::<false>(vm, opline, owned)
                 };
             }
             // (The native word; any other is no slot: the slow path's.)
@@ -14568,8 +14574,11 @@ unsafe fn prop_cache_read_native(
 /// what depends on the class, the name and the code's scope alone was
 /// settled when the word was stored ([`prop_cache_look_up`]). A throw from
 /// `__get` propagates; the caller releases the operands.
+///
+/// `IS`: `ZEND_FETCH_OBJ_IS`, of a class with `__isset` or `__get`: that is
+/// asked first ([`Vm::magic_read`]), and what neither answers is null.
 #[inline(never)]
-unsafe fn prop_cache_read_magic(
+unsafe fn prop_cache_read_magic<const IS: bool>(
     vm: &mut Vm,
     opline: *const ZendOp,
     o: php_runtime::Obj,
@@ -14603,10 +14612,13 @@ unsafe fn prop_cache_read_magic(
             }
             return Ok(Some(v));
         }
-        if !vm.has_magic(&o, name, crate::props::G_GET) {
+        let v = if IS {
+            vm.magic_read(&o, name, crate::opcode::FetchMode::Is)
+        } else if vm.has_magic(&o, name, crate::props::G_GET) {
+            vm.call_magic_get_held(&o, name)
+        } else {
             return Ok(None);
-        }
-        let v = vm.call_magic_get_held(&o, name);
+        };
         // `OBJ_RELEASE(zobj)`: its destructor runs before the op is over.
         if o.refcount() >= 2 {
             crate::gc::possible_root_held_obj(&o);
