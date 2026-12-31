@@ -1,0 +1,142 @@
+one transaction: 403 rows, as expected, by the index 403 101489, ok
+  27 x 19 CHECK constraint failed: a >= 0
+  83 x 19 UNIQUE constraint failed: t.b
+  173 x 19 UNIQUE constraint failed: t.id
+committed: 403 rows, as expected, by the index 403 101489, ok
+rolled back: 403 rows, as expected, by the index 403 101489, ok
+  3 x 19 CHECK constraint failed: a >= 0
+  28 x 19 UNIQUE constraint failed: t.b
+  67 x 19 UNIQUE constraint failed: t.id
+each on its own: 412 rows, as expected, by the index 412 102474, ok
+  3 x 19 CHECK constraint failed: a >= 0
+  9 x 19 UNIQUE constraint failed: t.b
+  15 x 19 UNIQUE constraint failed: t.id
+savepoints: 435 rows, as expected, by the index 435 109061, ok
+  10 x 19 CHECK constraint failed: a >= 0
+  55 x 19 UNIQUE constraint failed: t.b
+  122 x 19 UNIQUE constraint failed: t.id
+refused by triggers: 439 rows, as expected, by the index 439 110085, ok
+  3 x 19 CHECK constraint failed: a >= 0
+  2 x 19 UNIQUE constraint failed: t.b
+  16 x 19 UNIQUE constraint failed: t.id
+  1 x 19 aborted
+  1 x 19 failed
+bool(false)
+1 cannot rollback - no transaction is active
+rolled back by a trigger: 439 rows, as expected, by the index 439 110085, ok
+  1 x 19 CHECK constraint failed: a >= 0
+  2 x 19 UNIQUE constraint failed: t.b
+  2 x 19 UNIQUE constraint failed: t.id
+  1 x 19 rolled back
+50 read
+beside a query: 456 rows, as expected, by the index 456 111666, ok
+  6 x 19 CHECK constraint failed: a >= 0
+  11 x 19 UNIQUE constraint failed: t.b
+  29 x 19 UNIQUE constraint failed: t.id
+DROP INDEX tb: 464 rows, as expected, by the index 464 114789, ok
+  1 x 19 CHECK constraint failed: a >= 0
+  11 x 19 UNIQUE constraint failed: t.id
+CREATE TABLE u AS SELECT * FROM t: 470 rows, as expected, by the index 470 116731, ok
+  1 x 19 CHECK constraint failed: a >= 0
+  6 x 19 UNIQUE constraint failed: t.b
+  3 x 19 UNIQUE constraint failed: t.id
+CREATE INDEX tb ON t(c): 478 rows, as expected, by the index 478 117028, ok
+  3 x 19 UNIQUE constraint failed: t.b
+  10 x 19 UNIQUE constraint failed: t.id
+DROP TABLE u: 482 rows, as expected, by the index 482 118399, ok
+  2 x 19 UNIQUE constraint failed: t.b
+  9 x 19 UNIQUE constraint failed: t.id
+VACUUM: 485 rows, as expected, by the index 485 119141, ok
+  1 x 19 UNIQUE constraint failed: t.b
+  4 x 19 UNIQUE constraint failed: t.id
+REINDEX: 484 rows, as expected, by the index 484 117896, ok
+  3 x 19 UNIQUE constraint failed: t.b
+  10 x 19 UNIQUE constraint failed: t.id
+DROP INDEX tb; CREATE INDEX tb ON t(a, c): 484 rows, as expected, by the index 484 117228, ok
+  1 x 19 UNIQUE constraint failed: t.b
+  6 x 19 UNIQUE constraint failed: t.id
+beside another connection: 535 rows, as expected, by the index 535 121437, ok
+  6 x 19 CHECK constraint failed: a >= 0
+  18 x 19 UNIQUE constraint failed: t.b
+  16 x 19 UNIQUE constraint failed: t.id
+wal
+beside another connection, WAL: 537 rows, as expected, by the index 537 123330, ok
+  5 x 19 CHECK constraint failed: a >= 0
+  12 x 19 UNIQUE constraint failed: t.b
+  30 x 19 UNIQUE constraint failed: t.id
+delete
+beside another connection, DELETE: 539 rows, as expected, by the index 539 124763, ok
+  4 x 19 CHECK constraint failed: a >= 0
+  16 x 19 UNIQUE constraint failed: t.b
+  25 x 19 UNIQUE constraint failed: t.id
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    PRAGMA wal_checkpoint(TRUNCATE)
+      [0, 0, 0]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    PRAGMA wal_checkpoint(TRUNCATE)
+      [0, 0, 0]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+beside another process, WAL: 542 rows, as expected, by the index 542 125575, ok
+  1 x 19 UNIQUE constraint failed: t.b
+  10 x 19 UNIQUE constraint failed: t.id
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    PRAGMA wal_checkpoint(TRUNCATE)
+      [0, -1, -1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    PRAGMA wal_checkpoint(TRUNCATE)
+      [0, -1, -1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+  other process:
+    UPDATE t SET a = a + 1, c = c || 'p' WHERE id > 2000
+    SELECT 1
+      [1]
+beside another process, DELETE: 543 rows, as expected, by the index 543 125587, ok
+  1 x 19 CHECK constraint failed: a >= 0
+  2 x 19 UNIQUE constraint failed: t.b
+  6 x 19 UNIQUE constraint failed: t.id

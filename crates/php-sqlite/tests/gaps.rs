@@ -291,4 +291,5 @@ gaps! {
     vacuum_attached_ways,
     ends_of_schema_texts,
     reindex_without_rowid,
+    writes_reused_statement,
 }
