@@ -594,7 +594,7 @@ impl ClassBuilder {
                     class: name.clone(),
                     default: def.clone().map(ConstExpr::Value),
                     doc_comment: None,
-                    attributes: Vec::new(),
+                    attributes: crate::few::Few::new(),
                     hooks: None,
                 });
                 if (slot as usize) < props.len() {

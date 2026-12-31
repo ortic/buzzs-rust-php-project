@@ -2,6 +2,7 @@
 // Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
 //! Classes: compiled declarations and linked runtime class entries.
 
+use crate::few::Few;
 use crate::func::{Func, Method, UserFunction};
 pub use crate::name_map::{NameMap, NameQuery};
 use crate::opcode::Code;
@@ -429,10 +430,15 @@ pub struct PropInfo {
     /// Doc comment.
     pub doc_comment: Option<ZStr>,
     /// Attributes.
-    pub attributes: Vec<AttributeInfo>,
+    pub attributes: Few<AttributeInfo>,
     /// Property hooks.
     pub hooks: Option<Rc<PropHooks>>,
 }
+
+/// 128 bytes with an `Rc`'s counts: a worker holds one for every property its
+/// classes declare.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<PropInfo>() <= 112);
 
 impl PropInfo {
     /// Whether reading the property is reading its slot: it has one, and no

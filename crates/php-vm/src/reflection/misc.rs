@@ -1401,7 +1401,7 @@ pub(crate) fn register_hook_type(vm: &mut Vm) {
                 class: name.clone(),
                 default: None,
                 doc_comment: None,
-                attributes: Vec::new(),
+                attributes: crate::few::Few::new(),
                 hooks: None,
             })
         };

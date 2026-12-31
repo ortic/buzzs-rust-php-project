@@ -4150,7 +4150,7 @@ fn build_class(
                     .then_some(ConstExpr::Value(Value::Null))
             }),
             doc_comment: pd.doc_comment.clone(),
-            attributes: pd.attributes.clone(),
+            attributes: pd.attributes.clone().into(),
             hooks: inherit_prop_hooks(
                 existing
                     .as_ref()

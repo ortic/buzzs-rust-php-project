@@ -53,7 +53,7 @@ impl PropMeta {
             class: pi.class.clone(),
             default: pi.default.clone(),
             doc: pi.doc_comment.clone(),
-            attributes: pi.attributes.clone(),
+            attributes: pi.attributes.to_vec(),
             hooks: pi.hooks.clone(),
             is_static: false,
             info: Some(pi.clone()),
