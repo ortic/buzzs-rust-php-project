@@ -227,6 +227,7 @@ impl<V> NameMap<V> {
     }
 
     /// The link that leads to slot `at`, made to lead to `to`.
+    #[inline]
     fn relink(&mut self, at: usize, to: u32) {
         let place = self.place(self.slots[at].tag);
         let at = slot_number(at);
@@ -308,6 +309,26 @@ impl<V> NameMap<V> {
         let at = self.slots.len().checked_sub(1)?;
         self.relink(at, self.slots[at].next);
         self.slots.pop()
+    }
+    /// [`NameMap::pop`] of every entry after the first `len`; the last one
+    /// comes first in `out`.
+    pub(crate) fn pop_after(&mut self, len: usize, out: &mut Vec<Slot<V>>) {
+        self.unlink_after(len);
+        out.extend(self.slots.drain(len.min(self.slots.len())..).rev());
+    }
+    /// Drops every entry after the first `len`, the last one first
+    /// (`zend_hash_discard`).
+    pub(crate) fn discard_after(&mut self, len: usize) {
+        self.unlink_after(len);
+        while self.slots.len() > len {
+            self.slots.pop();
+        }
+    }
+    /// The entries after the first `len` leave their chains.
+    fn unlink_after(&mut self, len: usize) {
+        for at in (len..self.slots.len()).rev() {
+            self.relink(at, self.slots[at].next);
+        }
     }
     /// Adds an entry [`NameMap::pop`] took out, without a look at its name
     /// or its value, unless there is one of its name (then it is handed
@@ -628,10 +649,13 @@ mod tests {
         let name = |i: usize| ZStr::from(format!("function_number_{i}").as_str());
         let mut m: NameMap<usize> = (0..200).map(|i| (name(i), i)).collect();
         let mut out = Vec::new();
-        while m.len() > 50 {
+        while m.len() > 120 {
             assert_eq!(m.last(), Some(&(m.len() - 1)));
             out.extend(m.pop());
         }
+        m.pop_after(50, &mut out);
+        m.pop_after(50, &mut out);
+        assert_eq!((m.len(), out.len()), (50, 150));
         assert!((0..200).all(|i| m.get(&name(i)).copied() == (i < 50).then_some(i)));
         while let Some(slot) = out.pop() {
             assert!(m.put_back(slot).is_ok());

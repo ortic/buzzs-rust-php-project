@@ -546,19 +546,26 @@ impl Vm {
                         .take(clean)
                         .all(|c| c.flags & cflags::INTERNAL != 0)
             );
-            self.classes.retain_from(clean, |key, c| {
-                if look && c.flags & cflags::INTERNAL != 0 {
-                    // The lowercase name is usually the very key (one
-                    // pointer compare); the case-insensitive compare is
-                    // left for the rest.
-                    if *key == c.lc_name || key.as_bytes().eq_ignore_ascii_case(c.name.as_bytes()) {
-                        return true;
+            if look {
+                self.classes.retain_from(clean, |key, c| {
+                    if c.flags & cflags::INTERNAL != 0 {
+                        // The lowercase name is usually the very key (one
+                        // pointer compare); the case-insensitive compare is
+                        // left for the rest.
+                        if *key == c.lc_name
+                            || key.as_bytes().eq_ignore_ascii_case(c.name.as_bytes())
+                        {
+                            return true;
+                        }
+                        internal_alias_dropped = true;
                     }
-                    internal_alias_dropped = true;
-                }
-                dropped = true;
-                false
-            });
+                    dropped = true;
+                    false
+                });
+            } else {
+                dropped = self.classes.len() > clean;
+                self.classes.discard_after(clean);
+            }
             self.classes.settle();
             if internal_alias_dropped {
                 self.internal_class_gen += 1;
