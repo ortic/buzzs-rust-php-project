@@ -684,7 +684,6 @@ impl ClassBuilder {
                 cflag |= p.flags & (cflags::NATIVE_STATE | cflags::NO_CLONE);
             }
             Class {
-                declared_in: std::cell::Cell::new(0),
                 lc_name: name.to_ascii_lowercase(),
                 name: name.clone(),
                 flags: cflag,
@@ -699,17 +698,13 @@ impl ClassBuilder {
                 static_map,
                 methods,
                 method_order: order,
-                reflection_methods: std::cell::OnceCell::new(),
                 implicit_abstract: std::cell::OnceCell::new(),
+                destructor: std::cell::OnceCell::new(),
+                by_number: Cell::new(false),
                 magic,
-                defaults: crate::class::ResetCell::new(None),
-                defaults_at: Cell::default(),
-                new_with: Cell::new(0),
-                defaults_last: Cell::new(false),
-                update: std::cell::OnceCell::new(),
+                state: crate::class::ClassState::default(),
+                extra: std::cell::OnceCell::new(),
                 backing: self.enum_backing.mask(),
-                cases_at: Cell::new(0),
-                enum_cases: crate::class::ResetCell::new(NameMap::default()),
                 decl: None,
                 internal,
                 attributes: Vec::new(),
@@ -717,7 +712,6 @@ impl ClassBuilder {
                 line_start: 0,
                 line_end: 0,
                 doc_comment: None,
-                linked: Cell::new(true),
                 hooks: self
                     .hooks
                     .clone()

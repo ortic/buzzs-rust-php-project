@@ -642,7 +642,7 @@ pub(crate) fn new_refl_of(
         && cls.internal != crate::class::InternalKind::Throwable
         && cls.hooks.as_ref().is_none_or(|h| h.create.is_none())
     {
-        // SAFETY: `defaults_raw` mirrors `cls.defaults`, live for the
+        // SAFETY: `defaults_raw` mirrors the class's defaults, live for the
         // request (as in `Vm::instantiate_unchecked`).
         let d = unsafe { std::slice::from_raw_parts(dptr, dlen) };
         let (name_slot, class_slot) = name_slots(cls);

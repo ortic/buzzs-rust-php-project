@@ -685,7 +685,10 @@ fn class_handles(vm: &Vm) -> ClassHandles {
                 note(&mut hidden, pi.default.as_ref());
             }
         }
-        if cls.defaults.try_borrow().is_ok_and(|d| d.is_none()) {
+        if cls
+            .extra()
+            .is_none_or(|x| x.defaults.try_borrow().is_ok_and(|d| d.is_none()))
+        {
             for pi in &cls.props {
                 note(&mut missing, pi.default.as_ref());
             }

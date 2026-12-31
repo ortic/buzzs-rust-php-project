@@ -881,14 +881,15 @@ impl Vm {
             "\0fcc\0{}",
             call.func.name().to_string_lossy().to_ascii_lowercase()
         ));
-        if let Some(v) = cls.enum_cases.borrow().get(&key) {
+        let kept = &cls.extra_mut().enum_cases;
+        if let Some(v) = kept.borrow().get(&key) {
             return (v.clone(), true);
         }
         let v = self.fake_closure(call);
         // The `Closure` class is never an enum: its case map serves as the
         // per-request cache.
         let first = {
-            let mut kept = cls.enum_cases.borrow_mut();
+            let mut kept = kept.borrow_mut();
             let first = kept.is_empty();
             kept.insert(key, v.clone());
             first

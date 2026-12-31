@@ -1438,7 +1438,6 @@ pub(crate) fn register_hook_type(vm: &mut Vm) {
         }
         let magic: Magic = crate::classlink::build_magic(&methods);
         Class {
-            declared_in: std::cell::Cell::new(0),
             name: name.clone(),
             lc_name: ZStr::from("propertyhooktype"),
             flags: cflags::INTERNAL | cflags::ENUM | cflags::FINAL | cflags::NO_NEW,
@@ -1453,17 +1452,13 @@ pub(crate) fn register_hook_type(vm: &mut Vm) {
             static_map: NameMap::default(),
             methods,
             method_order: order,
-            reflection_methods: std::cell::OnceCell::new(),
             implicit_abstract: std::cell::OnceCell::new(),
+            destructor: std::cell::OnceCell::new(),
+            by_number: Cell::new(false),
             magic,
-            defaults: crate::class::ResetCell::new(None),
-            defaults_at: Cell::default(),
-            new_with: Cell::new(0),
-            defaults_last: Cell::new(false),
-            update: std::cell::OnceCell::new(),
+            state: crate::class::ClassState::default(),
+            extra: std::cell::OnceCell::new(),
             backing: Some(mask::STRING),
-            cases_at: Cell::new(0),
-            enum_cases: crate::class::ResetCell::new(NameMap::default()),
             decl: None,
             internal: InternalKind::None,
             attributes: Vec::new(),
@@ -1471,7 +1466,6 @@ pub(crate) fn register_hook_type(vm: &mut Vm) {
             line_start: 0,
             line_end: 0,
             doc_comment: None,
-            linked: Cell::new(true),
             hooks: None,
         }
     });

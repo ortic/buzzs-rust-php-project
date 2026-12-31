@@ -9,7 +9,7 @@ use crate::opcode::Code;
 pub use crate::resetcell::ResetCell;
 use crate::types::TypeDecl;
 use php_runtime::{Value, ZStr};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::fmt;
 use std::rc::Rc;
 
@@ -620,19 +620,14 @@ pub struct Magic {
     pub sleep: Option<Rc<Method>>,
     /// `__wakeup`
     pub wakeup: Option<Rc<Method>>,
-    /// The class's user `ArrayAccess` methods, worked out on first use
-    /// ([`Class::user_array_access`]).
-    pub array_access: ArrayAccessCache,
-    /// The methods extensions call by name over and over (SPL's
-    /// iterators), worked out on first use ([`Class::named_method`]).
-    pub named: NamedMethodCache,
     /// Which of the traversal interfaces the class is an instance of,
     /// worked out on first use ([`Class::traversal`]).
     pub traversal: TraversalCache,
 }
 
 /// [`Magic::traversal`]: bits of [`traversal`], 0 until asked. A copy
-/// starts empty, like [`ArrayAccessCache`].
+/// starts empty (a `Magic` copied for another class must not carry this
+/// one's answer).
 #[derive(Debug, Default)]
 pub struct TraversalCache(Cell<u8>);
 
@@ -654,17 +649,6 @@ pub mod traversal {
     pub const AGGREGATE: u8 = 1 << 3;
 }
 
-/// [`Magic::array_access`]: filled on first use. A copy starts empty (a
-/// `Magic` copied for another class must not carry this one's methods).
-#[derive(Debug, Default)]
-pub struct ArrayAccessCache(std::cell::OnceCell<Option<Rc<ArrayAccessFns>>>);
-
-impl Clone for ArrayAccessCache {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
 /// The names [`Class::named_method`] remembers a method for: what SPL's
 /// iterators call on the iterators they wrap, for every element
 /// (`zend_class_iterator_funcs` keeps these per class in C).
@@ -679,24 +663,11 @@ const NAMED_METHODS: [&str; 8] = [
     "getChildren",
 ];
 
-/// [`Magic::named`]: one entry per name of [`NAMED_METHODS`], filled on
-/// first use (the entries themselves made on the first, so a class no
-/// extension calls by name carries one word). A copy starts empty, like
-/// [`ArrayAccessCache`].
-#[derive(Debug, Default)]
-pub struct NamedMethodCache(std::cell::OnceCell<Box<NamedMethods>>);
-
-/// The entries of a [`NamedMethodCache`], one per name of
-/// [`NAMED_METHODS`].
+/// The entries of [`ClassExtra::named`], one per name of [`NAMED_METHODS`],
+/// each filled on first use.
 type NamedMethods = [std::cell::OnceCell<Option<Rc<Method>>>; NAMED_METHODS.len()];
 
-impl Clone for NamedMethodCache {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
-/// The entry of [`NamedMethodCache`] for `name` as an extension spells it.
+/// The entry of [`ClassExtra::named`] for `name` as an extension spells it.
 #[inline]
 fn named_slot(name: &str) -> Option<usize> {
     // (A match: the names told apart by length first, then compared.)
@@ -759,13 +730,14 @@ pub struct ClassUpdate {
 }
 
 impl ClassUpdate {
-    /// Works out [`Class::update`] of `cls`, unless its link is not kept: at
+    /// Works out [`ClassExtra::update`] of `cls`, unless its link is not kept: at
     /// the end of a request that evaluated its defaults.
     pub(crate) fn keep(cls: &Class) {
         let kept = |d: &Rc<ClassDecl>| d.kept.is_some();
-        if cls.update.get().is_none() && cls.decl.as_ref().is_some_and(kept) {
+        let update = &cls.extra_mut().update;
+        if update.get().is_none() && cls.decl.as_ref().is_some_and(kept) {
             let made = php_memlimit::persistent(|| Self::of(cls).map(Box::new));
-            let _ = cls.update.set(made);
+            let _ = update.set(made);
         }
     }
 
@@ -809,6 +781,58 @@ impl ClassUpdate {
     }
 }
 
+/// What requests write of a linked class, together: the rest of a [`Class`]
+/// stays as linking left it, but for the values of its constants and static
+/// properties, which have cells of their own. These words are read with the
+/// class's name, for a class found by it and for `new`; [`ClassExtra`] has
+/// the others.
+#[derive(Debug, Default)]
+#[repr(C)]
+pub struct ClassState {
+    /// The request (`Vm::cache_epoch`) in which the class was last seen in
+    /// the class table under its own name: what a site that kept the class
+    /// its literal named in an earlier request asks before it takes it
+    /// (`zend_execute`'s `declared_now`). 0 when it left the table.
+    pub declared_in: Cell<usize>,
+    /// Borrow-free snapshot of [`ClassExtra::defaults`]
+    /// ([`Class::defaults_raw`]).
+    defaults_at: Cell<DefaultsAt>,
+    /// What `new` does with the constructor ([`Class::new_ctor`]), once
+    /// worked out; `NEW_UNKNOWN` before. A `new` reads the class's first
+    /// line and the constructor's op array, and not the three blocks
+    /// between them.
+    new_with: Cell<usize>,
+}
+
+/// What requests write of a linked class and many a class never has: made
+/// when it is first written ([`Class::extra_mut`]).
+#[derive(Debug, Default)]
+pub struct ClassExtra {
+    /// Default slot values, resolved on first instantiation.
+    pub defaults: ResetCell<Option<Vec<Value>>>,
+    /// What each request has to evaluate of a class whose defaults do not
+    /// last, worked out once ([`ClassUpdate::keep`]).
+    pub update: OnceCell<Option<Box<ClassUpdate>>>,
+    /// Enum case objects by name.
+    pub enum_cases: ResetCell<NameMap<Value>>,
+    /// The request (`Vm::cache_epoch`) in which the backing values of all
+    /// cases were checked and every case has its object
+    /// (`ZEND_ACC_CONSTANTS_UPDATED` of a backed enum).
+    pub cases_at: Cell<usize>,
+    /// The methods in php-src's `function_table` order, for reflection
+    /// (`reflection::order::methods`), worked out on first use: the
+    /// methods of a class never change once it is linked, and the order
+    /// was otherwise worked out again, the parents' included, for each
+    /// `ReflectionClass::getMethods()`.
+    pub reflection_methods: OnceCell<Rc<[Rc<Method>]>>,
+    /// The class's user `ArrayAccess` methods, worked out on first use
+    /// ([`Class::user_array_access`]).
+    array_access: OnceCell<Option<ArrayAccessFns>>,
+    /// The methods extensions call by name over and over (SPL's
+    /// iterators), worked out on first use ([`Class::named_method`]).
+    named: OnceCell<Box<NamedMethods>>,
+}
+
 /// A linked class.
 #[repr(C)]
 pub struct Class {
@@ -817,34 +841,22 @@ pub struct Class {
     // found by its name and instantiated;
     /// Name (case preserved).
     pub name: ZStr,
-    /// The request (`Vm::cache_epoch`) in which the class was last seen in
-    /// the class table under its own name: what a site that kept the class
-    /// its literal named in an earlier request asks before it takes it
-    /// (`zend_execute`'s `declared_now`). 0 when it left the table.
-    pub declared_in: Cell<usize>,
+    /// What requests write of it and is read with the name.
+    pub state: ClassState,
     /// Flags (`cflags`).
     pub flags: u32,
     /// Internal class kind.
     pub internal: InternalKind,
-    /// Whether [`Self::defaults`] are the same in every request, and stay
-    /// (`ZEND_ACC_CONSTANTS_UPDATED` of a class the script cache keeps):
-    /// see [`Vm::class_defaults`](crate::Vm).
-    pub defaults_last: Cell<bool>,
-    /// Whether the class has been fully linked (constants checked).
-    pub linked: Cell<bool>,
     /// Whether an abstract method or abstract property hook makes the
     /// class abstract (`ZEND_ACC_IMPLICIT_ABSTRACT_CLASS`), worked out on
     /// first use: php-src keeps it as a flag set while linking, and
     /// `ReflectionClass::isAbstract()` scanned every method of the class
     /// (its parents' included) on each call.
-    pub implicit_abstract: std::cell::OnceCell<bool>,
-    /// Borrow-free snapshot of `defaults` ([`Self::defaults_raw`]).
-    pub defaults_at: Cell<DefaultsAt>,
-    /// What `new` does with the constructor ([`Self::new_ctor`]), once
-    /// worked out; `NEW_UNKNOWN` before. On the class's first line, so a
-    /// `new` reads the class and the constructor's op array, and not the
-    /// three blocks between them.
-    pub new_with: Cell<usize>,
+    pub implicit_abstract: OnceCell<bool>,
+    /// [`Self::has_destructor`], once asked.
+    pub destructor: OnceCell<bool>,
+    /// Whether `state` is in the thread's table, at the number `state.declared_in` has.
+    pub by_number: Cell<bool>,
     // a method looked up;
     /// Parent class.
     pub parent: Option<Rc<Class>>,
@@ -880,25 +892,10 @@ pub struct Class {
     pub static_map: NameMap<usize>,
     /// Method order (lower-case names) for `get_class_methods`.
     pub method_order: Vec<ZStr>,
-    /// The methods in php-src's `function_table` order, for reflection
-    /// (`reflection::order::methods`), worked out on first use: the
-    /// methods of a class never change once it is linked, and the order
-    /// was otherwise worked out again, the parents' included, for each
-    /// `ReflectionClass::getMethods()`.
-    pub reflection_methods: std::cell::OnceCell<Rc<[Rc<Method>]>>,
-    /// Default slot values, resolved on first instantiation.
-    pub defaults: ResetCell<Option<Vec<Value>>>,
+    /// The rest of what requests write of it ([`Self::extra`]).
+    pub extra: OnceCell<Box<ClassExtra>>,
     /// Enum backing type mask.
     pub backing: Option<u32>,
-    /// The request (`Vm::cache_epoch`) in which the backing values of all
-    /// cases were checked and every case has its object
-    /// (`ZEND_ACC_CONSTANTS_UPDATED` of a backed enum).
-    pub cases_at: Cell<usize>,
-    /// Enum case objects by name.
-    pub enum_cases: ResetCell<NameMap<Value>>,
-    /// What each request has to evaluate of a class whose defaults do not
-    /// last, worked out once ([`ClassUpdate::keep`]).
-    pub update: std::cell::OnceCell<Option<Box<ClassUpdate>>>,
     /// Attributes.
     pub attributes: Vec<AttributeInfo>,
     /// File (user classes).
@@ -914,7 +911,8 @@ pub struct Class {
 /// The cache lines [`Class`]'s fields are declared for.
 #[cfg(target_pointer_width = "64")]
 const _: () = {
-    assert!(std::mem::offset_of!(Class, defaults_at) == 24);
+    assert!(std::mem::offset_of!(Class, state) == 8);
+    assert!(std::mem::size_of::<ClassState>() == 32);
     assert!(std::mem::offset_of!(Class, parent) == 64 - 16);
     assert!(std::mem::offset_of!(Class, prop_map) == 128 - 16);
     assert!(std::mem::offset_of!(Class, props) == 168 - 16);
@@ -933,8 +931,9 @@ pub struct DefaultsAt {
     first: *const Value,
     len: u32,
     all_plain: bool,
-    /// [`Class::has_destructor`], once asked.
-    destructor: Option<bool>,
+    /// Whether they are the same in every request, and stay
+    /// ([`Class::defaults_last`]).
+    last: bool,
 }
 
 impl Default for DefaultsAt {
@@ -943,12 +942,12 @@ impl Default for DefaultsAt {
             first: std::ptr::null(),
             len: 0,
             all_plain: false,
-            destructor: None,
+            last: false,
         }
     }
 }
 
-/// [`Class::new_with`]: not worked out yet.
+/// [`ClassState::new_with`]: not worked out yet.
 const NEW_UNKNOWN: usize = 0;
 /// `new` is the general handler's: the class cannot be instantiated, is
 /// built in or has handlers, or its constructor is not a public method of
@@ -957,15 +956,121 @@ pub(crate) const NEW_GENERAL: usize = 1;
 /// The class has no constructor.
 pub(crate) const NEW_BARE: usize = 2;
 
+thread_local! {
+    static STATES: Cell<*mut ClassState> = const { Cell::new(std::ptr::null_mut()) };
+}
+
 impl Class {
-    /// Borrow-free snapshot of [`Self::defaults`]: the first value, null
+    /// What requests write of it and is read with its name.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // a load and a test, three loads
+    pub fn state(&self) -> &ClassState {
+        if self.by_number.get() {
+            // SAFETY: a number of the table, which stays.
+            unsafe { &*STATES.get().add(self.state.declared_in.get()) }
+        } else {
+            &self.state
+        }
+    }
+
+    /// Moves the state to the table.
+    pub(crate) fn give_number(&self, number: u32) {
+        if self.by_number.get() || number >= crate::class_table::KEPT_NUMBERS {
+            return;
+        }
+        if STATES.get().is_null() {
+            // SAFETY: new memory, all zeros, which is a state of nothing.
+            let at = unsafe {
+                libc::mmap(
+                    std::ptr::null_mut(),
+                    crate::class_table::KEPT_NUMBERS as usize * size_of::<ClassState>(),
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE,
+                    -1,
+                    0,
+                )
+            };
+            assert!(at != libc::MAP_FAILED);
+            STATES.set(at.cast());
+        }
+        // SAFETY: the place of this number is the class's alone.
+        let to = unsafe { &*STATES.get().add(number as usize) };
+        to.declared_in.set(self.state.declared_in.get());
+        to.defaults_at.set(self.state.defaults_at.get());
+        to.new_with.set(self.state.new_with.get());
+        self.state.declared_in.set(number as usize);
+        self.by_number.set(true);
+    }
+
+    /// What requests write of the class apart from its [`ClassState`], if any
+    /// was: read only.
+    #[inline]
+    pub fn extra(&self) -> Option<&ClassExtra> {
+        self.extra.get().map(|x| &**x)
+    }
+
+    /// [`Self::extra`], to write to.
+    #[inline]
+    pub fn extra_mut(&self) -> &ClassExtra {
+        self.extra.get_or_init(Self::make_extra)
+    }
+
+    /// (It lives as long as the class and is no memory of the request, as in
+    /// C, where these are fields of the class.)
+    #[cold]
+    #[inline(never)]
+    fn make_extra() -> Box<ClassExtra> {
+        crate::kept_heap::with_its_owner(|| php_memlimit::persistent(Box::default))
+    }
+
+    /// For a copy of the class: its evaluated defaults and enum cases.
+    #[must_use]
+    pub fn copied_extra(&self) -> OnceCell<Box<ClassExtra>> {
+        self.extra().map_or_else(OnceCell::new, |x| {
+            OnceCell::from(Box::new(ClassExtra {
+                defaults: ResetCell::new(x.defaults.borrow().clone()),
+                enum_cases: ResetCell::new(x.enum_cases.borrow().clone()),
+                ..ClassExtra::default()
+            }))
+        })
+    }
+
+    /// Whether the cases of a backed enum were checked and made in the
+    /// request `epoch`.
+    #[inline]
+    pub(crate) fn has_cases_of(&self, epoch: usize) -> bool {
+        self.extra().is_some_and(|x| x.cases_at.get() == epoch)
+    }
+
+    /// Whether the class has evaluated defaults.
+    #[must_use]
+    pub fn has_defaults(&self) -> bool {
+        self.extra().is_some_and(|x| x.defaults.borrow().is_some())
+    }
+
+    /// Whether its evaluated defaults are the same in every request, and stay
+    /// (`ZEND_ACC_CONSTANTS_UPDATED` of a class the script cache keeps):
+    /// see [`Vm::class_defaults`](crate::Vm).
+    #[inline]
+    pub(crate) fn defaults_last(&self) -> bool {
+        self.state().defaults_at.get().last
+    }
+
+    pub(crate) fn set_defaults_last(&self, last: bool) {
+        self.state().defaults_at.set(DefaultsAt {
+            last,
+            ..self.state().defaults_at.get()
+        });
+    }
+
+    /// Borrow-free snapshot of [`ClassExtra::defaults`]: the first value, null
     /// until they are evaluated (dangling when there are none), how many,
     /// and whether every one is non-refcounted, so that the slots of a new
     /// object are a plain copy.
     #[inline(always)]
     #[allow(clippy::inline_always)] // three loads of one line
     pub(crate) fn defaults_raw(&self) -> (*const Value, usize, bool) {
-        let d = self.defaults_at.get();
+        let d = self.state().defaults_at.get();
         (d.first, d.len as usize, d.all_plain)
     }
 
@@ -976,7 +1081,7 @@ impl Class {
     #[inline(always)]
     #[allow(clippy::inline_always)] // a load and a test
     pub(crate) fn new_ctor(&self) -> usize {
-        match self.new_with.get() {
+        match self.state().new_with.get() {
             NEW_UNKNOWN => self.find_new_ctor(),
             with => with,
         }
@@ -1015,15 +1120,15 @@ impl Class {
                 Some(_) => NEW_GENERAL,
             }
         };
-        self.new_with.set(with);
+        self.state().new_with.set(with);
         with
     }
 
-    /// Refreshes [`Self::defaults_raw`] from [`Self::defaults`].
+    /// Refreshes [`Self::defaults_raw`] from [`ClassExtra::defaults`].
     #[inline]
     pub(crate) fn sync_defaults_raw(&self) {
-        let d = self.defaults.borrow();
-        if let Some(v) = d.as_deref() {
+        let d = self.extra().map(|x| x.defaults.borrow());
+        if let Some(v) = d.as_ref().and_then(|d| d.as_deref()) {
             let ptr = if v.is_empty() {
                 std::ptr::NonNull::<Value>::dangling().as_ptr()
             } else {
@@ -1041,7 +1146,7 @@ impl Class {
         }
     }
 
-    /// Clears [`Self::defaults_raw`] when [`Self::defaults`] is cleared.
+    /// Clears [`Self::defaults_raw`] when [`ClassExtra::defaults`] is cleared.
     #[inline]
     pub(crate) fn clear_defaults_raw(&self) {
         if !self.defaults_raw().0.is_null() {
@@ -1050,11 +1155,11 @@ impl Class {
     }
 
     fn set_defaults_at(&self, first: *const Value, len: u32, all_plain: bool) {
-        self.defaults_at.set(DefaultsAt {
+        self.state().defaults_at.set(DefaultsAt {
             first,
             len,
             all_plain,
-            ..self.defaults_at.get()
+            ..self.state().defaults_at.get()
         });
     }
 
@@ -1067,7 +1172,7 @@ impl Class {
     /// `ZEND_ACC_CONSTANTS_UPDATED`; a class of literals never asks).
     #[inline]
     pub(crate) fn awaits_update(&self) -> bool {
-        self.flags & cflags::HAS_CODE_DEFAULTS != 0 && self.defaults.borrow().is_none()
+        self.flags & cflags::HAS_CODE_DEFAULTS != 0 && !self.has_defaults()
     }
     /// Whether this is a trait.
     pub fn is_trait(&self) -> bool {
@@ -1106,16 +1211,15 @@ impl Class {
 
     /// Whether `self` is `other` or derives from / implements it (by name).
     /// The user `ArrayAccess` methods of this class
-    /// ([`Magic::array_access`]): `None` when it does not implement
+    /// ([`ClassExtra::array_access`]): `None` when it does not implement
     /// `ArrayAccess` or has an internal ancestor (whose dimension handlers
     /// are its own). A class's methods and ancestors are fixed once it is
     /// linked, so the answer is worked out once, where every dimension of
     /// its objects tested the interface by name and walked its parents.
     #[inline]
     pub fn user_array_access(self: &Rc<Class>) -> Option<&ArrayAccessFns> {
-        self.magic
+        self.extra_mut()
             .array_access
-            .0
             .get_or_init(|| {
                 let mut c = Some(self);
                 while let Some(k) = c {
@@ -1133,13 +1237,13 @@ impl Class {
                         .filter(|m| matches!(m.func, crate::func::Func::User(_)))
                         .cloned()
                 };
-                Some(Rc::new(ArrayAccessFns {
+                Some(ArrayAccessFns {
                     get: user("offsetget"),
                     set: user("offsetset"),
                     exists: user("offsetexists"),
-                }))
+                })
             })
-            .as_deref()
+            .as_ref()
     }
 
     /// The method `name` of the class, for one of the names extensions
@@ -1150,7 +1254,7 @@ impl Class {
     #[inline]
     pub fn named_method(&self, name: &str) -> Option<&Rc<Method>> {
         let slot = named_slot(name)?;
-        let cell = self.magic.named.0.get_or_init(Box::default).get(slot)?;
+        let cell = self.extra_mut().named.get_or_init(Box::default).get(slot)?;
         debug_assert_eq!(NAMED_METHODS.get(slot), Some(&name));
         cell.get_or_init(|| crate::call::class_method_lc(self, name))
             .as_ref()
@@ -1250,8 +1354,8 @@ impl Class {
     #[inline(always)]
     #[allow(clippy::inline_always)] // a byte of the class's first line, at every object's release
     pub fn has_destructor(&self) -> bool {
-        match self.defaults_at.get().destructor {
-            Some(has) => has,
+        match self.destructor.get() {
+            Some(has) => *has,
             None => self.find_destructor(),
         }
     }
@@ -1263,11 +1367,7 @@ impl Class {
     fn find_destructor(&self) -> bool {
         let has = self.magic.destruct.is_some()
             || self.hooks.as_ref().is_some_and(|h| h.destruct.is_some());
-        self.defaults_at.set(DefaultsAt {
-            destructor: Some(has),
-            ..self.defaults_at.get()
-        });
-        has
+        *self.destructor.get_or_init(|| has)
     }
 
     pub fn find_const<Q: NameQuery + ?Sized>(&self, name: &Q) -> Option<&Rc<ClassConst>> {

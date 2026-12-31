@@ -14998,10 +14998,10 @@ unsafe fn named_class_there(
 /// or the VM's start declared; an internal one is always there.)
 #[inline(always)]
 fn note_declared(vm: &Vm, lc: &ZStr, c: &crate::class::Class) {
-    if c.declared_in.get() != vm.cache_epoch
+    if c.state().declared_in.get() != vm.cache_epoch
         && (c.flags & crate::class::cflags::INTERNAL != 0 || *lc == c.lc_name)
     {
-        c.declared_in.set(vm.cache_epoch);
+        c.state().declared_in.set(vm.cache_epoch);
     }
 }
 
@@ -16225,7 +16225,7 @@ unsafe fn zend_fetch_class_constant_handler<const T1: u8>(
             // enum's backing values. (The class, in use, holds the case.)
             let cls = &*(*cache as *const crate::class::Class);
             let case = &*((of & !CONST_IS_CASE) as *const crate::class::ClassConst);
-            if cls.backing.is_none() || cls.cases_at.get() == vm.cache_epoch {
+            if cls.backing.is_none() || cls.has_cases_of(vm.cache_epoch) {
                 if let Some(v) = case.value.borrow().as_ref() {
                     *cache.add(1) = vm.cache_epoch;
                     *cache.add(2) = ptr::read(ptr::from_ref(v).cast::<usize>());
@@ -16329,7 +16329,12 @@ unsafe fn declared_now(vm: &Vm, word: usize) -> bool {
     // SAFETY: the caller's; a cell of an integer, which dropping the class
     // leaves as it is.
     word != 0
-        && unsafe { (*(word as *const crate::class::Class)).declared_in.get() } == vm.cache_epoch
+        && unsafe {
+            (*(word as *const crate::class::Class))
+                .state
+                .declared_in
+                .get()
+        } == vm.cache_epoch
 }
 
 /// Settles whether the class `cls` that the class name operand `at` of
