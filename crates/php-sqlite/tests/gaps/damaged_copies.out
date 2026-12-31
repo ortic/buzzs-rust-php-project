@@ -1,0 +1,300 @@
+rowids, t, none, VACUUM: ok
+rowids, t, none, VACUUM INTO: ok
+rowids, t, none, INSERT: ok, u 40, other 2
+rowids, t, none, INSERT in a transaction: ok, committed
+rowids, t, type of a leaf, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, type of a leaf, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, type of a leaf, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, type of a leaf, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, leaf of another kind, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, leaf of another kind, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, leaf of another kind, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, leaf of another kind, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, cell pointer behind the page, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, cell pointer behind the page, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, cell pointer behind the page, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, cell pointer behind the page, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, cell pointer to the last byte, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, cell pointer to the last byte, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, cell pointer to the last byte, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, cell pointer to the last byte, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, number of cells, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, number of cells, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, number of cells, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, number of cells, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, child behind the file, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, child behind the file, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, child behind the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, child behind the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, child is the root, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, child is the root, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, child is the root, INSERT: 19 UNIQUE constraint failed: u.a, u 0, other 2, file as before
+rowids, t, child is the root, INSERT in a transaction: 19 UNIQUE constraint failed: u.a, committed
+rowids, t, size of a cell, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, size of a cell, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, size of a cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, size of a cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, chain ends, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, chain ends, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, chain ends, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, chain ends, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, chain leaves the file, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, chain leaves the file, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, chain leaves the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, chain leaves the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, chain ends later, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, chain ends later, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, chain ends later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, chain ends later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, chain leaves the file later, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, chain leaves the file later, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, chain leaves the file later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, chain leaves the file later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+rowids, t, chain in a loop, VACUUM: ok
+rowids, t, chain in a loop, VACUUM INTO: ok
+rowids, t, chain in a loop, INSERT: ok, u 40, other 2
+rowids, t, chain in a loop, INSERT in a transaction: ok, committed
+rowids, t, size of the long cell, VACUUM: 11 database disk image is malformed, file as before
+rowids, t, size of the long cell, VACUUM INTO: 11 database disk image is malformed, file as before
+rowids, t, size of the long cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+rowids, t, size of the long cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, none, VACUUM: ok
+no key, t, none, VACUUM INTO: ok
+no key, t, none, INSERT: ok, u 40, other 2
+no key, t, none, INSERT in a transaction: ok, committed
+no key, t, type of a leaf, VACUUM: 11 database disk image is malformed, file as before
+no key, t, type of a leaf, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, type of a leaf, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, type of a leaf, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, leaf of another kind, VACUUM: 11 database disk image is malformed, file as before
+no key, t, leaf of another kind, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, leaf of another kind, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, leaf of another kind, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, cell pointer behind the page, VACUUM: 11 database disk image is malformed, file as before
+no key, t, cell pointer behind the page, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, cell pointer behind the page, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, cell pointer behind the page, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, cell pointer to the last byte, VACUUM: 11 database disk image is malformed, file as before
+no key, t, cell pointer to the last byte, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, cell pointer to the last byte, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, cell pointer to the last byte, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, number of cells, VACUUM: 11 database disk image is malformed, file as before
+no key, t, number of cells, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, number of cells, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, number of cells, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, child behind the file, VACUUM: 11 database disk image is malformed, file as before
+no key, t, child behind the file, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, child behind the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, child behind the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, child is the root, VACUUM: 11 database disk image is malformed, file as before
+no key, t, child is the root, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, child is the root, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, child is the root, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, size of a cell, VACUUM: 11 database disk image is malformed, file as before
+no key, t, size of a cell, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, size of a cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, size of a cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, chain ends, VACUUM: 11 database disk image is malformed, file as before
+no key, t, chain ends, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, chain ends, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, chain ends, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, chain leaves the file, VACUUM: 11 database disk image is malformed, file as before
+no key, t, chain leaves the file, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, chain leaves the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, chain leaves the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, chain ends later, VACUUM: 11 database disk image is malformed, file as before
+no key, t, chain ends later, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, chain ends later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, chain ends later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, chain leaves the file later, VACUUM: 11 database disk image is malformed, file as before
+no key, t, chain leaves the file later, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, chain leaves the file later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, chain leaves the file later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+no key, t, chain in a loop, VACUUM: ok
+no key, t, chain in a loop, VACUUM INTO: ok
+no key, t, chain in a loop, INSERT: ok, u 40, other 2
+no key, t, chain in a loop, INSERT in a transaction: ok, committed
+no key, t, size of the long cell, VACUUM: 11 database disk image is malformed, file as before
+no key, t, size of the long cell, VACUUM INTO: 11 database disk image is malformed, file as before
+no key, t, size of the long cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+no key, t, size of the long cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, none, VACUUM: ok
+index, t, none, VACUUM INTO: ok
+index, t, none, INSERT: ok, u 40, other 2
+index, t, none, INSERT in a transaction: ok, committed
+index, t, type of a leaf, VACUUM: 11 database disk image is malformed, file as before
+index, t, type of a leaf, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, type of a leaf, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, type of a leaf, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, leaf of another kind, VACUUM: 11 database disk image is malformed, file as before
+index, t, leaf of another kind, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, leaf of another kind, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, leaf of another kind, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, cell pointer behind the page, VACUUM: 11 database disk image is malformed, file as before
+index, t, cell pointer behind the page, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, cell pointer behind the page, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, cell pointer behind the page, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, cell pointer to the last byte, VACUUM: 11 database disk image is malformed, file as before
+index, t, cell pointer to the last byte, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, cell pointer to the last byte, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, cell pointer to the last byte, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, number of cells, VACUUM: 11 database disk image is malformed, file as before
+index, t, number of cells, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, number of cells, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, number of cells, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, child behind the file, VACUUM: 11 database disk image is malformed, file as before
+index, t, child behind the file, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, child behind the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, child behind the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, child is the root, VACUUM: 11 database disk image is malformed, file as before
+index, t, child is the root, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, child is the root, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, child is the root, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, size of a cell, VACUUM: 11 database disk image is malformed, file as before
+index, t, size of a cell, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, size of a cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, size of a cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, chain ends, VACUUM: 11 database disk image is malformed, file as before
+index, t, chain ends, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, chain ends, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, chain ends, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, chain leaves the file, VACUUM: 11 database disk image is malformed, file as before
+index, t, chain leaves the file, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, chain leaves the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, chain leaves the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, chain ends later, VACUUM: 11 database disk image is malformed, file as before
+index, t, chain ends later, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, chain ends later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, chain ends later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, chain leaves the file later, VACUUM: 11 database disk image is malformed, file as before
+index, t, chain leaves the file later, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, chain leaves the file later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, chain leaves the file later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, t, chain in a loop, VACUUM: ok
+index, t, chain in a loop, VACUUM INTO: ok
+index, t, chain in a loop, INSERT: ok, u 40, other 2
+index, t, chain in a loop, INSERT in a transaction: ok, committed
+index, t, size of the long cell, VACUUM: 11 database disk image is malformed, file as before
+index, t, size of the long cell, VACUUM INTO: 11 database disk image is malformed, file as before
+index, t, size of the long cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, t, size of the long cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, none, VACUUM: ok
+index, i, none, VACUUM INTO: ok
+index, i, none, INSERT: ok, u 40, other 2
+index, i, none, INSERT in a transaction: ok, committed
+index, i, type of a leaf, VACUUM: 11 database disk image is malformed, file as before
+index, i, type of a leaf, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, type of a leaf, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, type of a leaf, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, leaf of another kind, VACUUM: 11 database disk image is malformed, file as before
+index, i, leaf of another kind, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, leaf of another kind, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, leaf of another kind, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, cell pointer behind the page, VACUUM: 11 database disk image is malformed, file as before
+index, i, cell pointer behind the page, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, cell pointer behind the page, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, cell pointer behind the page, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, cell pointer to the last byte, VACUUM: 11 database disk image is malformed, file as before
+index, i, cell pointer to the last byte, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, cell pointer to the last byte, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, cell pointer to the last byte, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, number of cells, VACUUM: 11 database disk image is malformed, file as before
+index, i, number of cells, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, number of cells, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, number of cells, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, child behind the file, VACUUM: 11 database disk image is malformed, file as before
+index, i, child behind the file, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, child behind the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, child behind the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, child is the root, VACUUM: 11 database disk image is malformed, file as before
+index, i, child is the root, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, child is the root, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, child is the root, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, size of a cell, VACUUM: 11 database disk image is malformed, file as before
+index, i, size of a cell, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, size of a cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, size of a cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, chain ends, VACUUM: 11 database disk image is malformed, file as before
+index, i, chain ends, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, chain ends, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, chain ends, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, chain leaves the file, VACUUM: 11 database disk image is malformed, file as before
+index, i, chain leaves the file, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, chain leaves the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, chain leaves the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, chain ends later, VACUUM: 11 database disk image is malformed, file as before
+index, i, chain ends later, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, chain ends later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, chain ends later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, chain leaves the file later, VACUUM: 11 database disk image is malformed, file as before
+index, i, chain leaves the file later, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, chain leaves the file later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, chain leaves the file later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+index, i, chain in a loop, VACUUM: ok
+index, i, chain in a loop, VACUUM INTO: ok
+index, i, chain in a loop, INSERT: ok, u 40, other 2
+index, i, chain in a loop, INSERT in a transaction: ok, committed
+index, i, size of the long cell, VACUUM: 11 database disk image is malformed, file as before
+index, i, size of the long cell, VACUUM INTO: 11 database disk image is malformed, file as before
+index, i, size of the long cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+index, i, size of the long cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, none, VACUUM: ok
+without rowid, t, none, VACUUM INTO: ok
+without rowid, t, none, INSERT: ok, u 40, other 2
+without rowid, t, none, INSERT in a transaction: ok, committed
+without rowid, t, type of a leaf, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, type of a leaf, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, type of a leaf, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, type of a leaf, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, leaf of another kind, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, leaf of another kind, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, leaf of another kind, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, leaf of another kind, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, cell pointer behind the page, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, cell pointer behind the page, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, cell pointer behind the page, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, cell pointer behind the page, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, cell pointer to the last byte, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, cell pointer to the last byte, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, cell pointer to the last byte, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, cell pointer to the last byte, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, number of cells, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, number of cells, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, number of cells, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, number of cells, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, child behind the file, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, child behind the file, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, child behind the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, child behind the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, child is the root, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, child is the root, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, child is the root, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, child is the root, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, size of a cell, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, size of a cell, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, size of a cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, size of a cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, chain ends, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, chain ends, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, chain ends, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, chain ends, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, chain leaves the file, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, chain leaves the file, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, chain leaves the file, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, chain leaves the file, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, chain ends later, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, chain ends later, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, chain ends later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, chain ends later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, chain leaves the file later, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, chain leaves the file later, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, chain leaves the file later, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, chain leaves the file later, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed
+without rowid, t, chain in a loop, VACUUM: ok
+without rowid, t, chain in a loop, VACUUM INTO: ok
+without rowid, t, chain in a loop, INSERT: ok, u 40, other 2
+without rowid, t, chain in a loop, INSERT in a transaction: ok, committed
+without rowid, t, size of the long cell, VACUUM: 11 database disk image is malformed, file as before
+without rowid, t, size of the long cell, VACUUM INTO: 11 database disk image is malformed, file as before
+without rowid, t, size of the long cell, INSERT: 11 database disk image is malformed, u 0, other 2, file as before
+without rowid, t, size of the long cell, INSERT in a transaction: 11 database disk image is malformed, not committed: database disk image is malformed

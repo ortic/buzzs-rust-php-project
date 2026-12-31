@@ -82,7 +82,7 @@ foreach ($tables as $name => $table) {
             $d = new SQLite3("$dir/x.db");
             $done = @$d->exec(str_replace('$into', "$dir/into.db", $sql)) ? 'ok' : $d->lastErrorCode() . ' ' . $d->lastErrorMsg();
             echo "$name, $of, $what, $copy: $done";
-            if (str_starts_with($copy, 'INSERT')) echo ', u ', @$d->querySingle('SELECT count(*) FROM u'), ', other ', $d->querySingle('SELECT count(*) FROM other');
+            if ($copy == 'INSERT') echo ', u ', @$d->querySingle('SELECT count(*) FROM u'), ', other ', $d->querySingle('SELECT count(*) FROM other');
             if (str_ends_with($copy, 'transaction')) echo @$d->exec('COMMIT') ? ', committed' : ', not committed: ' . $d->lastErrorMsg();
             $d->close();
             echo $done == 'ok' || str_ends_with($copy, 'transaction') ? '' : (file_get_contents("$dir/x.db") === $bytes ? ', file as before' : ', FILE CHANGED'), "\n";
