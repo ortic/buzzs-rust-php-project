@@ -741,6 +741,15 @@ impl SplHost for VmHost<'_> {
         }
     }
 
+    fn notice_while_throwing(&mut self, message: &str) {
+        self.vm.raise_while_throwing(8, message);
+    }
+
+    fn call_method_for_write(&mut self, obj: &Obj, name: &str, args: &[Value]) -> RtResult<Value> {
+        let r = self.vm.call_method_for_write(obj, name, args.to_vec());
+        self.vm_rt(r)
+    }
+
     fn call_method_undef(&mut self, obj: &Obj, name: &str) -> RtResult<Value> {
         let r = self
             .vm
@@ -1220,6 +1229,12 @@ impl SplHost for BridgedHost {
     }
     fn call_method(&mut self, obj: &Obj, name: &str, args: &[Value]) -> RtResult<Value> {
         lent_rt(|h| h.call_method(obj, name, args))
+    }
+    fn notice_while_throwing(&mut self, message: &str) {
+        let _ = lent(|h| h.notice_while_throwing(message));
+    }
+    fn call_method_for_write(&mut self, obj: &Obj, name: &str, args: &[Value]) -> RtResult<Value> {
+        lent_rt(|h| h.call_method_for_write(obj, name, args))
     }
     fn call_method_undef(&mut self, obj: &Obj, name: &str) -> RtResult<Value> {
         lent_rt(|h| h.call_method_undef(obj, name))

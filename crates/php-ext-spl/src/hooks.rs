@@ -47,6 +47,7 @@ pub fn add_property_handlers(hooks: &mut ClassHooks) {
     hooks.write_property = Some(write_property);
     hooks.has_property = Some(has_property);
     hooks.unset_property = Some(unset_property);
+    hooks.get_property_ptr_ptr = Some(bind_property);
     hooks.standard_props = Some(standard_props);
 }
 
@@ -342,10 +343,39 @@ fn read_property(vm: &mut Vm, o: &Obj, name: &ZStr) -> VmResult<Option<Value>> {
         PropCtx::Read | PropCtx::Exists => DimKind::Read,
         PropCtx::Isset => DimKind::Is,
         PropCtx::Write | PropCtx::Ref => DimKind::Write,
-        PropCtx::ReadWrite => DimKind::ReadWrite,
+        // An overridden `offsetGet()` gives a value, `write_property` takes
+        // the result.
+        PropCtx::Compound if is_user_method(php_vm::object::class_of(o), "offsetGet") => {
+            DimKind::Read
+        }
+        PropCtx::ReadWrite | PropCtx::Compound => DimKind::ReadWrite,
         PropCtx::Unset => DimKind::Unset,
     };
-    with_host(vm, |host| h::read_property(host, o, name, kind))
+    let ctx = vm.property_context();
+    let r = with_host(vm, |host| h::read_property(host, o, name, kind));
+    match r {
+        // The handler threw at the missing element's warning: it was made all
+        // the same, and the operation goes on in it.
+        Err(t) if ctx == PropCtx::Compound && kind == DimKind::ReadWrite => {
+            let place = with_host(vm, |host| h::read_property(host, o, name, DimKind::Write));
+            match place {
+                Ok(Some(v)) => vm.hold_exception_of_place(t).map(|()| Some(v)),
+                _ => Err(t),
+            }
+        }
+        r => r,
+    }
+}
+
+/// `ClassHooks::get_property_ptr_ptr` (`$ao->name = &$v`).
+fn bind_property(vm: &mut Vm, o: &Obj, name: &ZStr, r: &Value) -> VmResult<bool> {
+    let Kind::Reference(r) = r.kind() else {
+        return Ok(false);
+    };
+    if spl_state_of(o).is_none() {
+        return Ok(false);
+    }
+    with_host(vm, |host| h::bind_property(host, o, name, r))
 }
 
 fn write_property(vm: &mut Vm, o: &Obj, name: &ZStr, v: &Value) -> VmResult<bool> {
@@ -491,20 +521,24 @@ fn write_dimension(vm: &mut Vm, o: &Obj, k: Option<&Value>, v: &Value) -> VmResu
     // `$obj[$k] = &$v`.
     if let Kind::Reference(r) = v.kind() {
         // `$obj[$k] = &$v`: `ArrayObject`/`ArrayIterator` fetch the element
-        // as a reference and bind it; elsewhere FETCH_DIM_W yields a
-        // temporary, then ASSIGN_REF fails.
+        // as a reference and bind it; elsewhere, and with an `offsetGet()` of
+        // the class's own, FETCH_DIM_W yields what is read, then ASSIGN_REF
+        // fails.
         if let Some(k) = k {
             if with_host(vm, |host| h::assign_ref_dimension(host, o, k, r))? {
                 return Ok(true);
             }
         }
-        vm.raise(
-            8,
-            &format!(
-                "Indirect modification of overloaded element of {} has no effect",
-                o.class_name().to_string_lossy()
-            ),
-        )?;
+        let v = with_host(vm, |host| h::read_dimension(host, o, k, DimKind::Write))?;
+        if !v.is_some_and(|v| matches!(v.kind(), Kind::Reference(_) | Kind::Object(_))) {
+            vm.raise(
+                8,
+                &format!(
+                    "Indirect modification of overloaded element of {} has no effect",
+                    o.class_name().to_string_lossy()
+                ),
+            )?;
+        }
         return Err(vm.throw(
             "Error",
             "Cannot assign by reference to an array dimension of an object",
