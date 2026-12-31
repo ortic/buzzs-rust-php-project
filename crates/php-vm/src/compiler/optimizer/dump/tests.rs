@@ -382,7 +382,7 @@ fn this_method_calls_use_the_this_operand_where_this_is_guaranteed() {
 fn guaranteed_this_is_an_unused_method_call_operand() {
     use crate::zend_op::{op, IS_UNUSED};
     let unit = compile_src(THIS_CALLS);
-    let classes = unit.decls.classes.borrow();
+    let classes = &unit.decls.classes;
     let ops_of = |name: &str| {
         classes[0]
             .methods

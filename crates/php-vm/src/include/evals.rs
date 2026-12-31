@@ -232,14 +232,14 @@ pub(crate) struct EvalCache {
 /// kept either: php-src frees it once it has run), warned of nothing, and
 /// its top-level code has no static variables.
 fn keepable(unit: &CompiledUnit) -> bool {
-    let functions = unit.decls.functions.borrow();
+    let functions = &unit.decls.functions;
     unit.warnings.is_empty()
         && unit.meta.halt_offset.is_none()
         && unit.anon_end == unit.meta.anon_base
         && unit.hoisted_functions.is_empty()
         && unit.hoisted_classes.is_empty()
-        && unit.decls.classes.borrow().is_empty()
-        && unit.decls.const_attributes.borrow().is_empty()
+        && unit.decls.classes.is_empty()
+        && unit.decls.const_attributes.is_empty()
         && unit.main.code.num_statics == 0
         && unit.main.code.zend.is_set()
         && !functions.is_empty()
@@ -299,7 +299,6 @@ impl Vm {
                 && e.unit
                     .decls
                     .functions
-                    .borrow()
                     .iter()
                     .any(|f| reuse::declaration_cached(f)))
         {

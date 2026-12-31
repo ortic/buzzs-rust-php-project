@@ -39,8 +39,8 @@ fn compile_src(src: &str) -> CompiledUnit {
 /// Every user function of the unit: its table lists the nested ones too,
 /// and the methods hang off the class declarations.
 fn functions(unit: &CompiledUnit) -> Vec<Fun> {
-    let mut out: Vec<Fun> = unit.decls.functions.borrow().clone();
-    for class in unit.decls.classes.borrow().iter() {
+    let mut out: Vec<Fun> = unit.decls.functions.to_vec();
+    for class in unit.decls.classes.iter() {
         out.extend(class.methods.iter().map(|m| m.func.clone()));
     }
     out
@@ -50,8 +50,8 @@ fn functions(unit: &CompiledUnit) -> Vec<Fun> {
 fn assert_ops_index_own_table(code: &Code, what: &str) {
     let oa = code.zend.get().expect("zend op array");
     let decls = oa.decls.as_deref().unwrap_or(&code.decls);
-    let functions = decls.functions.borrow().len();
-    let classes = decls.classes.borrow().len();
+    let functions = decls.functions.len();
+    let classes = decls.classes.len();
     for o in oa.block.ops() {
         match o.opcode {
             op::DECLARE_FUNCTION | op::DECLARE_LAMBDA_FUNCTION => {
@@ -87,22 +87,21 @@ fn nested_op_arrays_own_their_declarations() {
         .code
         .decls
         .functions
-        .borrow()
         .iter()
         .map(|u| u.name.to_string_lossy())
         .collect();
     assert_eq!(names.len(), 2, "{names:?}");
     assert!(names[0].starts_with("{closure:"), "{names:?}");
     assert_eq!(names[1], "g");
-    let classes = f.code.decls.classes.borrow();
+    let classes = &f.code.decls.classes;
     assert_eq!(classes.len(), 1);
     assert_eq!(classes[0].name.as_bytes(), b"Inner");
     // The closure's table holds only its arrow function.
-    let closure = &f.code.decls.functions.borrow()[0];
-    assert_eq!(closure.code.decls.functions.borrow().len(), 1);
+    let closure = &f.code.decls.functions[0];
+    assert_eq!(closure.code.decls.functions.len(), 1);
     // `g()` declares nothing: no table of its own to allocate.
-    let g = &f.code.decls.functions.borrow()[1];
-    assert!(g.code.decls.functions.borrow().is_empty());
+    let g = &f.code.decls.functions[1];
+    assert!(g.code.decls.functions.is_empty());
 }
 
 #[test]
@@ -112,13 +111,7 @@ fn dropping_a_unit_frees_its_declarations() {
         .iter()
         .map(crate::func::Fun::downgrade)
         .collect();
-    let classes: Vec<_> = unit
-        .decls
-        .classes
-        .borrow()
-        .iter()
-        .map(Rc::downgrade)
-        .collect();
+    let classes: Vec<_> = unit.decls.classes.iter().map(Rc::downgrade).collect();
     let table = Rc::downgrade(&unit.decls);
     let main = Rc::downgrade(&unit.main.code);
     assert_eq!(classes.len(), 2);

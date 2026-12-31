@@ -371,24 +371,23 @@ impl ImageBuilder {
 
     fn finish(&mut self) {
         while let Some((original, table)) = self.pending.pop() {
-            *table.functions.borrow_mut() = original
-                .functions
-                .borrow()
-                .iter()
-                .map(|f| self.function(f))
-                .collect();
-            *table.classes.borrow_mut() = original
+            table.functions.fill(
+                original
+                    .functions
+                    .iter()
+                    .map(|f| self.function(f))
+                    .collect(),
+            );
+            table
                 .classes
-                .borrow()
-                .iter()
-                .map(|c| self.class(c))
-                .collect();
-            *table.const_attributes.borrow_mut() = original
-                .const_attributes
-                .borrow()
-                .iter()
-                .map(|a| Rc::new(self.attributes(a)))
-                .collect();
+                .fill(original.classes.iter().map(|c| self.class(c)).collect());
+            table.const_attributes.fill(
+                original
+                    .const_attributes
+                    .iter()
+                    .map(|a| Rc::new(self.attributes(a)))
+                    .collect(),
+            );
         }
     }
 }
@@ -566,7 +565,7 @@ impl Vm {
         // Top-level functions are declared when their file is compiled.
         for unit in &units {
             for &i in &unit.hoisted_functions {
-                let Some(f) = unit.decls.functions.borrow().get(i as usize).cloned() else {
+                let Some(f) = unit.decls.functions.get(i as usize).cloned() else {
                     continue;
                 };
                 let lc = f.name.to_ascii_lowercase();
@@ -580,7 +579,7 @@ impl Vm {
         let mut seen: HashSet<usize> = HashSet::new();
         for unit in &units {
             let mut found: Vec<Rc<ClassDecl>> = Vec::new();
-            for decl in unit.decls.classes.borrow().iter() {
+            for decl in unit.decls.classes.iter() {
                 // `ZEND_ACC_TOP_LEVEL | ZEND_ACC_ANON_CLASS` (preload_link()).
                 let wanted = decl.flags & (cflags::ANON | cflags::TOP_LEVEL) != 0;
                 if wanted && seen.insert(Rc::as_ptr(decl) as usize) {

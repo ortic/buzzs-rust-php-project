@@ -349,7 +349,7 @@ fn source_arg(vm: &Vm, r: &AttrRef, i: usize) -> Option<Vec<u8>> {
             .get()
             .map(|oa| {
                 let decls = oa.decls.as_ref().unwrap_or(&code.decls);
-                let fns = decls.functions.borrow();
+                let fns = &decls.functions;
                 oa.block
                     .ops()
                     .iter()

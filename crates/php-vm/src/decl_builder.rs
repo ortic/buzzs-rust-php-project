@@ -130,7 +130,6 @@ pub(crate) fn place_table(
     classes: &[Rc<ClassDecl>],
     const_attributes: &[Rc<Vec<AttributeInfo>>],
 ) -> Rc<DeclTable> {
-    let table = Rc::new(DeclTable::default());
     assert_eq!(
         functions.len(),
         recorder.functions.len(),
@@ -141,41 +140,33 @@ pub(crate) fn place_table(
         recorder.classes.len(),
         "one ClassDecl per class record"
     );
-    {
-        let mut tf = table.functions.borrow_mut();
-        for (record, host) in recorder.functions.iter().zip(functions) {
-            if let Some(idx) = record.idx {
-                assert_eq!(
-                    idx as usize,
-                    tf.len(),
-                    "record {} ({}): emitted index {} is not its unit-table position {}",
-                    tf.len(),
-                    php_runtime::message::text(&record.lc),
-                    idx,
-                    tf.len()
-                );
-            }
-            tf.push(host.clone());
+    for (at, record) in recorder.functions.iter().enumerate() {
+        if let Some(idx) = record.idx {
+            assert_eq!(
+                idx as usize,
+                at,
+                "record {} ({}): emitted index {} is not its unit-table position {}",
+                at,
+                php_runtime::message::text(&record.lc),
+                idx,
+                at
+            );
         }
     }
-    table.classes.borrow_mut().extend(classes.iter().cloned());
+    let starts = |of: &[(u32, usize)]| -> Vec<(u32, u32)> {
+        of.iter()
+            .map(|&(start, i)| (start, u32::try_from(i).unwrap_or(u32::MAX)))
+            .collect()
+    };
+    let table = DeclTable::default();
+    table.functions.fill(functions.to_vec());
+    table.classes.fill(classes.to_vec());
+    table.const_attributes.fill(const_attributes.to_vec());
+    table.closure_starts.fill(starts(&recorder.closure_starts));
     table
-        .const_attributes
-        .borrow_mut()
-        .extend(const_attributes.iter().cloned());
-    table.closure_starts.borrow_mut().extend(
-        recorder
-            .closure_starts
-            .iter()
-            .map(|&(start, i)| (start, u32::try_from(i).unwrap_or(u32::MAX))),
-    );
-    table.anon_class_starts.borrow_mut().extend(
-        recorder
-            .anon_class_starts
-            .iter()
-            .map(|&(start, i)| (start, u32::try_from(i).unwrap_or(u32::MAX))),
-    );
-    table
+        .anon_class_starts
+        .fill(starts(&recorder.anon_class_starts));
+    Rc::new(table)
 }
 
 /// Whether a built class declaration may be early bound
@@ -803,9 +794,9 @@ struct DeclWalker<'a, 'c> {
     built_classes: Vec<Option<Rc<ClassDecl>>>,
     /// Attributes of attributed `const` statements, in statement order.
     const_attributes: Vec<Rc<Vec<AttributeInfo>>>,
-    /// Enclosing declaration bodies' own tables; empty at file/namespace top
-    /// level (where the unit table itself is the scope).
-    scopes: Vec<Rc<DeclTable>>,
+    /// What the enclosing declaration bodies declare; empty at file/namespace
+    /// top level (where the unit table itself is the scope).
+    scopes: Vec<Scope>,
     /// True only for statements directly at file top level or directly inside
     /// a `namespace { ... }` body (controls `cflags::TOP_LEVEL`).
     at_top_level: bool,
@@ -818,6 +809,13 @@ struct DeclWalker<'a, 'c> {
     empty_decls: Rc<DeclTable>,
     /// First compile error encountered during host/class/const-attr replay.
     error: Option<CompileError>,
+}
+
+/// The functions and classes a body declares, so far.
+#[derive(Default)]
+struct Scope {
+    functions: Vec<Fun>,
+    classes: Vec<Rc<ClassDecl>>,
 }
 
 impl<'a, 'c> DeclWalker<'a, 'c> {
@@ -851,6 +849,15 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
             empty_decls: Rc::new(DeclTable::default()),
             error: None,
         }
+    }
+
+    /// The table of the innermost body, which ends here.
+    fn leave_scope(&mut self) -> Rc<DeclTable> {
+        let Scope { functions, classes } = self.scopes.pop().unwrap_or_default();
+        let table = DeclTable::default();
+        table.functions.fill(functions);
+        table.classes.fill(classes);
+        Rc::new(table)
     }
 
     fn take_fn_record(&mut self, start: u32) -> Option<usize> {
@@ -909,8 +916,7 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
             if matches!(h.body, ast::HookBody::None) {
                 continue;
             }
-            let own = Rc::new(DeclTable::default());
-            self.scopes.push(own.clone());
+            self.scopes.push(Scope::default());
             match &h.body {
                 ast::HookBody::None => {}
                 ast::HookBody::Block(stmts) => {
@@ -923,7 +929,7 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
                 }
                 ast::HookBody::Expr(e) => self.visit_expr(e),
             }
-            self.scopes.pop();
+            let own = self.leave_scope();
             if self.error.is_some() {
                 return;
             }
@@ -1039,15 +1045,14 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
                         let lo = u32::try_from(md.span.lo()).unwrap_or(u32::MAX);
                         let hi = u32::try_from(md.span.hi()).unwrap_or(u32::MAX);
                         let own = if self.has_decl_in_span(lo, hi) {
-                            let own = Rc::new(DeclTable::default());
-                            self.scopes.push(own.clone());
+                            self.scopes.push(Scope::default());
                             for st in body {
                                 self.visit_stmt(st);
                                 if self.error.is_some() {
                                     break;
                                 }
                             }
-                            self.scopes.pop();
+                            let own = self.leave_scope();
                             own
                         } else {
                             self.empty_decls.clone()
@@ -1086,8 +1091,8 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
         self.compiler.note_early_bound(&decl, rec_idx, top_level);
 
         let decl_rc = Rc::new(decl);
-        if let Some(parent_own) = self.scopes.last() {
-            parent_own.classes.borrow_mut().push(decl_rc.clone());
+        if let Some(parent) = self.scopes.last_mut() {
+            parent.classes.push(decl_rc.clone());
         }
         self.built_classes[rec_idx] = Some(decl_rc);
     }
@@ -1102,8 +1107,8 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
         let record = &self.recorder.functions[rec_idx];
         match build_fn_host(record, node, own.clone(), class_name, self.compiler) {
             Ok(host) => {
-                if let Some(parent_own) = self.scopes.last() {
-                    parent_own.functions.borrow_mut().push(host.clone());
+                if let Some(parent) = self.scopes.last_mut() {
+                    parent.functions.push(host.clone());
                 }
                 self.built_fns[rec_idx] = Some(BuiltFn { host, own });
             }
@@ -1204,15 +1209,14 @@ impl Visitor for DeclWalker<'_, '_> {
                     }
                 }
 
-                let own = Rc::new(DeclTable::default());
-                self.scopes.push(own.clone());
+                self.scopes.push(Scope::default());
                 for st in &fd.body {
                     self.visit_stmt(st);
                     if self.error.is_some() {
                         break;
                     }
                 }
-                self.scopes.pop();
+                let own = self.leave_scope();
                 self.at_top_level = saved_top;
 
                 if self.error.is_none() {
@@ -1315,15 +1319,14 @@ impl Visitor for DeclWalker<'_, '_> {
                         self.visit_expr(d);
                     }
                 }
-                let own = Rc::new(DeclTable::default());
-                self.scopes.push(own.clone());
+                self.scopes.push(Scope::default());
                 for st in &c.body {
                     self.visit_stmt(st);
                     if self.error.is_some() {
                         break;
                     }
                 }
-                self.scopes.pop();
+                let own = self.leave_scope();
                 self.at_top_level = saved_top;
 
                 if self.error.is_none() {
@@ -1345,10 +1348,9 @@ impl Visitor for DeclWalker<'_, '_> {
                         self.visit_expr(d);
                     }
                 }
-                let own = Rc::new(DeclTable::default());
-                self.scopes.push(own.clone());
+                self.scopes.push(Scope::default());
                 self.visit_expr(&a.body);
-                self.scopes.pop();
+                let own = self.leave_scope();
                 self.at_top_level = saved_top;
 
                 if self.error.is_none() {
@@ -1650,13 +1652,12 @@ mod tests {
         let table = place_table(&recorder, &hosts, &[], &[]);
         let names: Vec<Vec<u8>> = table
             .functions
-            .borrow()
             .iter()
             .map(|h| h.name.as_bytes().to_vec())
             .collect();
         assert_eq!(names, vec![b"h0".to_vec(), b"h1".to_vec(), b"h2".to_vec()]);
-        assert_eq!(*table.closure_starts.borrow(), vec![(10, 0), (20, 1)]);
-        assert_eq!(*table.anon_class_starts.borrow(), vec![(30, 0)]);
+        assert_eq!(*table.closure_starts, vec![(10, 0), (20, 1)]);
+        assert_eq!(*table.anon_class_starts, vec![(30, 0)]);
     }
 
     #[test]
@@ -1767,7 +1768,7 @@ mod tests {
         .expect("builds");
         let table = &host2.code.decls;
         assert!(Rc::ptr_eq(table, &own), "the own table is the code's decls");
-        assert!(table.functions.borrow().is_empty());
+        assert!(table.functions.is_empty());
     }
 
     #[test]

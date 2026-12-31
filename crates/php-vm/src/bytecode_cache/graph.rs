@@ -160,9 +160,9 @@ impl<'w> Encoder<'w> {
 
     fn table(&mut self, table: &Rc<DeclTable>) {
         // Most functions declare nothing (`num_dynamic_func_defs`).
-        if table.functions.borrow().is_empty()
-            && table.classes.borrow().is_empty()
-            && table.const_attributes.borrow().is_empty()
+        if table.functions.is_empty()
+            && table.classes.is_empty()
+            && table.const_attributes.is_empty()
         {
             self.w.u32(NO_DECLARATIONS);
             return;
@@ -600,17 +600,17 @@ impl<'w> Encoder<'w> {
         while let Some((id, table)) = self.pending.pop() {
             self.w.u8(1);
             self.w.u32(id);
-            let functions = table.functions.borrow().clone();
+            let functions = table.functions.to_vec();
             self.w.count(functions.len());
             for f in &functions {
                 self.function(f)?;
             }
-            let classes = table.classes.borrow().clone();
+            let classes = table.classes.to_vec();
             self.w.count(classes.len());
             for c in &classes {
                 self.class(c)?;
             }
-            let attrs = table.const_attributes.borrow().clone();
+            let attrs = table.const_attributes.to_vec();
             self.w.count(attrs.len());
             for a in &attrs {
                 self.attr_list(a)?;
@@ -1197,9 +1197,9 @@ impl<'r, 'a> Decoder<'r, 'a> {
             for _ in 0..n {
                 attrs.push(self.attr_list()?);
             }
-            *table.functions.borrow_mut() = functions;
-            *table.classes.borrow_mut() = classes;
-            *table.const_attributes.borrow_mut() = attrs;
+            table.functions.fill(functions);
+            table.classes.fill(classes);
+            table.const_attributes.fill(attrs);
         }
         if self.filled.iter().all(|&f| f) {
             Ok(())

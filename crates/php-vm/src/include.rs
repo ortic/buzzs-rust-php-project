@@ -638,7 +638,7 @@ impl Vm {
         let meta = &unit.meta;
         // (An anonymous class takes a number.)
         if unit.anon_end != meta.anon_base {
-            let declares_anon = !unit.decls.anon_class_starts.borrow().is_empty();
+            let declares_anon = !unit.decls.anon_class_starts.is_empty();
             if declares_anon && meta.anon_base != self.anon_counter {
                 return false;
             }
@@ -1217,7 +1217,7 @@ impl Vm {
     /// Whether declaring `unit`'s hoisted functions would fail with
     /// "Cannot redeclare function".
     fn hoisted_function_conflict(&self, unit: &CompiledUnit) -> bool {
-        let funcs = unit.decls.functions.borrow();
+        let funcs = &unit.decls.functions;
         let mut seen: Vec<ZStr> = Vec::new();
         for &i in &unit.hoisted_functions {
             let Some(f) = funcs.get(i as usize) else {
@@ -1266,7 +1266,7 @@ impl Vm {
             crate::func::bump_func_table_version();
             r?;
         }
-        if unit.decls.classes.borrow().is_empty() {
+        if unit.decls.classes.is_empty() {
             return Ok(());
         }
         // The classes this file brings (not declared before it; an
@@ -1274,13 +1274,13 @@ impl Vm {
         // classes start in the declaration order.
         let start = self.class_order.len();
         // One named class: the steps below for it alone.
-        if let [d] = unit.decls.classes.borrow().as_slice() {
+        if let [d] = &unit.decls.classes[..] {
             if d.flags & crate::class::cflags::ANON == 0 {
                 return self.declare_hoisted_one(unit, d, !unit.hoisted_classes.is_empty());
             }
         }
         let fresh = {
-            let decls = unit.decls.classes.borrow();
+            let decls = &unit.decls.classes;
             DeclSet::new(decls.len(), |i| {
                 decls
                     .get(i)
@@ -1303,7 +1303,7 @@ impl Vm {
                 // count, which copies its page into a php-fpm worker that
                 // inherited the compiled file. Only the compiler of this
                 // file adds to its table, and it is done.
-                let decls = unit.decls.classes.borrow();
+                let decls = &unit.decls.classes;
                 let d = &decls[i as usize];
                 if self.classes.contains_key(&d.lc_name) {
                     continue;
@@ -1410,7 +1410,7 @@ impl Vm {
     fn declare_hoisted_functions(&mut self, unit: &CompiledUnit) -> VmResult<()> {
         let start = self.functions.len();
         let done = self.declare_functions_again(unit);
-        let functions = unit.decls.functions.borrow();
+        let functions = &unit.decls.functions;
         for &i in &unit.hoisted_functions[done..] {
             let f = functions[i as usize].clone();
             let lc = f.name.to_ascii_lowercase();
@@ -1460,7 +1460,6 @@ impl Vm {
         let simple: Vec<Rc<crate::class::ClassDecl>> = unit
             .decls
             .classes
-            .borrow()
             .iter()
             .filter(|d| {
                 d.flags & crate::class::cflags::ANON != 0
@@ -1508,7 +1507,7 @@ impl Vm {
     /// declared meanwhile follows. `fresh` are the unit's declarations
     /// this include brings, `start` is where the order stood before it.
     fn order_unit_classes(&mut self, unit: &CompiledUnit, start: usize, fresh: &DeclSet) {
-        let decls = unit.decls.classes.borrow();
+        let decls = &unit.decls.classes;
         let sorted = compile_order(&decls);
         let at = |k: usize| sorted.as_ref().map_or(k, |o| o[k]);
         // The usual case of a file whose classes all bound before its
@@ -2092,7 +2091,7 @@ impl Vm {
         for (level, msg, line) in &unit.warnings {
             self.error_at(*level, msg, filename, *line)?;
         }
-        let f = unit.decls.functions.borrow().first().cloned();
+        let f = unit.decls.functions.first().cloned();
         Ok(f.filter(|f| f.code.zend.is_set()))
     }
 
@@ -2419,7 +2418,6 @@ impl Vm {
             CtAsked::EarlyBinds(index, was) => unit
                 .decls
                 .classes
-                .borrow()
                 .get(*index)
                 .is_some_and(|decl| self.can_early_bind(decl) == *was),
             CtAsked::Constant(name, was) => match (self.ct_user_constant(name), was) {
@@ -3090,7 +3088,7 @@ pub(crate) fn compile_standalone_core(
     // Attach every compiled method and property-hook op array to the
     // builder's hosts.
     {
-        let classes = unit.decls.classes.borrow();
+        let classes = &unit.decls.classes;
         for (join_start, cls_name, cls_line, m_name, is_hook, mut oa, nested) in pending_methods {
             for (key, f) in nested {
                 if let Some(idx) = crate::zend_compile::closure_key_index(&key) {
@@ -3212,7 +3210,7 @@ impl Vm {
         let class_table = (!for_cache).then(|| Rc::new(self.classes.clone()));
         let classes = if let Some(table) = class_table.clone() {
             let unit_decls: Vec<*const crate::class::ClassDecl> =
-                unit.decls.classes.borrow().iter().map(Rc::as_ptr).collect();
+                unit.decls.classes.iter().map(Rc::as_ptr).collect();
             crate::zend_compile::ClassLookup(Rc::new(move |lc: &[u8]| {
                 match table.get(lc).map(|c| &c.decl) {
                     // Bound early from this file: its statement is nothing
@@ -3263,7 +3261,6 @@ impl Vm {
             let table: Vec<(Vec<u8>, u32)> = unit
                 .decls
                 .classes
-                .borrow()
                 .iter()
                 .map(|d| (d.name.as_bytes().to_ascii_lowercase(), d.line_start))
                 .collect();
@@ -3306,10 +3303,9 @@ impl Vm {
             // implicit) in binding order.
             #[allow(clippy::type_complexity)]
             let table: Vec<(u32, u32, Vec<(Vec<u8>, bool, bool)>, ZStr)> = {
-                let funcs = unit.decls.functions.borrow();
+                let funcs = &unit.decls.functions;
                 unit.decls
                     .closure_starts
-                    .borrow()
                     .iter()
                     .filter_map(|&(start, i)| {
                         let f = funcs.get(i as usize)?;
@@ -3361,7 +3357,6 @@ impl Vm {
             let table: Vec<(Vec<u8>, u32)> = unit
                 .decls
                 .functions
-                .borrow()
                 .iter()
                 .map(|f| (f.name.as_bytes().to_ascii_lowercase(), f.line_start))
                 .collect();
@@ -3381,10 +3376,9 @@ impl Vm {
         };
         env.anon_class = {
             let table: Vec<(u32, Vec<u8>, Option<Vec<u8>>)> = {
-                let classes = unit.decls.classes.borrow();
+                let classes = &unit.decls.classes;
                 unit.decls
                     .anon_class_starts
-                    .borrow()
                     .iter()
                     .filter_map(|&(start, i)| {
                         let d = classes.get(i as usize)?;
@@ -3422,7 +3416,7 @@ impl Vm {
                     .is_none_or(<[u8]>::is_empty);
             let table = Rc::new(self.classes.clone());
             let unit_decls: Vec<*const crate::class::ClassDecl> =
-                unit.decls.classes.borrow().iter().map(Rc::as_ptr).collect();
+                unit.decls.classes.iter().map(Rc::as_ptr).collect();
             let others =
                 crate::zend_compile::OtherClassMethods(Rc::new(move |c: &[u8], m: &[u8]| {
                     let cls = table.get(c)?;
@@ -3495,11 +3489,10 @@ impl Vm {
                     let i = unit
                         .decls
                         .anon_class_starts
-                        .borrow()
                         .iter()
                         .find(|(s, _)| *s == start)
                         .map(|(_, i)| *i);
-                    i.and_then(|i| unit.decls.classes.borrow().get(i as usize).cloned())
+                    i.and_then(|i| unit.decls.classes.get(i as usize).cloned())
                         .map(|decl| (decl.name.as_bytes().to_vec(), decl))
                 } else {
                     // Its name in its namespace (`zend_prefix_with_ns`).
@@ -3507,7 +3500,6 @@ impl Vm {
                         let full = ns.prefix_with_ns(&name.name);
                         unit.decls
                             .classes
-                            .borrow()
                             .iter()
                             .find(|cd| {
                                 cd.name.as_bytes().eq_ignore_ascii_case(&full)
@@ -3811,7 +3803,6 @@ impl Vm {
             let bound: Vec<(Vec<u8>, u32)> = unit
                 .decls
                 .classes
-                .borrow()
                 .iter()
                 .filter(|d| {
                     !for_cache
@@ -3829,7 +3820,6 @@ impl Vm {
                 let all: Vec<(Vec<u8>, u32)> = unit
                     .decls
                     .classes
-                    .borrow()
                     .iter()
                     .map(|d| (d.name.as_bytes().to_ascii_lowercase(), d.line_start))
                     .collect();
@@ -4276,7 +4266,6 @@ impl Vm {
             && !unit
                 .decls
                 .functions
-                .borrow()
                 .iter()
                 .any(|f| reuse::declaration_cached(f))
         {
@@ -5202,9 +5191,9 @@ pub fn beyond_request<R>(f: impl FnOnce() -> R) -> R {
 fn declares_anything(unit: &CompiledUnit) -> bool {
     !unit.hoisted_functions.is_empty()
         || !unit.hoisted_classes.is_empty()
-        || !unit.decls.functions.borrow().is_empty()
-        || !unit.decls.classes.borrow().is_empty()
-        || !unit.decls.const_attributes.borrow().is_empty()
+        || !unit.decls.functions.is_empty()
+        || !unit.decls.classes.is_empty()
+        || !unit.decls.const_attributes.is_empty()
 }
 
 /// The unit's class declarations (indices of its table) in the order
@@ -5302,7 +5291,7 @@ impl CompiledUnit {
     #[inline]
     pub(crate) fn brief(&self) -> &UnitBrief {
         self.brief.get_or_init(|| {
-            let class = match self.decls.classes.borrow().as_slice() {
+            let class = match &self.decls.classes[..] {
                 [d] if self.hoisted_functions.is_empty()
                     && d.flags & crate::class::cflags::ANON == 0 =>
                 {

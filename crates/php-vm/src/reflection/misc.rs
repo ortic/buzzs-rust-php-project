@@ -457,7 +457,6 @@ fn gen_fnref_by_name(vm: &mut Vm, g: &Obj) -> Option<FnRef> {
     vm.units.iter().find_map(|u| {
         u.decls
             .functions
-            .borrow()
             .iter()
             .find(|f| f.name == name)
             .cloned()

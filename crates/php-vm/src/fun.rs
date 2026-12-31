@@ -396,7 +396,7 @@ mod tests {
         let src = b"<?php function f() { return 1; }";
         let program = php_parser::parse(src, &php_parser::ParseOptions::default()).expect("parses");
         let unit = compile(&program, src[..].into(), CompileOptions::default()).expect("compiles");
-        let f = unit.main.code.decls.functions.borrow()[0].clone();
+        let f = unit.main.code.decls.functions[0].clone();
         f
     }
 

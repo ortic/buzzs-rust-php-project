@@ -55,7 +55,6 @@ fn oracle_full(
         let table: Vec<(Vec<u8>, u32)> = unit
             .decls
             .classes
-            .borrow()
             .iter()
             .map(|d| (d.name.as_bytes().to_ascii_lowercase(), d.line_start))
             .collect();
@@ -93,11 +92,10 @@ fn oracle_full(
         }))
     };
     let closure_decl = {
-        let funcs = unit.decls.functions.borrow();
+        let funcs = &unit.decls.functions;
         let table: Vec<(u32, u32, Vec<(Vec<u8>, bool, bool)>, ZStr)> = unit
             .decls
             .closure_starts
-            .borrow()
             .iter()
             .filter_map(|&(start, i)| {
                 let f = funcs.get(i as usize)?;
@@ -109,7 +107,6 @@ fn oracle_full(
                 Some((start, i, uses, f.name.clone()))
             })
             .collect();
-        drop(funcs);
         ClosureDeclLookup(Rc::new(move |start: u32| {
             table
                 .iter()
@@ -121,7 +118,6 @@ fn oracle_full(
         let table: Vec<(Vec<u8>, u32)> = unit
             .decls
             .functions
-            .borrow()
             .iter()
             .map(|f| (f.name.as_bytes().to_ascii_lowercase(), f.line_start))
             .collect();
@@ -138,11 +134,10 @@ fn oracle_full(
         }))
     };
     let anon_class = {
-        let classes = unit.decls.classes.borrow();
+        let classes = &unit.decls.classes;
         let table: Vec<(u32, Vec<u8>, Option<Vec<u8>>)> = unit
             .decls
             .anon_class_starts
-            .borrow()
             .iter()
             .filter_map(|&(start, i)| {
                 let d = classes.get(i as usize)?;
@@ -150,7 +145,6 @@ fn oracle_full(
                 Some((start, d.name.as_bytes().to_vec(), parent))
             })
             .collect();
-        drop(classes);
         AnonClassLookup(Rc::new(move |start: u32| {
             table
                 .iter()
@@ -159,7 +153,7 @@ fn oracle_full(
         }))
     };
     let early_bound = {
-        let classes = unit.decls.classes.borrow();
+        let classes = &unit.decls.classes;
         let hoisted: Vec<(Vec<u8>, u32)> = unit
             .hoisted_classes
             .iter()
@@ -219,10 +213,9 @@ fn oracle_full(
         let found = if let Some(start) = anon_start {
             unit.decls
                 .anon_class_starts
-                .borrow()
                 .iter()
                 .find(|(s, _)| *s == start)
-                .and_then(|(_, i)| unit.decls.classes.borrow().get(*i as usize).cloned())
+                .and_then(|(_, i)| unit.decls.classes.get(*i as usize).cloned())
                 .map(|decl| decl.name.as_bytes().to_vec())
         } else {
             d.name.as_ref().map(|name| ns.prefix_with_ns(&name.name))
@@ -352,7 +345,6 @@ fn assert_oracle(src: &str) {
     let old_fns: Vec<(Vec<u8>, u32)> = unit
         .decls
         .functions
-        .borrow()
         .iter()
         .map(|f| (f.name.as_bytes().to_ascii_lowercase(), f.line_start))
         .collect();
@@ -372,7 +364,6 @@ fn assert_oracle(src: &str) {
     let old_cls: Vec<(Vec<u8>, u32, bool)> = unit
         .decls
         .classes
-        .borrow()
         .iter()
         .enumerate()
         .map(|(i, d)| {
@@ -398,12 +389,11 @@ fn assert_oracle(src: &str) {
     let old_cs: Vec<(u32, Vec<u8>)> = unit
         .decls
         .closure_starts
-        .borrow()
         .iter()
         .map(|&(start, i)| {
             (
                 start,
-                unit.decls.functions.borrow()[i as usize]
+                unit.decls.functions[i as usize]
                     .name
                     .as_bytes()
                     .to_ascii_lowercase(),
@@ -426,15 +416,11 @@ fn assert_oracle(src: &str) {
     let old_acs: Vec<(u32, Vec<u8>)> = unit
         .decls
         .anon_class_starts
-        .borrow()
         .iter()
         .map(|&(start, i)| {
             (
                 start,
-                unit.decls.classes.borrow()[i as usize]
-                    .name
-                    .as_bytes()
-                    .to_vec(),
+                unit.decls.classes[i as usize].name.as_bytes().to_vec(),
             )
         })
         .collect();
@@ -453,7 +439,7 @@ fn assert_oracle(src: &str) {
     // both (the C-ops pass records placeholders; the lists' contents are
     // the AST's, sourced in stage 3).
     assert_eq!(
-        unit.decls.const_attributes.borrow().len(),
+        unit.decls.const_attributes.len(),
         rec.const_attributes.len(),
         "const_attributes count differs"
     );
@@ -592,7 +578,7 @@ class K {
 /// so the builder's contract is decided by observation, not assumption.
 fn order_probe(label: &str, src: &str) {
     let (unit, rec) = oracle(src);
-    let decls = unit.decls.functions.borrow();
+    let decls = &unit.decls.functions;
     let old: Vec<String> = decls
         .iter()
         .enumerate()
@@ -605,7 +591,6 @@ fn order_probe(label: &str, src: &str) {
         .chain(
             unit.decls
                 .classes
-                .borrow()
                 .iter()
                 .enumerate()
                 .map(|(i, c)| format!("{i}: class {}", String::from_utf8_lossy(&c.name))),
@@ -708,8 +693,8 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
 
     // 1. Unit table follows record order exactly (no sort).
     {
-        let nf = new_unit.decls.functions.borrow();
-        let nc = new_unit.decls.classes.borrow();
+        let nf = &new_unit.decls.functions;
+        let nc = &new_unit.decls.classes;
         assert_eq!(nf.len(), rec.functions.len());
         assert_eq!(nc.len(), rec.classes.len());
         for (i, (f, r)) in nf.iter().zip(&rec.functions).enumerate() {
@@ -729,14 +714,14 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
             assert_eq!(c.line_start, r.line, "class[{i}] line_start");
         }
         assert_eq!(
-            *new_unit.decls.closure_starts.borrow(),
+            *new_unit.decls.closure_starts,
             rec.closure_starts
                 .iter()
                 .map(|&(s, i)| (s, u32::try_from(i).expect("closure index fits u32")))
                 .collect::<Vec<_>>()
         );
         assert_eq!(
-            *new_unit.decls.anon_class_starts.borrow(),
+            *new_unit.decls.anon_class_starts,
             rec.anon_class_starts
                 .iter()
                 .map(|&(s, i)| (s, u32::try_from(i).expect("anon class index fits u32")))
@@ -747,8 +732,8 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
     // 2. Compare each function host's metadata against the old unit's host
     //    (in exact order when `check_table_order_against_old`, or matched by
     //    (name, line_start) when method-body records precede class records).
-    let old_fns = old_unit.decls.functions.borrow();
-    let new_fns = new_unit.decls.functions.borrow();
+    let old_fns = &old_unit.decls.functions;
+    let new_fns = &new_unit.decls.functions;
     assert_eq!(new_fns.len(), old_fns.len(), "function count");
     for (i, nf) in new_fns.iter().enumerate() {
         let of = if check_table_order_against_old {
@@ -808,8 +793,8 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
         );
 
         // Own-table Rc::ptr_eq identity + grouping (same direct children as old).
-        let own_f = nf.code.decls.functions.borrow();
-        let own_c = nf.code.decls.classes.borrow();
+        let own_f = &nf.code.decls.functions;
+        let own_c = &nf.code.decls.classes;
         for child_f in own_f.iter() {
             assert!(
                 new_fns.iter().any(|u| crate::func::Fun::ptr_eq(u, child_f)),
@@ -822,7 +807,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
                 new_unit
                     .decls
                     .classes
-                    .borrow()
                     .iter()
                     .any(|u| Rc::ptr_eq(u, child_c)),
                 "own class {} must share Rc with unit table",
@@ -833,7 +817,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
             .code
             .decls
             .functions
-            .borrow()
             .iter()
             .map(|f| (f.name.clone(), f.line_start))
             .collect();
@@ -851,7 +834,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
             .code
             .decls
             .classes
-            .borrow()
             .iter()
             .map(|c| (c.name.clone(), c.line_start))
             .collect();
@@ -869,8 +851,8 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
 
     // 3. Compare ClassDecls (metadata + method/hook own-table ptr identity &
     //    direct children).
-    let old_cls = old_unit.decls.classes.borrow();
-    let new_cls = new_unit.decls.classes.borrow();
+    let old_cls = &old_unit.decls.classes;
+    let new_cls = &new_unit.decls.classes;
     assert_eq!(new_cls.len(), old_cls.len(), "class count");
     for (i, nc) in new_cls.iter().enumerate() {
         let oc = if check_table_order_against_old {
@@ -904,8 +886,8 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
         for (nm, om) in nc.methods.iter().zip(&oc.methods) {
             assert_eq!(nm.name, om.name);
             assert_eq!(nm.flags, om.flags);
-            let nf_own = nm.func.code.decls.functions.borrow();
-            let nc_own = nm.func.code.decls.classes.borrow();
+            let nf_own = &nm.func.code.decls.functions;
+            let nc_own = &nm.func.code.decls.classes;
             for cf in nf_own.iter() {
                 assert!(
                     new_fns.iter().any(|u| crate::func::Fun::ptr_eq(u, cf)),
@@ -927,7 +909,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
                 .code
                 .decls
                 .functions
-                .borrow()
                 .iter()
                 .map(|f| (f.name.clone(), f.line_start))
                 .collect();
@@ -947,7 +928,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
                 .code
                 .decls
                 .classes
-                .borrow()
                 .iter()
                 .map(|c| (c.name.clone(), c.line_start))
                 .collect();
@@ -972,8 +952,8 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
                 {
                     assert_eq!(n_opt.is_some(), o_opt.is_some());
                     if let (Some(nf), Some(of)) = (n_opt, o_opt) {
-                        let nf_own = nf.code.decls.functions.borrow();
-                        let nc_own = nf.code.decls.classes.borrow();
+                        let nf_own = &nf.code.decls.functions;
+                        let nc_own = &nf.code.decls.classes;
                         for cf in nf_own.iter() {
                             assert!(
                                 new_fns.iter().any(|u| crate::func::Fun::ptr_eq(u, cf)),
@@ -996,7 +976,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
                             .code
                             .decls
                             .functions
-                            .borrow()
                             .iter()
                             .map(|f| (f.name.clone(), f.line_start))
                             .collect();
@@ -1009,7 +988,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
                             .code
                             .decls
                             .classes
-                            .borrow()
                             .iter()
                             .map(|c| (c.name.clone(), c.line_start))
                             .collect();
@@ -1054,8 +1032,8 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
     }
 
     // 5. `const_attributes`: exact count AND resolved attribute content.
-    let old_ca = old_unit.decls.const_attributes.borrow();
-    let new_ca = new_unit.decls.const_attributes.borrow();
+    let old_ca = &old_unit.decls.const_attributes;
+    let new_ca = &new_unit.decls.const_attributes;
     assert_eq!(new_ca.len(), old_ca.len(), "const_attributes count");
     for (n_list, o_list) in new_ca.iter().zip(old_ca.iter()) {
         assert_eq!(n_list.len(), o_list.len());
@@ -1126,12 +1104,6 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
     let weak_table = Rc::downgrade(&new_unit.decls);
     let weak_fns: Vec<_> = new_fns.iter().map(crate::func::Fun::downgrade).collect();
     let weak_cls: Vec<_> = new_cls.iter().map(Rc::downgrade).collect();
-    drop(old_fns);
-    drop(new_fns);
-    drop(old_cls);
-    drop(new_cls);
-    drop(old_ca);
-    drop(new_ca);
     drop(method_oas);
     drop(new_unit);
     assert!(
@@ -1550,8 +1522,8 @@ fn assert_standalone_c_ops_oracle(src: &str) {
 
     // Attach method + hook op arrays and their nested closures via `localize_decls`!
     {
-        let new_cls = new_unit.decls.classes.borrow();
-        let anon_starts = new_unit.decls.anon_class_starts.borrow();
+        let new_cls = &new_unit.decls.classes;
+        let anon_starts = &new_unit.decls.anon_class_starts;
         for (cls_name, anon_start, m_name, mut oa, nested) in method_oas {
             for (key, f) in nested {
                 if let Some(idx) = closure_key_index(&key) {
@@ -1609,7 +1581,7 @@ fn assert_standalone_c_ops_oracle(src: &str) {
     }
 
     // Verify EVERY function host in the unit table got its Zend OpArray attached!
-    for (i, f) in new_unit.decls.functions.borrow().iter().enumerate() {
+    for (i, f) in new_unit.decls.functions.iter().enumerate() {
         assert!(
             f.code.zend.is_set(),
             "fn[{i}] ({}) missing attached Zend OpArray",
@@ -1619,40 +1591,40 @@ fn assert_standalone_c_ops_oracle(src: &str) {
 
     // Compare declaration sets & hoisted sets against the old compiler.
     assert_eq!(
-        new_unit.decls.functions.borrow().len(),
-        old_unit.decls.functions.borrow().len(),
+        new_unit.decls.functions.len(),
+        old_unit.decls.functions.len(),
         "function count"
     );
     assert_eq!(
-        new_unit.decls.classes.borrow().len(),
-        old_unit.decls.classes.borrow().len(),
+        new_unit.decls.classes.len(),
+        old_unit.decls.classes.len(),
         "class count"
     );
     let old_hf: Vec<_> = old_unit
         .hoisted_functions
         .iter()
-        .map(|&i| old_unit.decls.functions.borrow()[i as usize].name.clone())
+        .map(|&i| old_unit.decls.functions[i as usize].name.clone())
         .collect();
     let new_hf: Vec<_> = new_unit
         .hoisted_functions
         .iter()
-        .map(|&i| new_unit.decls.functions.borrow()[i as usize].name.clone())
+        .map(|&i| new_unit.decls.functions[i as usize].name.clone())
         .collect();
     assert_eq!(new_hf, old_hf, "hoisted_functions");
     let old_hc: Vec<_> = old_unit
         .hoisted_classes
         .iter()
-        .map(|&i| old_unit.decls.classes.borrow()[i as usize].name.clone())
+        .map(|&i| old_unit.decls.classes[i as usize].name.clone())
         .collect();
     let new_hc: Vec<_> = new_unit
         .hoisted_classes
         .iter()
-        .map(|&i| new_unit.decls.classes.borrow()[i as usize].name.clone())
+        .map(|&i| new_unit.decls.classes[i as usize].name.clone())
         .collect();
     assert_eq!(new_hc, old_hc, "hoisted_classes");
     assert_eq!(
-        new_unit.decls.const_attributes.borrow().len(),
-        old_unit.decls.const_attributes.borrow().len(),
+        new_unit.decls.const_attributes.len(),
+        old_unit.decls.const_attributes.len(),
         "const_attributes count"
     );
 }
