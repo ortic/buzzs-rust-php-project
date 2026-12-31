@@ -2006,6 +2006,57 @@ impl Vm {
         }
     }
 
+    /// Whether a property `name` of `d` can only be a dynamic one that the
+    /// standard handlers read and write, as every one of a `stdClass`: the
+    /// class declares none and has no handlers of its own.
+    #[inline]
+    fn only_dynamic(d: &object::ObjectData, name: &ZStr) -> bool {
+        let cls = &d.class;
+        cls.prop_map.is_empty()
+            && cls.static_map.is_empty()
+            && cls.hooks.is_none()
+            && cls.flags
+                & (cflags::HAS_ANCESTOR_PRIVATE
+                    | cflags::READONLY
+                    | cflags::NO_DYNAMIC_PROPERTIES
+                    | cflags::ENUM)
+                == 0
+            && d.not_lazy()
+            && d.flags.get() & (oflags::PROP_ORDER | oflags::STALE_PROPS) == 0
+            && name.as_bytes().first() != Some(&0)
+    }
+
+    /// `zend_std_write_property` of a property the object does not have
+    /// yet, where nothing is to be asked or said: [`Self::only_dynamic`],
+    /// dynamic properties allowed, no `__set()`. The result (a copy of `v`)
+    /// when `need_result`; `Err(v)`, with nothing changed, when the
+    /// property needs the full write.
+    pub(crate) fn add_dynamic_property(
+        o: &Obj,
+        name: &ZStr,
+        v: Value,
+        need_result: bool,
+    ) -> Result<Option<Value>, Value> {
+        let d = object::data(o);
+        if !Self::only_dynamic(d, name)
+            || d.class.flags & cflags::ALLOW_DYNAMIC == 0
+            || d.class.magic.set.is_some()
+            || v.is_reference()
+        {
+            return Err(v);
+        }
+        let mut table = d.dynamic.borrow_mut();
+        if table.as_ref().is_some_and(|t| t.get_str(name).is_some()) {
+            return Err(v);
+        }
+        let ret = need_result.then(|| v.clone());
+        table
+            .get_or_insert_with(php_runtime::ZArray::init)
+            .make_mut()
+            .add_new_str(name.clone(), v);
+        Ok(ret)
+    }
+
     /// `zend_forbidden_dynamic_property` / `zend_deprecated_dynamic_property`
     /// (`Zend/zend_object_handlers.c`). The deprecation holds a reference to
     /// the object (`GC_ADDREF`); when the error handler released the last
@@ -2717,6 +2768,16 @@ impl Vm {
 
     /// `unset($o->name)`.
     pub(crate) fn unset_property(&mut self, o: &Obj, name: &ZStr) -> VmResult<()> {
+        let d = object::data(o);
+        if Self::only_dynamic(d, name) && d.class.magic.unset.is_none() {
+            let old = {
+                let mut table = d.dynamic.borrow_mut();
+                let key = ArrayKey::Str(name.clone());
+                table.as_mut().and_then(|t| t.make_mut().remove(&key))
+            };
+            drop(old);
+            return Ok(());
+        }
         let lazy_target = self.lazy_object_for_write(o, name, LazyOp::Unset)?;
         let o = &lazy_target;
         let cls = object::class_of(o).clone();

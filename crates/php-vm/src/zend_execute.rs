@@ -13421,7 +13421,14 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
             }
             .map(ptr::from_ref);
             match target {
-                Some(o) => match prop_cache_write(vm, ex, opline, o, value, used)? {
+                Some(o) => match match prop_cache_write(vm, ex, opline, o, value, used)? {
+                    // A property a `stdClass` does not have yet.
+                    Err(v) => match (*rt_constant(opline, (*opline).op2)).as_str() {
+                        Some(name) => Vm::add_dynamic_property(&*o, name, v, used),
+                        None => Err(v),
+                    },
+                    done => done,
+                } {
                     Ok(r) => {
                         if let Some(r) = r {
                             ptr::write(ex_var(ex, (*opline).result), r);
@@ -14628,10 +14635,10 @@ unsafe fn prop_cache_read_dyn(
 ) -> Option<Value> {
     // SAFETY: the caller's; the bucket is read at once.
     unsafe {
-        let name = (*rt_constant(opline, (*opline).op2)).as_str()?.clone();
+        let name = (*rt_constant(opline, (*opline).op2)).as_str()?;
         let data = crate::object::data_unchecked(o);
         let guard = data.dynamic.try_borrow().ok()?;
-        let v = dyn_entry_at(guard.as_ref()?, pair, word, &name)?;
+        let v = dyn_entry_at(guard.as_ref()?, pair, word, name)?;
         let t = v.ty();
         if t == ty::UNDEF || t == ty::REFERENCE {
             return None;
@@ -30403,7 +30410,46 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS>
                                 }
                                 return next(opline);
                             }
+                        } else if is_dyn_word(*pair.add(1)) {
+                            return Ok(Flow::Tail(tc::<FetchObjDynamic<T1, T2, IS>> as Handler));
                         }
+                    }
+                }
+            }
+            let _ = vm;
+            Ok(Flow::Tail(tc_cold::<FetchObjFull<T1, T2, IS>> as Handler))
+        }
+    }
+}
+/// `ZEND_FETCH_OBJ_R`'s `IS_DYNAMIC_PROPERTY_OFFSET` branch: the object
+/// [`FetchObj`] found, whose class the cache pair names, and the dynamic
+/// property at the position the pair remembers.
+struct FetchObjDynamic<const T1: u8, const T2: u8, const IS: bool>;
+impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObjDynamic<T1, T2, IS> {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract; `FetchObj` tested that the operand
+        // is an object, and its class. No code runs while the table is
+        // borrowed.
+        unsafe {
+            let c: *const Value = if T1 == IS_UNUSED {
+                ptr::addr_of!((*ex).this).cast()
+            } else {
+                ex_var(ex, (*opline).op1)
+            };
+            let data = crate::object::data_unchecked(&*c.cast::<php_runtime::Obj>());
+            let pair = prop_cache_pair(ex, opline);
+            if let (Some(name), Ok(table)) = (
+                (*rt_constant(opline, (*opline).op2)).as_str(),
+                data.dynamic.try_borrow(),
+            ) {
+                if let Some(v) = table
+                    .as_ref()
+                    .and_then(|t| dyn_entry_at(t, pair, *pair.add(1), name))
+                {
+                    if v.ty() != ty::UNDEF && v.ty() != ty::REFERENCE {
+                        ptr::write(ex_var(ex, (*opline).result), v.clone());
+                        return next(opline);
                     }
                 }
             }
@@ -30492,11 +30538,68 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObj<T1, T3> {
                                 }
                                 return Ok(Flow::Next(opline.add(2)));
                             }
+                        } else if is_dyn_word(*pair.add(1)) {
+                            return Ok(Flow::Tail(tc::<AssignObjDynamic<T1, T3>> as Handler));
                         }
                     }
                 }
             }
             let _ = vm;
+            Ok(Flow::Tail(tc_cold::<AssignObjFull<T1, T3>> as Handler))
+        }
+    }
+}
+/// `ZEND_ASSIGN_OBJ`'s `IS_DYNAMIC_PROPERTY_OFFSET` branch, the result
+/// unused: the value stored in the dynamic property of the object
+/// [`AssignObj`] found, at the position its cache pair remembers.
+struct AssignObjDynamic<const T1: u8, const T3: u8>;
+impl<const T1: u8, const T3: u8> OpBody for AssignObjDynamic<T1, T3> {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract; `AssignObj` tested that the operand
+        // is an object, and its class. No code runs while the table is
+        // borrowed: the old value is released behind it.
+        unsafe {
+            let c: *const Value = if T1 == IS_UNUSED {
+                ptr::addr_of!((*ex).this).cast()
+            } else {
+                ex_var(ex, (*opline).op1)
+            };
+            let data = crate::object::data_unchecked(&*c.cast::<php_runtime::Obj>());
+            let data_op = opline.add(1);
+            let mut vp = operand::<T3>(ex, data_op, (*data_op).op1);
+            if T3 == IS_CV {
+                vp = zval_deref(vp);
+            }
+            if let (Some(name), Ok(pos), Ok(mut table)) = (
+                (*rt_constant(opline, (*opline).op2)).as_str(),
+                u32::try_from(dyn_decode(*prop_cache_pair(ex, opline).add(1))),
+                data.dynamic.try_borrow_mut(),
+            ) {
+                // (A shared table is copied before the write.)
+                if let Some(slot) = table
+                    .as_mut()
+                    .and_then(|t| t.make_mut().entry_at_str_mut(pos, name))
+                {
+                    if slot.ty() != ty::REFERENCE
+                        && (*vp).ty() != ty::UNDEF
+                        && (*vp).ty() != ty::REFERENCE
+                    {
+                        let v = if T3 & (IS_TMP_VAR | IS_VAR) != 0 {
+                            zval_take(vp)
+                        } else {
+                            (*vp).clone()
+                        };
+                        let old = slot.replace(v);
+                        drop(table);
+                        if old.is_refcounted() {
+                            zval_ptr_dtor(old);
+                            poll_destructors(vm)?;
+                        }
+                        return Ok(Flow::Next(opline.add(2)));
+                    }
+                }
+            }
             Ok(Flow::Tail(tc_cold::<AssignObjFull<T1, T3>> as Handler))
         }
     }
