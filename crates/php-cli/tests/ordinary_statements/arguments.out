@@ -1,0 +1,66 @@
+r1_63: 1="s1" 63="s63"
+r1_63, constants from 60: Error: r1_63(): Argument #63 ($p63) could not be passed by reference none
+r1_63, results from 60: <Only variables should be passed by reference> 1="s1"
+r64: 64="s64"
+r64, constants from 60: Error: r64(): Argument #64 ($p64) could not be passed by reference none
+r64, results from 60: <Only variables should be passed by reference> none
+r65: 65="s65"
+r65, constants from 60: Error: r65(): Argument #65 ($p65) could not be passed by reference none
+r65, results from 60: <Only variables should be passed by reference> none
+r70: 70="s70"
+r70, constants from 60: Error: r70(): Argument #70 ($p70) could not be passed by reference none
+r70, results from 60: <Only variables should be passed by reference> none
+none: none
+none, constants from 60: none
+none, results from 60: none
+v63: 63="rest" 64="rest" 65="rest" 66="rest" 67="rest" 68="rest" 69="rest" 70="rest"
+v63, constants from 60: Error: v63(): Argument #63 could not be passed by reference none
+v63, results from 60: <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> none
+v64: 64="rest" 65="rest" 66="rest" 67="rest" 68="rest" 69="rest" 70="rest"
+v64, constants from 60: Error: v64(): Argument #64 could not be passed by reference none
+v64, results from 60: <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> none
+v67: 67="rest" 68="rest" 69="rest" 70="rest"
+v67, constants from 60: Error: v67(): Argument #67 could not be passed by reference none
+v67, results from 60: <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> none
+v3: 3="rest" 4="rest" 5="rest" 6="rest" 7="rest" 8="rest" 9="rest" 10="rest" 11="rest" 12="rest" 13="rest" 14="rest" 15="rest" 16="rest" 17="rest" 18="rest" 19="rest" 20="rest" 21="rest" 22="rest" 23="rest" 24="rest" 25="rest" 26="rest" 27="rest" 28="rest" 29="rest" 30="rest" 31="rest" 32="rest" 33="rest" 34="rest" 35="rest" 36="rest" 37="rest" 38="rest" 39="rest" 40="rest" 41="rest" 42="rest" 43="rest" 44="rest" 45="rest" 46="rest" 47="rest" 48="rest" 49="rest" 50="rest" 51="rest" 52="rest" 53="rest" 54="rest" 55="rest" 56="rest" 57="rest" 58="rest" 59="rest" 60="rest" 61="rest" 62="rest" 63="rest" 64="rest" 65="rest" 66="rest" 67="rest" 68="rest" 69="rest" 70="rest"
+v3, constants from 60: Error: v3(): Argument #60 could not be passed by reference none
+v3, results from 60: <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> <Only variables should be passed by reference> 3="rest" 4="rest" 5="rest" 6="rest" 7="rest" 8="rest" 9="rest" 10="rest" 11="rest" 12="rest" 13="rest" 14="rest" 15="rest" 16="rest" 17="rest" 18="rest" 19="rest" 20="rest" 21="rest" 22="rest" 23="rest" 24="rest" 25="rest" 26="rest" 27="rest" 28="rest" 29="rest" 30="rest" 31="rest" 32="rest" 33="rest" 34="rest" 35="rest" 36="rest" 37="rest" 38="rest" 39="rest" 40="rest" 41="rest" 42="rest" 43="rest" 44="rest" 45="rest" 46="rest" 47="rest" 48="rest" 49="rest" 50="rest" 51="rest" 52="rest" 53="rest" 54="rest" 55="rest" 56="rest" 57="rest" 58="rest" 59="rest"
+$o->$m($a, $b); ["method",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+$o->$m($b, $a); [1,"method","method",{"z":3,"y":1},"a-b","unset","unset",null]
+<Undefined variable $w> $o->$m($u, $w); [1,2,2,{"z":3,"y":1},"a-b","method","unset",null]
+$o->$m($r, $r); [1,"method","method",{"z":3,"y":1},"a-b","unset","unset",null]
+$c::by_static($a, $b); ["static",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+<Undefined variable $w> $c::by_static($u, $w); [1,2,2,{"z":3,"y":1},"a-b","static","unset",null]
+$o($a, $b); ["invoked",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+$o($u, $b); [1,2,2,{"z":3,"y":1},"a-b","invoked","unset",null]
+$closure($a, $b); ["closure",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+<Undefined variable $w> $closure($r, $w); [1,"closure","closure",{"z":3,"y":1},"a-b","unset","unset",null]
+return $o->magic($a, $b); [1,2,2,{"z":3,"y":1},"a-b","unset","unset","magic2"]
+<Undefined variable $u> return $o->magic($u, $r); [1,2,2,{"z":3,"y":1},"a-b","unset","unset","magic2"]
+<Undefined variable $w> return $c::magic($a, $r, $w); [1,2,2,{"z":3,"y":1},"a-b","unset","unset","magic3"]
+new $c($a, $b); ["made",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+<Undefined variable $w> new $c($u, $w); [1,2,2,{"z":3,"y":1},"a-b","made","unset",null]
+$f = "sort"; $f($list); [1,2,2,[1,3],"a-b","unset","unset",null]
+$f = "ksort"; return $f($list, $a); [1,2,2,{"z":3,"y":1},"a-b","unset","unset",true]
+$f = "preg_match"; return $f("/(a)-(b)/", $text, $u); [1,2,2,{"z":3,"y":1},"a-b",["a-b","a","b"],"unset",1]
+<Undefined variable $w> <preg_match(): Passing null to parameter #2 ($subject) of type string is deprecated> $f = "preg_match"; return [$f("/(a)/", $w, $a), $a]; [[],2,2,{"z":3,"y":1},"a-b","unset","unset",[0,[]]]
+$f = "array_multisort"; return $f($list); [1,2,2,{"y":1,"z":3},"a-b","unset","unset",true]
+$f = "str_replace"; return $f("a", "c", $text, $a); [1,2,2,{"z":3,"y":1},"a-b","unset","unset","c-b"]
+$f = [$o, "by_ref"]; $f($a, $b); ["method",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+$f = [$o, "magic"]; return $f($a, $b); [1,2,2,{"z":3,"y":1},"a-b","unset","unset","magic2"]
+$f = $o->by_ref(...); $f($a, $b); ["method",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+$f = "Methods::by_static"; $f($r, $a); [1,"static","static",{"z":3,"y":1},"a-b","unset","unset",null]
+$o->$m(y: $a, x: $b); [1,"method","method",{"z":3,"y":1},"a-b","unset","unset",null]
+$closure(...[&$a, $b]); ["closure",2,2,{"z":3,"y":1},"a-b","unset","unset",null]
+<Undefined array key "q"> $closure($list["z"], $list["q"]); [1,2,2,{"z":"closure","y":1},"a-b","unset","unset",null]
+$closure($list["new"], $a); [1,2,2,{"z":3,"y":1,"new":"closure"},"a-b","unset","unset",null]
+$closure($o->list[0], $a); return $o->list; [1,2,2,{"z":3,"y":1},"a-b","unset","unset",["closure",1,2]]
+<Creation of dynamic property Methods::$made is deprecated> $closure($o->made, $a); return $o->made; [1,2,2,{"z":3,"y":1},"a-b","unset","unset","closure"]
+return $o->sort(); [1,2,2,{"z":3,"y":1},"a-b","unset","unset",[1,2,3]]
+$closure($GLOBALS["one"], $a); return $GLOBALS["one"]; [1,2,2,{"z":3,"y":1},"a-b","unset","unset","closure"]
+$f = "strlen"; return $f($text); [1,2,2,{"z":3,"y":1},"a-b","unset","unset",3]
+<Undefined variable $u> <strlen(): Passing null to parameter #1 ($string) of type string is deprecated> $f = "strlen"; try { return $f($u); } catch (Error $e) { return $e->getMessage(); } [1,2,2,{"z":3,"y":1},"a-b","unset","unset",0]
+<{closure:{closure:arguments.php:82}:86}(): Argument #1 ($x) must be passed by reference, value given> return (new ArrayObject([3, 1]))->uasort($closure); [1,2,2,{"z":3,"y":1},"a-b","unset","unset",true]
+$x = new DateTime("2026-01-02"); return $x->format($text); [1,2,2,{"z":3,"y":1},"a-b","unset","unset","am-b"]
+$f = "end"; return $f($list); [1,2,2,{"z":3,"y":1},"a-b","unset","unset",1]
+$f = "is_callable"; return [$f($c, false, $a), $a]; ["Methods",2,2,{"z":3,"y":1},"a-b","unset","unset",[false,"Methods"]]

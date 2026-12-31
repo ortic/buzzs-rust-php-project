@@ -46,10 +46,12 @@ pub struct OpArray {
     /// before the call; 0 before the function is attached.
     pub fn_flags: u32,
     /// `quick_arg_flags`' by-reference half: bit `n` set when parameter
-    /// `n` (from 0) is taken by reference (the first 64). Placed at the same
-    /// offset as [`InternalFunction::ref_args`] (`zend_function.common`), so
-    /// `ZEND_SEND_VAR_EX`/`ZEND_SEND_VAL_EX` check both user and internal
-    /// functions without branching on `type`.
+    /// `n` (from 0) is taken by reference, the last bit when parameter
+    /// [`REF_ARGS_REST`] or any after it is. Placed at the same
+    /// offset as [`InternalFunction::ref_args`] (`zend_function.common`) and
+    /// in the records of other calls ([`REF_ARGS_ASK`]), so
+    /// `ZEND_SEND_VAR_EX`/`ZEND_SEND_VAL_EX` check every kind of
+    /// function without branching on `type`.
     pub ref_args: u64,
     /// `last_var`.
     pub last_var: u32,
@@ -391,18 +393,13 @@ pub fn attach_arg_info(
     oa.has_type_hints = params.iter().any(|p| p.ty.is_some());
     oa.ref_args = params
         .iter()
-        .take(64)
         .enumerate()
         .filter(|(_, p)| p.by_ref)
-        .fold(0, |m, (i, _)| m | 1 << i);
+        .fold(0, |m, (i, _)| m | 1 << i.min(REF_ARGS_REST));
     // A by-reference variadic parameter takes every argument from its
     // position on by reference.
-    if let Some(i) = params
-        .iter()
-        .position(|p| p.variadic && p.by_ref)
-        .filter(|&i| i < 64)
-    {
-        oa.ref_args |= u64::MAX << i;
+    if let Some(i) = params.iter().position(|p| p.variadic && p.by_ref) {
+        oa.ref_args |= u64::MAX << i.min(REF_ARGS_REST);
     }
     // SAFETY: the block's ops, not running yet.
     let ops = unsafe {
@@ -728,6 +725,8 @@ const _: () = {
     assert!(std::mem::offset_of!(InternalFunction, ty) == 0);
     assert!(std::mem::offset_of!(OpArray, ref_args) == 8);
     assert!(std::mem::offset_of!(InternalFunction, ref_args) == 8);
+    assert!(std::mem::offset_of!(MagicCallRec, ref_args) == 8);
+    assert!(std::mem::offset_of!(PreparedCall, ref_args) == 8);
 };
 
 /// What a call reads of its [`OpArray`] stays in the first 64 bytes (the
@@ -741,14 +740,40 @@ const _: () = {
     assert!(crate::zend_opcode::OpBlock::BASE_OFFSET == 0);
 };
 
+/// The first parameter (from 0) that has no bit of its own in `ref_args`:
+/// the last bit is for it and all after it.
+const REF_ARGS_REST: usize = 63;
+
+/// `ref_args` of a call whose record says elsewhere how its arguments go
+/// ([`PreparedCall`], [`MagicCallRec`]): no argument passes the test for one
+/// that surely goes by value.
+const REF_ARGS_ASK: u64 = u64::MAX;
+
+/// Whether argument `arg_num` of a call surely goes by value, by the one word
+/// `func` has for it whatever its kind (`ZEND_SEND_VAR_EX_SIMPLE`'s test).
+///
+/// # Safety
+/// `func` is a pending call's record.
+#[inline(always)]
+#[allow(clippy::cast_ptr_alignment)] // `EX(call)->func` records
+unsafe fn surely_by_value(func: *const u8, arg_num: u32) -> bool {
+    // SAFETY: the caller's; the word is at offset 8 in every kind of record
+    // (asserted where they are defined).
+    unsafe {
+        let ref_args = *func.add(8).cast::<u64>();
+        php_runtime::hint::expected(ref_args == 0) || {
+            let n = arg_num - 1;
+            n < REF_ARGS_REST as u32 && (ref_args >> n) & 1 == 0
+        }
+    }
+}
+
 /// Computes `quick_arg_flags`' by-reference mask for a builtin's parameters.
 fn builtin_ref_args(b: &crate::func::Builtin) -> u64 {
     let mut mask = 0u64;
     for (i, p) in b.params.iter().enumerate() {
-        if i >= 64 {
-            break;
-        }
         if p.by_ref {
+            let i = i.min(REF_ARGS_REST);
             if p.variadic {
                 mask |= u64::MAX << i;
                 break;
@@ -783,6 +808,8 @@ const MAGIC_CALL: u8 = 0x7e;
 #[repr(C)]
 pub(crate) struct MagicCallRec {
     ty: u8,
+    /// [`REF_ARGS_ASK`], where [`OpArray::ref_args`] is.
+    ref_args: u64,
     name: ZStr,
     magic_oa: *const OpArray,
 }
@@ -803,6 +830,7 @@ fn take_magic_rec(vm: &mut Vm) -> Box<MagicCallRec> {
         }
         None => Box::new(MagicCallRec {
             ty: MAGIC_CALL,
+            ref_args: REF_ARGS_ASK,
             name: ZStr::empty(),
             magic_oa: std::ptr::null(),
         }),
@@ -853,6 +881,8 @@ impl CallParams {
 pub struct PreparedCall {
     /// `type`: [`PREPARED_CALL`].
     pub ty: u8,
+    /// [`REF_ARGS_ASK`], where [`OpArray::ref_args`] is.
+    ref_args: u64,
     /// The call, its arguments still to be sent.
     pub call: Option<crate::vm::PendingCall>,
     /// The function's name, for backtraces.
@@ -8278,6 +8308,7 @@ unsafe fn zend_new_general(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params: call
                 .as_ref()
                 .map_or(CallParams::None, |c| CallParams::Of(c.func.clone())),
@@ -9825,6 +9856,7 @@ unsafe fn zend_init_method_call_handler<const T1: u8>(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params,
             call: Some(pending),
             name: display,
@@ -10239,6 +10271,7 @@ unsafe fn method_frame_to_prepared(call: *mut ExecuteData) {
         (*call).this.word = 0;
         let rec = Box::new(PreparedCall {
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params: CallParams::Of(crate::func::Func::Builtin(b.clone())),
             name: b.name.clone(),
             class: Some(scope.name.clone()),
@@ -11538,6 +11571,7 @@ unsafe fn zend_init_dynamic_call_handler<const T2: u8>(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params,
             call: Some(pending),
             name: display,
@@ -11619,6 +11653,7 @@ unsafe fn zend_init_user_call_handler<const T2: u8>(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params,
             call: Some(pending),
             name: display,
@@ -11719,6 +11754,7 @@ unsafe fn zend_init_parent_property_hook_call_handler(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params: CallParams::Of(pending.func.clone()),
             name: pending.func.name().clone(),
             class: pending.scope.as_ref().map(|c| c.name.clone()),
@@ -12717,7 +12753,8 @@ unsafe fn ref_args_bit(call: *mut ExecuteData, arg_num: u32) -> Option<bool> {
     unsafe {
         let func = (*call).func;
         let n = arg_num.wrapping_sub(1);
-        (*func <= ZEND_USER_FUNCTION && n < 64).then(|| *func.add(8).cast::<u64>() >> n & 1 != 0)
+        (*func <= ZEND_USER_FUNCTION && n < REF_ARGS_REST as u32)
+            .then(|| *func.add(8).cast::<u64>() >> n & 1 != 0)
     }
 }
 
@@ -12738,7 +12775,7 @@ unsafe fn args_sent_by_value(call: *mut ExecuteData, arg_num: u32, n: u32) -> bo
         let Some(end) = first.checked_add(n) else {
             return false;
         };
-        if *func > ZEND_USER_FUNCTION || end > 64 {
+        if *func > ZEND_USER_FUNCTION || end > REF_ARGS_REST as u32 {
             return false;
         }
         if n == 0 {
@@ -17102,6 +17139,7 @@ unsafe fn zend_init_static_method_call_const_expr_handler(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params: CallParams::Of(pending.func.clone()),
             name: pending.func.name().clone(),
             class: pending.scope.as_ref().map(|c| c.name.clone()),
@@ -17832,6 +17870,7 @@ unsafe fn zend_init_static_method_call_general(
         let rec = Box::new(PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params,
             call: Some(pending),
             name: display,
@@ -21062,6 +21101,7 @@ unsafe fn zend_init_fcall_by_name_handler<const NS: bool>(
                             Box::into_raw(Box::new(PreparedCall {
                                 via_handler: false,
                                 ty: PREPARED_CALL,
+                                ref_args: REF_ARGS_ASK,
                                 trampoline: false,
                                 params: CallParams::Of(pending.func.clone()),
                                 call: Some(pending),
@@ -30589,33 +30629,24 @@ struct SendValEx<const T1: u8>;
 impl<const T1: u8> OpBody for SendValEx<T1> {
     #[inline(always)]
     unsafe fn body(_vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
-        // SAFETY: the trait's contract. Both `OpArray` (`ZEND_USER_FUNCTION`)
-        // and `InternalFunction` (`ZEND_INTERNAL_FUNCTION`) store `ref_args` at
-        // offset 8 (matching C's `zend_function.common.quick_arg_flags`).
+        // SAFETY: the trait's contract.
         unsafe {
             let call = (*ex).call;
-            let func = (*call).func;
-            if *func <= ZEND_USER_FUNCTION {
-                let ref_args = *func.add(8).cast::<u64>();
-                if php_runtime::hint::expected(ref_args == 0) || {
-                    let n = (*opline).op2 - 1;
-                    n < 63 && (ref_args >> n) & 1 == 0
-                } {
-                    if T1 == IS_CONST {
-                        zval_copy(
-                            ex_var(call, (*opline).result),
-                            rt_constant(opline, (*opline).op1),
-                        );
-                    } else {
-                        // A temporary moved (`ZVAL_COPY_VALUE`).
-                        ptr::copy_nonoverlapping(
-                            ex_var(ex, (*opline).op1),
-                            ex_var(call, (*opline).result),
-                            1,
-                        );
-                    }
-                    return next(opline);
+            if surely_by_value((*call).func, (*opline).op2) {
+                if T1 == IS_CONST {
+                    zval_copy(
+                        ex_var(call, (*opline).result),
+                        rt_constant(opline, (*opline).op1),
+                    );
+                } else {
+                    // A temporary moved (`ZVAL_COPY_VALUE`).
+                    ptr::copy_nonoverlapping(
+                        ex_var(ex, (*opline).op1),
+                        ex_var(call, (*opline).result),
+                        1,
+                    );
                 }
+                return next(opline);
             }
             Ok(Flow::Tail(tc_cold::<SendValExFull<T1>> as Handler))
         }
@@ -30638,35 +30669,29 @@ impl<const T1: u8> OpBody for SendVarEx<T1> {
         unsafe {
             if T1 == IS_CV {
                 let call = (*ex).call;
-                let func = (*call).func;
-                if *func <= ZEND_USER_FUNCTION {
-                    let ref_args = *func.add(8).cast::<u64>();
-                    if php_runtime::hint::expected(ref_args == 0) || {
-                        let n = (*opline).op2 - 1;
-                        n < 63 && (ref_args >> n) & 1 == 0
-                    } {
-                        let varptr = ex_var(ex, (*opline).op1);
-                        let ti = *varptr
-                            .cast::<u8>()
-                            .add(php_runtime::value::TYPE_OFFSET)
-                            .cast::<u32>();
-                        let t = ti as u8;
-                        if t > ty::UNDEF && t != ty::REFERENCE {
-                            let dst = ex_var(call, (*opline).result);
-                            let word = ptr::read(varptr.cast::<u64>());
-                            ptr::write(dst.cast::<u64>(), word);
-                            ptr::write(
-                                dst.cast::<u8>()
-                                    .add(php_runtime::value::TYPE_OFFSET)
-                                    .cast::<u32>(),
-                                ti,
-                            );
-                            if ti & ((php_runtime::value::IS_TYPE_REFCOUNTED as u32) << 8) != 0 {
-                                let rc = word as usize as *mut u32;
-                                *rc = (*rc).wrapping_add(1);
-                            }
-                            return next(opline);
+                if surely_by_value((*call).func, (*opline).op2) {
+                    let varptr = ex_var(ex, (*opline).op1);
+                    let ti = *varptr
+                        .cast::<u8>()
+                        .add(php_runtime::value::TYPE_OFFSET)
+                        .cast::<u32>();
+                    // (Neither undefined nor a reference, in one test: they
+                    // are the types before and after all others.)
+                    if (ti as u8).wrapping_sub(1) < ty::REFERENCE - 1 {
+                        let dst = ex_var(call, (*opline).result);
+                        let word = ptr::read(varptr.cast::<u64>());
+                        ptr::write(dst.cast::<u64>(), word);
+                        ptr::write(
+                            dst.cast::<u8>()
+                                .add(php_runtime::value::TYPE_OFFSET)
+                                .cast::<u32>(),
+                            ti,
+                        );
+                        if ti & ((php_runtime::value::IS_TYPE_REFCOUNTED as u32) << 8) != 0 {
+                            let rc = word as usize as *mut u32;
+                            *rc = (*rc).wrapping_add(1);
                         }
+                        return next(opline);
                     }
                 }
             }
@@ -39856,6 +39881,7 @@ pub(crate) fn in_closure_invoke_frame(
     let rec = PreparedCall {
         via_handler: true,
         ty: PREPARED_CALL,
+        ref_args: REF_ARGS_ASK,
         params: CallParams::Of(call.func.clone()),
         name: ZStr::from("__invoke"),
         class: Some(ZStr::from("Closure")),
@@ -39878,6 +39904,7 @@ pub(crate) fn in_magic_closure_frame(
     let rec = PreparedCall {
         via_handler: false,
         ty: PREPARED_CALL,
+        ref_args: REF_ARGS_ASK,
         params: CallParams::Own(Box::new([crate::opcode::ParamInfo {
             name: ZStr::from("arguments"),
             by_ref: false,
@@ -39964,6 +39991,7 @@ pub(crate) fn in_builtin_frames(
         let rec = PreparedCall {
             via_handler: false,
             ty: PREPARED_CALL,
+            ref_args: REF_ARGS_ASK,
             params: CallParams::Of(func.clone()),
             name: func.name().clone(),
             class: f.scope().map(|s| s.name.clone()).or_else(|| {

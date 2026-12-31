@@ -74,3 +74,11 @@ fn answers_and_reads() {
         include_str!("ordinary_statements/answers.out"),
     );
 }
+
+#[test]
+fn arguments_of_unknown_functions() {
+    check(
+        "arguments.php",
+        include_str!("ordinary_statements/arguments.out"),
+    );
+}
