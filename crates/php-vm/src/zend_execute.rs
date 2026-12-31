@@ -1205,6 +1205,8 @@ unsafe fn zend_jmpz_handler<const T1: u8, const Z: bool>(
             };
         }
         if t == ty::LONG {
+            // `SAVE_OPLINE()`, as C's handler does for all but the bools.
+            (*ex).opline = opline.cast();
             let truth = ptr::read(val.cast::<i64>()) != 0;
             return if truth == Z {
                 next(opline)
@@ -1286,6 +1288,8 @@ unsafe fn zend_jmpz_ex_handler<const T1: u8, const Z: bool>(
             };
         }
         if t == ty::LONG {
+            // `SAVE_OPLINE()`, as C's handler does for all but the bools.
+            (*ex).opline = opline.cast();
             let truth = ptr::read(val.cast::<i64>()) != 0;
             ptr::write(ex_var(ex, (*opline).result), Value::Bool(truth));
             return if truth == Z {
@@ -18775,6 +18779,8 @@ unsafe fn zend_pre_inc_handler<const T1: u8, const RV: bool>(
                 }
             }
         } else if php_runtime::hint::unexpected((*var_ptr).is_reference()) {
+            // (The helper's `SAVE_OPLINE()`.)
+            (*ex).opline = opline.cast();
             // The helper derefs an `IS_REFERENCE` before
             // `increment_function` (`zend_pre_inc_helper`): an untyped
             // reference's int is incremented in place here. A typed one,
@@ -18846,6 +18852,8 @@ unsafe fn zend_pre_dec_handler<const T1: u8, const RV: bool>(
                 return next(opline);
             }
         } else if php_runtime::hint::unexpected((*var_ptr).is_reference()) {
+            // (The helper's `SAVE_OPLINE()`.)
+            (*ex).opline = opline.cast();
             // The helper derefs an `IS_REFERENCE` before
             // `decrement_function` (`zend_pre_dec_helper`): an untyped
             // reference's int is decremented in place here. A typed one,
@@ -18893,6 +18901,8 @@ unsafe fn zend_post_incdec_handler<const T1: u8, const INC: bool>(
                 return next(opline);
             }
         } else if php_runtime::hint::unexpected((*var_ptr).is_reference()) {
+            // (The helper's `SAVE_OPLINE()`.)
+            (*ex).opline = opline.cast();
             // The helper derefs an `IS_REFERENCE` before
             // `increment_function`/`decrement_function`
             // (`zend_post_inc_helper`): an untyped reference's int is
@@ -19099,6 +19109,8 @@ unsafe fn zend_bool_handler<const T1: u8, const NOT: bool>(
             }
             false
         } else if t == ty::LONG {
+            // `SAVE_OPLINE()`, as C's handler does for all but the bools.
+            (*ex).opline = opline.cast();
             ptr::read(val.cast::<i64>()) != 0
         } else {
             return Ok(Flow::Tail(tc_cold::<BoolOpSlow<T1, NOT>> as Handler));
@@ -19152,6 +19164,8 @@ unsafe fn zend_cast_handler<const T1: u8>(
     use crate::opcode::CastKind;
     // SAFETY: the op's operand and result slot.
     unsafe {
+        // `SAVE_OPLINE()`.
+        (*ex).opline = opline.cast();
         let val = operand::<T1>(ex, opline, (*opline).op1);
         // `if (Z_TYPE_P(expr) == opline->extended_value)`: a value of the
         // type already is its own cast.
@@ -19171,8 +19185,6 @@ unsafe fn zend_cast_handler<const T1: u8>(
             ptr::write(ex_var(ex, (*opline).result), v);
             return next(opline);
         }
-        // `SAVE_OPLINE()`.
-        (*ex).opline = opline.cast();
         let kind = match (*opline).extended_value {
             4 => CastKind::Int,
             5 => CastKind::Float,
@@ -27967,6 +27979,8 @@ impl<const T1: u8, const Z: bool> OpBody for JmpzSlow<T1, Z> {
             let val = operand::<T1>(ex, opline, (*opline).op1);
             let t = (*val).ty();
             if (t == ty::STRING || t == ty::ARRAY) && can_free_op_leaf::<T1>(val) {
+                // `SAVE_OPLINE()`.
+                (*ex).opline = opline.cast();
                 let truth = if t == ty::STRING {
                     (*val.cast::<ZStr>()).truth()
                 } else {
@@ -29547,6 +29561,8 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObjOpFast<T1, T3> {
         // SAFETY: the trait's contract: the op's operands, its `OP_DATA`'s
         // and cache slot.
         unsafe {
+            // `SAVE_OPLINE()`.
+            (*ex).opline = opline.cast();
             if let Some(o) = prop_container(ex, opline, T1) {
                 let pair = prop_cache_pair(ex, opline.add(1));
                 let d = crate::object::data_unchecked(o);

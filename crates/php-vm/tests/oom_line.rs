@@ -205,6 +205,55 @@ while (true) {{
         assert_eq!(line, 6, "{write}");
     }
 
+    // So do a cast to the type the value has, a jump on anything but `true`,
+    // `false` and `null`, `!` of it, `++` and `--` through a reference and a
+    // compound assignment of a property.
+    let kinds = "class O { public int $i = 1; public float $f = 1.0; public $n = 1; }
+$o = new O; @$o->dyn = 1; $e = ''; $i = 1; $l = [1]; $r = 1; $q = &$r; $s = 'x'; $t = 0;";
+    for read in [
+        "(string) $e",
+        "($i ? '' : 'a')",
+        "($e ? 'a' : '')",
+        "($l ? '' : 'a')",
+        "($i && $i ? '' : 'a')",
+        "(!$i ? 'a' : '')",
+    ] {
+        let (_, line) = fatal_line(&format!(
+            r"<?php ini_set('memory_limit', '8M');
+{kinds}
+while (true) {{
+    $t = 1;
+    $s = {read} . $s . $s;
+}}
+"
+        ));
+        assert_eq!(line, 6, "{read}");
+    }
+    for write in [
+        "$r++",
+        "$r--",
+        "++$r",
+        "--$r",
+        "$o->i += 2",
+        "$o->f *= 1.0",
+        "$o->n -= 1",
+        "$o->dyn += 1",
+        "if ($i) { }",
+        "if ($l) { }",
+    ] {
+        let (_, line) = fatal_line(&format!(
+            r"<?php ini_set('memory_limit', '8M');
+{kinds}
+while (true) {{
+    $t = 1;
+    {write};
+    $s = $s . $s;
+}}
+"
+        ));
+        assert_eq!(line, 6, "{write}");
+    }
+
     // A property's array, in the method that appends to it.
     let (_, line) = fatal_line(
         r"<?php ini_set('memory_limit', '8M');
