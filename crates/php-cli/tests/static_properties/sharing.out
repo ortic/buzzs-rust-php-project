@@ -1,0 +1,384 @@
+# shared with the parent, or the child's own
+P [5,{"1":"p1","k":{"n":[1]}},2,"s1+"]
+Shares [9,{"1":"p1","k":{"n":[1,1]},"2":1,"3":"p1"},22,"s1++"]
+Own [104,{"1":1,"2":"p1","k":{"n":[1]}},92,"own+",9,22]
+Half [13,{"1":"p1","k":{"n":[1]}},222,"s1+++"]
+P [17,{"1":"p1","k":{"n":[1,1,1]},"2":1,"3":"p1","4":1,"5":"p1"},2222,"s1++++"]
+P [22,{"1":"p1","k":{"n":[1,1,1,2]},"2":1,"3":"p1","4":1,"5":"p1","6":2,"7":"p2"},22223,"s1+++++"]
+Shares [27,{"1":"p1","k":{"n":[1,1,1,2,2]},"2":1,"3":"p1","4":1,"5":"p1","6":2,"7":"p2","8":2,"9":"p2"},222233,"s1++++++"]
+Own [109,{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2"},923,"own++",27,222233]
+Half [32,{"1":"p1","k":{"n":[1,2]},"2":2,"3":"p2"},2222333,"s1+++++++"]
+P [37,{"1":"p1","k":{"n":[1,1,1,2,2,2]},"2":1,"3":"p1","4":1,"5":"p1","6":2,"7":"p2","8":2,"9":"p2","10":2,"11":"p2"},22223333,"s1++++++++"]
+38 [37,{"1":"p1","k":{"n":[1,1,1,2,2,2]},"2":1,"3":"p1","4":1,"5":"p1","6":2,"7":"p2","8":2,"9":"p2","10":2,"11":"p2","own":38},22223333,"own"]
+38 [37,{"1":"p1","k":{"n":[1,1,1,2,2,2]},"2":1,"3":"p1","4":1,"5":"p1","6":2,"7":"p2","8":2,"9":"p2","10":2,"11":"p2","own":38},22223333,"own"]
+38 [109,{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2"},923,"own++",37,22223333]
+4247 [109,{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2"},923,"own++",47,22223335]
+# a trait's users have their own
+T1[12,12,[2]] T2[12,12,[2]] T3[12,12,[2]] T4[23,23,[2,13]] T1[34,34,[2,13,24]] T2[23,23,[2,13]] T3[23,23,[2,13]] T4[45,45,[2,13,24,35]] T1[56,56,[2,13,24,35,46]] T2[34,34,[2,13,24]] T3[34,34,[2,13,24]] T4[67,67,[2,13,24,35,46,57]] 
+[{},null,null,{}]TypeError: Cannot assign T2 to property T2::$o of type ?T1
+# closures bound to one class after the other
+["P","P",50,50,16]["P","P",53,53,17]
+["Own","Own",112,112,6]["Own","Own",115,115,7]
+["Own","Own",118,118,8]["P","Own",55,119,18]
+["Shares","Shares",58,58,19]["P","Shares",61,61,20]
+["Half","Half",64,64,5]["Half","Half",67,67,6]
+["P","P",71,71,21]["P","P",75,75,22]
+["Own","Own",123,123,9]["Own","Own",127,127,10]
+["Own","Own",131,131,11]["P","Own",78,132,23]
+["Shares","Shares",82,82,24]["P","Shares",86,86,25]
+["Half","Half",90,90,7]["Half","Half",94,94,8]
+# one site, several classes
+D1 1 4 7 3 4 Error: Cannot use a scalar value as an array 41 [true,false,41]
+D2 <Increment on non-numeric string is deprecated, use str_increment() instead> "a" TypeError: Unsupported operand types: string + int "7" "3" "4" "1" "411" [true,false,"411"]
+D3 null 3 "7" 3 4 Error: Cannot use a scalar value as an array "41" [true,false,"41"]
+D4 0.5 3.5 7 3 4 Error: Cannot use a scalar value as an array 41 [true,false,41]
+D5 <Array to string conversion> TypeError: Cannot increment array TypeError: Unsupported operand types: array + int TypeError: Cannot assign string to reference held by property D5::$v of type array TypeError: Cannot assign int to property D5::$v of type array TypeError: Cannot assign null to reference held by property D5::$v of type array 1 TypeError: Cannot assign string to reference held by property D5::$v of type array [true,false,{"1":1}]
+D6 Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v [false,true,"none"]
+D7 Error: Typed static property D7::$v must not be accessed before initialization Error: Typed static property D7::$v must not be accessed before initialization Error: Cannot access uninitialized non-nullable property D7::$v by reference 3 4 Error: Cannot use a scalar value as an array 41 [true,false,41]
+D8 Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v [false,true,"none"]
+DNone Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found
+D1 41 44 7 3 4 Error: Cannot use a scalar value as an array 41 [true,false,41]
+D2 "411" "414" "7" "3" "4" "1" "411" [true,false,"411"]
+D3 "41" 44 "7" 3 4 Error: Cannot use a scalar value as an array "41" [true,false,"41"]
+D4 41 44 7 3 4 Error: Cannot use a scalar value as an array 41 [true,false,41]
+D5 <Array to string conversion> TypeError: Cannot increment array TypeError: Cannot assign null to reference held by property D5::$v of type array TypeError: Cannot assign string to reference held by property D5::$v of type array TypeError: Cannot assign int to property D5::$v of type array TypeError: Cannot assign null to reference held by property D5::$v of type array 1 TypeError: Cannot assign string to reference held by property D5::$v of type array [true,false,{"1":1}]
+D6 Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v Error: Cannot access private property D6::$v [false,true,"none"]
+D7 41 44 7 3 4 Error: Cannot use a scalar value as an array 41 [true,false,41]
+D8 Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v Error: Access to undeclared static property D8::$v [false,true,"none"]
+DNone Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found Error: Class "DNone" not found
+# what is not visible, or only for reading
+[2,[1,2],6,[1,2]]
+Error: Cannot access private property V::$p
+Error: Cannot access protected property V::$q
+6
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+1
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+6
+5
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot modify private(set) property V::$r from global scope
+false
+"no"
+true
+Error: Cannot access private property VC::$p
+3
+Error: Cannot indirectly modify private(set) property V::$r from scope VC
+3
+Error: Cannot indirectly modify private(set) property V::$r from scope VC
+Error: Cannot indirectly modify private(set) property V::$r from scope VC
+[9]
+[3,[1,2,3,2],11,[9,2]]
+Error: Cannot access private property V::$p
+Error: Cannot access protected property V::$q
+11
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+9
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+11
+5
+Error: Cannot indirectly modify protected(set) property V::$s from global scope
+Error: Cannot indirectly modify private(set) property V::$r from global scope
+Error: Cannot modify private(set) property V::$r from global scope
+false
+"no"
+true
+Error: Cannot access private property VC::$p
+3
+Error: Cannot indirectly modify private(set) property V::$r from scope VC
+3
+Error: Cannot indirectly modify private(set) property V::$r from scope VC
+Error: Cannot indirectly modify private(set) property V::$r from scope VC
+[9]
+# generators and fibers
+[0,1] [[],[]] [1,1] [20,21] [{"x0":2,"y0":4},{"x0":2,"y0":4}] ["136","136"] [224,225] [{"x0":2,"y0":4,"x1":5,"y1":10},{"x0":2,"y0":4,"x1":5,"y1":10}] ["136612","136612"] [3784,{"x0":2,"y0":4,"x1":5,"y1":10,"x2":8,"y2":16},"136612918"]
+0000 1 2 "a" "b" "c" 4 5 6 9 13 17 "a" "b" "c" 19 20 21 27 34 41 "a" "b" "c" null null null [45,{"a":[11,14,17],"b":[11,14,17],"c":[11,14,17]},"2a2b2c5a5b5c8a8b8c"]
+# what runs while the value is replaced
+~o1["o2",0,"m1"] ~m1["o2",1,"m2"] ~o2["o3",2,"m2"] ~m2["o3",3,"m3"] ~m3["o3",4,"late"] ~late["o3",5,"next"] ~next["o3",6,"from the destructor"] ~o3[null,7,"from the destructor"] "from the destructor" ~late["next",8,1] ~next[null,9,"from the destructor"] null ~cat1[null,110,"x[cat1]"] ["x[cat1]",111] ~list[null,111,"x[cat1]"] ["new"] ~list[null,112,"x[cat1]"] ["new"] ~cat2[null,213,"x[cat2]"] ["x[cat2]",214] ~list[null,214,"x[cat2]"] ["new"] ~list[null,215,"x[cat2]"] ["new"] <Undefined variable $undefined> 1000 <Undefined variable $undefined> handled <Array to string conversion> aArray <Undefined array key "b"> {"h":1} <Undefined array key "b"> {"h":1} <Implicit conversion from float 1.5 to int loses precision> 1 <Implicit conversion from float 3.5 to int loses precision> 3 <Undefined variable $undefined> {"h":1} <Implicit conversion from float 1.5 to int loses precision> 1
+<Undefined variable $undefined> 1000 <Undefined variable $undefined> handled <Array to string conversion> aArray <Undefined array key "b"> {"h":1} <Undefined array key "b"> {"h":1} <Implicit conversion from float 1.5 to int loses precision> 1 <Implicit conversion from float 3.5 to int loses precision> 3 <Undefined variable $undefined> {"h":1} <Implicit conversion from float 1.5 to int loses precision> 1
+# by a function known only when it runs
+add[7,[3,1,2],[9,8],{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2","5":1,"6":1,"7":1,"8":2,"9":2,"10":2}] json_encode[5,[3,1,2],[9,8],{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2","5":1,"6":1,"7":1,"8":2,"9":2,"10":2}] sort[5,[1,2,3],[8,9],{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2","5":1,"6":1,"7":1,"8":2,"9":2,"10":2}] add[7,[3,1,2],[9,8],{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2","5":1,"6":1,"7":1,"8":2,"9":2,"10":2}] intval[5,[3,1,2],[9,8],{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2","5":1,"6":1,"7":1,"8":2,"9":2,"10":2}] sort[5,[1,2,3],[8,9],{"1":1,"2":"p1","k":{"n":[1,2]},"3":2,"4":"p2","5":1,"6":1,"7":1,"8":2,"9":2,"10":2}] 
+# taken by reference and let go
+88TypeError: Cannot assign string to reference held by property P::$i of type int [8]TypeError: Cannot assign array to reference held by property P::$i of type int 881TypeError: Cannot assign string to reference held by property P::$i of type int9223372036854775807TypeError: Cannot increment a reference held by property P::$i of type int past its maximal valueTypeError: Cannot increment a reference held by property P::$i of type int past its maximal valueTypeError: Cannot assign float to reference held by property P::$i of type intTypeError: Cannot assign float to reference held by property P::$i of type intTypeError: Cannot increment a reference held by property P::$i of type int past its maximal value9223372036854775807 9.223372036854776e+18 TypeError: Cannot assign string to reference held by property P::$i of type int4444445445
+88TypeError: Cannot assign string to reference held by property P::$i of type int [8]TypeError: Cannot assign array to reference held by property P::$i of type int 881TypeError: Cannot assign string to reference held by property P::$i of type int9223372036854775807TypeError: Cannot increment a reference held by property P::$i of type int past its maximal valueTypeError: Cannot increment a reference held by property P::$i of type int past its maximal valueTypeError: Cannot assign float to reference held by property P::$i of type intTypeError: Cannot assign float to reference held by property P::$i of type intTypeError: Cannot increment a reference held by property P::$i of type int past its maximal value9223372036854775807 9.223372036854776e+18 TypeError: Cannot assign string to reference held by property P::$i of type int4444445445
+# a reference that two properties give a type
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion s x $r++
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion s x --$r
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion s x $r += 1
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion s x $r = 5
+"5" s x $r = "5"
+<Implicit conversion from float 1.5 to int loses precision> TypeError: Cannot assign float to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion s x $r = 1.5
+"91" s x $r .= 1
+TypeError: Cannot assign null to reference held by property R1::$s of type string s x $r -= []
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion s x itself++
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion s x itself += 1
+"5" s x itself = 5
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b $r++
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b --$r
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b $r += 1
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b $r = 5
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b $r = "5"
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b $r = 1.5
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b $r .= 1
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b $r -= []
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b itself++
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b itself += 1
+TypeError: Reference with value of type string held by property R1::$s of type string is not compatible with property R2::$b of type ?bool s b itself = 5
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion s m $r++
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion s m --$r
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion s m $r += 1
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion s m $r = 5
+"5" s m $r = "5"
+TypeError: Cannot assign float to reference held by property R1::$s of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion s m $r = 1.5
+"91" s m $r .= 1
+TypeError: Cannot assign null to reference held by property R1::$s of type string s m $r -= []
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion s m itself++
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion s m itself += 1
+"5" s m itself = 5
+10 m x $r++
+8 m x --$r
+10 m x $r += 1
+5 m x $r = 5
+"5" m x $r = "5"
+TypeError: Cannot assign float to reference held by property R1::$m of type mixed and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion m x $r = 1.5
+"91" m x $r .= 1
+TypeError: Unsupported operand types: string - array m x $r -= []
+10 m x itself++
+10 m x itself += 1
+5 m x itself = 5
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b $r++
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b --$r
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b $r += 1
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b $r = 5
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b $r = "5"
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b $r = 1.5
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b $r .= 1
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b $r -= []
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b itself++
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b itself += 1
+TypeError: Reference with value of type string held by property R1::$m of type mixed is not compatible with property R2::$b of type ?bool m b itself = 5
+10 m m $r++
+8 m m --$r
+10 m m $r += 1
+5 m m $r = 5
+"5" m m $r = "5"
+1.5 m m $r = 1.5
+"91" m m $r .= 1
+TypeError: Unsupported operand types: string - array m m $r -= []
+10 m m itself++
+10 m m itself += 1
+5 m m itself = 5
+10 i x $r++
+8 i x --$r
+10 i x $r += 1
+5 i x $r = 5
+TypeError: Cannot assign string to reference held by property R1::$i of type int and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion i x $r = "5"
+<Implicit conversion from float 1.5 to int loses precision> <Implicit conversion from float 1.5 to int loses precision> 1 i x $r = 1.5
+TypeError: Cannot assign string to reference held by property R1::$i of type int and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion i x $r .= 1
+TypeError: Unsupported operand types: int - array i x $r -= []
+10 i x itself++
+10 i x itself += 1
+5 i x itself = 5
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b $r++
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b --$r
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b $r += 1
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b $r = 5
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b $r = "5"
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b $r = 1.5
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b $r .= 1
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b $r -= []
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b itself++
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b itself += 1
+TypeError: Reference with value of type int held by property R1::$i of type int is not compatible with property R2::$b of type ?bool i b itself = 5
+10 i m $r++
+8 i m --$r
+10 i m $r += 1
+5 i m $r = 5
+TypeError: Cannot assign string to reference held by property R1::$i of type int and property R2::$m of type mixed, as this would result in an inconsistent type conversion i m $r = "5"
+<Implicit conversion from float 1.5 to int loses precision> TypeError: Cannot assign float to reference held by property R1::$i of type int and property R2::$m of type mixed, as this would result in an inconsistent type conversion i m $r = 1.5
+TypeError: Cannot assign string to reference held by property R1::$i of type int and property R2::$m of type mixed, as this would result in an inconsistent type conversion i m $r .= 1
+TypeError: Unsupported operand types: int - array i m $r -= []
+10 i m itself++
+10 i m itself += 1
+5 i m itself = 5
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x $r++
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x --$r
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x $r += 1
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x $r = 5
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x $r = "5"
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x $r = 1.5
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x $r .= 1
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x $r -= []
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x itself++
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x itself += 1
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$x of type string|int|null f x itself = 5
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b $r++
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b --$r
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b $r += 1
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b $r = 5
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b $r = "5"
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b $r = 1.5
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b $r .= 1
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b $r -= []
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b itself++
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b itself += 1
+TypeError: Reference with value of type float held by property R1::$f of type ?float is not compatible with property R2::$b of type ?bool f b itself = 5
+10 f m $r++
+8 f m --$r
+10 f m $r += 1
+TypeError: Cannot assign int to reference held by property R1::$f of type ?float and property R2::$m of type mixed, as this would result in an inconsistent type conversion f m $r = 5
+TypeError: Cannot assign string to reference held by property R1::$f of type ?float and property R2::$m of type mixed, as this would result in an inconsistent type conversion f m $r = "5"
+1.5 f m $r = 1.5
+TypeError: Cannot assign string to reference held by property R1::$f of type ?float and property R2::$m of type mixed, as this would result in an inconsistent type conversion f m $r .= 1
+TypeError: Cannot assign null to reference held by property R1::$f of type ?float and property R2::$m of type mixed, as this would result in an inconsistent type conversion f m $r -= []
+10 f m itself++
+10 f m itself += 1
+5 f m itself = 5
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion ss x $r++
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion ss x --$r
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion ss x $r += 1
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion ss x $r = 5
+"5" ss x $r = "5"
+<Implicit conversion from float 1.5 to int loses precision> TypeError: Cannot assign float to reference held by property R1::$ss of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion ss x $r = 1.5
+"91" ss x $r .= 1
+TypeError: Cannot assign null to reference held by property R1::$ss of type string ss x $r -= []
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion ss x itself++
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion ss x itself += 1
+"5" ss x itself = 5
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b $r++
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b --$r
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b $r += 1
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b $r = 5
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b $r = "5"
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b $r = 1.5
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b $r .= 1
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b $r -= []
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b itself++
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b itself += 1
+TypeError: Reference with value of type string held by property R1::$ss of type string is not compatible with property R2::$b of type ?bool ss b itself = 5
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion ss m $r++
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion ss m --$r
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion ss m $r += 1
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion ss m $r = 5
+"5" ss m $r = "5"
+TypeError: Cannot assign float to reference held by property R1::$ss of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion ss m $r = 1.5
+"91" ss m $r .= 1
+TypeError: Cannot assign null to reference held by property R1::$ss of type string ss m $r -= []
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion ss m itself++
+TypeError: Cannot assign int to reference held by property R1::$ss of type string and property R2::$m of type mixed, as this would result in an inconsistent type conversion ss m itself += 1
+"5" ss m itself = 5
+10 sm x $r++
+8 sm x --$r
+10 sm x $r += 1
+5 sm x $r = 5
+"5" sm x $r = "5"
+TypeError: Cannot assign float to reference held by property R1::$sm of type mixed and property R2::$x of type string|int|null, as this would result in an inconsistent type conversion sm x $r = 1.5
+"91" sm x $r .= 1
+TypeError: Unsupported operand types: string - array sm x $r -= []
+10 sm x itself++
+10 sm x itself += 1
+5 sm x itself = 5
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b $r++
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b --$r
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b $r += 1
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b $r = 5
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b $r = "5"
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b $r = 1.5
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b $r .= 1
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b $r -= []
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b itself++
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b itself += 1
+TypeError: Reference with value of type string held by property R1::$sm of type mixed is not compatible with property R2::$b of type ?bool sm b itself = 5
+10 sm m $r++
+8 sm m --$r
+10 sm m $r += 1
+5 sm m $r = 5
+"5" sm m $r = "5"
+1.5 sm m $r = 1.5
+"91" sm m $r .= 1
+TypeError: Unsupported operand types: string - array sm m $r -= []
+10 sm m itself++
+10 sm m itself += 1
+5 sm m itself = 5
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionnull1
+TypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionTypeError: Cannot assign int to reference held by property R1::$s of type string and property R2::$x of type string|int|null, as this would result in an inconsistent type conversionnull1
+# a destructor that replaces the new value
+1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9]2"last" [null]null 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9]2"last" [null]null 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9][null]2"last" 1[9]2"last" [null]null 
+# an int where a float is wanted
+bool(true)
+float(3)
+bool(true)
+float(3)
+bool(true)
+float(3)
+bool(true)
+float(3)
+bool(true)
+int(3)
+bool(true)
+string(1) "3"
+bool(true)
+float(-4)
+bool(true)
+float(-4)
+bool(true)
+float(-4)
+bool(true)
+float(-4)
+bool(true)
+int(-4)
+bool(true)
+string(2) "-4"
+bool(true)
+[3.0,3.0,3.0,3.0,3.0,3.0,3.0,3,4.0,4.0,"3"]
+bool(true)
+[-4.0,-4.0,-4.0,-4.0,-4.0,-4.0,-4.0,-4,-3.0,-3.0,"-4"]
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+float(9.223372036854776E+18)
+bool(true)
+int(9223372036854775807)
+bool(true)
+string(19) "9223372036854775807"
+bool(true)
+float(0)
+bool(true)
+float(0)
+bool(true)
+float(0)
+bool(true)
+float(0)
+bool(true)
+int(0)
+bool(true)
+string(1) "0"
+bool(true)
+[9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9.223372036854776e+18,9223372036854775807,9.223372036854776e+18,9.223372036854776e+18,"9223372036854775807"]
+bool(true)
+[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,1.0,1.0,"0"]
+float(0)
+float(0)
+557TypeError: Cannot assign string to property F1::$f of type float<Undefined variable $undefined> TypeError: Cannot assign null to property F1::$f of type float
+667TypeError: Cannot assign string to property F1::$f of type float<Undefined variable $undefined> TypeError: Cannot assign null to property F1::$f of type float
+111TypeError: Cannot assign string to property F1::$f of type floatTypeError: Cannot assign true to property F1::$f of type float
+222TypeError: Cannot assign string to property F1::$f of type floatTypeError: Cannot assign true to property F1::$f of type float

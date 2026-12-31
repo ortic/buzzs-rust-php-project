@@ -47,7 +47,7 @@ pub mod acc {
 /// Class flag bits for [`ClassBuilder::flags`].
 pub mod class_flags {
     pub use crate::class::cflags::{
-        ABSTRACT, ALLOW_DYNAMIC, FINAL, INTERFACE, NOT_SERIALIZABLE, NO_CLONE,
+        ABSTRACT, ALLOW_DYNAMIC, FINAL, INTERFACE, NATIVE_STATE, NOT_SERIALIZABLE, NO_CLONE,
         NO_DYNAMIC_PROPERTIES, NO_NEW, READONLY,
     };
 }

@@ -2356,6 +2356,40 @@ impl Vm {
         }
     }
 
+    /// Whether [`Vm::call_bare_builtin_borrowed`] may answer calls of `b`: it
+    /// has a direct function that takes one argument by value.
+    #[must_use]
+    pub fn reads_one_argument(b: &Builtin) -> bool {
+        b.fast_eval_id() != fe::NONE
+            || (b.leaf_id() >= crate::direct::BASE && !b.sends_ref_within(1))
+    }
+
+    /// [`Vm::call_bare_builtin`] with one argument, which stays where it is
+    /// (`b` is one [`Vm::reads_one_argument`] names): evaluated without a
+    /// frame, as [`Vm::call_bare_builtin`] does it, when the argument has a
+    /// shape the direct function answers. `None`, with nothing done, for any
+    /// other call.
+    pub fn call_bare_builtin_borrowed(
+        &mut self,
+        b: &Builtin,
+        arg: &Value,
+    ) -> Option<VmResult<Value>> {
+        if self.observer.enabled || arg.is_reference() {
+            std::hint::cold_path();
+            return None;
+        }
+        let id = b.fast_eval_id();
+        let r = if id == fe::NONE {
+            crate::direct::eval(self, b.leaf_id(), &[arg])
+        } else {
+            fast_eval(id, arg)
+        }?;
+        if let Err(e) = self.check_interrupt() {
+            return Some(Err(e));
+        }
+        Some(Ok(r))
+    }
+
     /// [`Vm::call_prepared_builtin`] past its checks of the template.
     #[inline]
     fn call_bare_builtin_checked(
@@ -2385,11 +2419,16 @@ impl Vm {
         // runs no PHP code; anything else gets `None` and the framed call.
         let leaf = b.leaf_id();
         if leaf >= crate::direct::BASE && n <= DIRECT_ARGS && !b.sends_ref_within(n) {
-            let mut sent: [&Value; DIRECT_ARGS] = [Value::null_ref(); DIRECT_ARGS];
-            for (slot, a) in sent.iter_mut().zip(args.iter()) {
-                *slot = a;
-            }
-            if let Some(res) = crate::direct::eval(self, leaf, &sent[..n]) {
+            let res = if let [a] = &*args {
+                crate::direct::eval(self, leaf, &[a])
+            } else {
+                let mut sent: [&Value; DIRECT_ARGS] = [Value::null_ref(); DIRECT_ARGS];
+                for (slot, a) in sent.iter_mut().zip(args.iter()) {
+                    *slot = a;
+                }
+                crate::direct::eval(self, leaf, &sent[..n])
+            };
+            if let Some(res) = res {
                 if let Err(e) = self.check_interrupt() {
                     return Some(Err(e));
                 }

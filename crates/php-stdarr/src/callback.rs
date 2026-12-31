@@ -248,6 +248,47 @@ pub fn array_walk_recursive<C: ArrayContext + ?Sized>(
 // array_map
 // ---------------------------------------------------------------------------
 
+/// [`array_map`] of one array: `call` of each value, under its key.
+#[inline]
+fn map_values(input: &ZArray, mut call: impl FnMut(&Value) -> RtResult<Value>) -> RtResult<ZArray> {
+    let mut out;
+    if input.is_packed() {
+        // `zend_hash_real_init_packed`: a list keeps its keys, so a
+        // result without holes so far takes the next key by appending.
+        // (As large as the list, its holes counted: a key that is within it
+        // makes no hash.)
+        out = HashTable::with_capacity_packed(input.used() as usize);
+        let hole_free = input.is_without_holes();
+        for pos in 0..input.used() {
+            let Some((v, _)) = input.entry_at(pos) else {
+                continue;
+            };
+            let r = call(v)?;
+            if hole_free {
+                // Every result takes the next key, which is the position.
+                let _ = out.push(r);
+                continue;
+            }
+            let key = i64::from(pos);
+            if out.next_index() == key {
+                if let Err(r) = out.try_push(r) {
+                    out.insert(key, r);
+                }
+            } else {
+                out.insert(key, r);
+            }
+        }
+    } else {
+        // `zend_hash_real_init_mixed`: a hash whatever its keys are.
+        out = HashTable::with_capacity_mixed(input.len());
+        for (k, v) in input {
+            let r = call(v)?;
+            add_new(&mut out, k, r);
+        }
+    }
+    Ok(ZArray::from_table(out))
+}
+
 /// `array_map(?callable $callback, array $array, array ...$arrays): array`.
 ///
 /// `arrays` are the array arguments (argument #2 onwards).
@@ -267,42 +308,14 @@ pub fn array_map<C: RuntimeContext + ?Sized>(
         if input.is_empty() {
             return Ok(input.clone());
         }
-        let mut out;
-        if input.is_packed() {
-            // `zend_hash_real_init_packed`: a list keeps its keys, so a
-            // result without holes so far takes the next key by appending.
-            // (As large as the list, its holes counted: a key that is within it
-            // makes no hash.)
-            out = HashTable::with_capacity_packed(input.used() as usize);
-            let hole_free = input.is_without_holes();
-            for pos in 0..input.used() {
-                let Some((v, _)) = input.entry_at(pos) else {
-                    continue;
-                };
-                let r = cb.call_slice(ctx, &mut [clone_val(v)])?;
-                if hole_free {
-                    // Every result takes the next key, which is the position.
-                    let _ = out.push(r);
-                    continue;
-                }
-                let key = i64::from(pos);
-                if out.next_index() == key {
-                    if let Err(r) = out.try_push(r) {
-                        out.insert(key, r);
-                    }
-                } else {
-                    out.insert(key, r);
-                }
-            }
+        return if cb.borrows(ctx)? {
+            map_values(input, |v| match cb.call_borrowed(ctx, v) {
+                Some(r) => r,
+                None => cb.call_slice(ctx, &mut [clone_val(v)]),
+            })
         } else {
-            // `zend_hash_real_init_mixed`: a hash whatever its keys are.
-            out = HashTable::with_capacity_mixed(input.len());
-            for (k, v) in input {
-                let r = cb.call_slice(ctx, &mut [v.clone()])?;
-                add_new(&mut out, k, r);
-            }
-        }
-        return Ok(ZArray::from_table(out));
+            map_values(input, |v| cb.call_slice(ctx, &mut [clone_val(v)]))
+        };
     }
     let mut tables = Vec::with_capacity(arrays.len());
     let mut maxlen = 0usize;

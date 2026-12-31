@@ -111,6 +111,22 @@ pub trait ArrayCallback<C: ?Sized> {
     fn call_slice(&mut self, ctx: &mut C, args: &mut [Value]) -> RtResult<Value> {
         self.call(ctx, args.iter_mut().map(std::mem::take).collect())
     }
+
+    /// Whether [`ArrayCallback::call_borrowed`] is worth asking. The next
+    /// thing done is a call: what that settles first is settled here.
+    ///
+    /// # Errors
+    /// What the call would have thrown for it.
+    fn borrows(&mut self, _ctx: &mut C) -> RtResult<bool> {
+        Ok(false)
+    }
+
+    /// Calls the callback with one argument that stays where it is: what a
+    /// function does that neither keeps it nor runs code. `None`, with
+    /// nothing done, when it takes [`ArrayCallback::call_slice`].
+    fn call_borrowed(&mut self, _ctx: &mut C, _arg: &Value) -> Option<RtResult<Value>> {
+        None
+    }
 }
 
 impl<C: ?Sized, F> ArrayCallback<C> for F

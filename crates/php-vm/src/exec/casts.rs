@@ -3,7 +3,7 @@
 //   Authors: Andi Gutmans <andi@php.net>, Zeev Suraski <zeev@php.net>, Dmitry Stogov <dmitry@php.net>
 // Rust port: Copyright (c) 2025-2026 David Buzz <davidbuzz@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
-//! `(int)`, `(float)`, `(bool)` and `(array)` of a value that converts
+//! `(int)`, `(float)`, `(bool)`, `(string)` and `(array)` of a value that converts
 //! without a diagnostic, user code or allocation beyond the result:
 //! php-src's `ZEND_CAST` with `zval_get_long`, `zval_get_double`,
 //! `zend_is_true` and the array cast of `Zend/zend_vm_def.h`
@@ -15,10 +15,10 @@
 //! `_is_numeric_string_ex`, `zend_is_true`).
 
 use crate::opcode::CastKind;
-use php_runtime::convert::{double_fits_long, dval_to_lval_cap, dval_to_lval_silent};
+use php_runtime::convert::{double_fits_long, dval_to_lval_cap, dval_to_lval_silent, long_to_zstr};
 use php_runtime::numeric::{is_numeric_string_ex, Number};
 use php_runtime::Kind;
-use php_runtime::{Value, ZArray};
+use php_runtime::{Value, ZArray, ZStr};
 
 /// `zval_get_long` of `v` when it needs no diagnostic: null, a bool, an
 /// int, a float that fits an int (`zend_dval_to_lval`; NaN, the
@@ -72,7 +72,15 @@ pub(in crate::exec) fn cast_of(kind: CastKind, v: &Value) -> Option<Value> {
             }
             _ => return None,
         },
-        CastKind::String | CastKind::Object | CastKind::Null => return None,
+        // (A float needs `precision`.)
+        CastKind::String => Value::Str(match v.kind() {
+            Kind::Undef | Kind::Null | Kind::Bool(false) => ZStr::empty(),
+            Kind::Bool(true) => ZStr::from_byte(b'1'),
+            Kind::Int(i) => long_to_zstr(*i),
+            Kind::Str(s) => s.clone(),
+            _ => return None,
+        }),
+        CastKind::Object | CastKind::Null => return None,
     })
 }
 

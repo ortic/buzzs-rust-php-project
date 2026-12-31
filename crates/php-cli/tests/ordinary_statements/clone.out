@@ -1,0 +1,22 @@
+16522{"a":5,"b":"text","c":{"a":6,"b":"text","c":null}}
+get a get b not set1get aTyped property A::$t must not be accessed before initializationTypeError{"a":1,"c":{"a":6,"b":"text","c":null}}
+2text
+12522{"a":5,"b":"text","c":{"a":6,"b":"text","c":null,"k":1},"k":1}
+get a get b not set1get aTyped property A::$t must not be accessed before initializationTypeError{"a":1,"c":{"a":2,"b":"text","c":null,"k":2},"k":2}
+2text
+123
+71
+{}[1 gone]
+[{"l":[1]},{"l":[1,2]}]
+Error: Call to private method V::__clone() from global scope
+Exception: no copy
+TypeError: clone(): Argument #1 ($object) must be of type object, int given
+TypeError: clone(): Argument #1 ($object) must be of type object, null given
+Closure other
+Error: Trying to clone an uncloneable object of class Generator
+ArrayObject equal
+DateTime equal
+<Undefined variable $undefined> clone(): Argument #1 ($object) must be of type object, null given
+11
+A
+[4 gone][4 gone]4

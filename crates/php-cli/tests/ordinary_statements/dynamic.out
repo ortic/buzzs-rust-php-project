@@ -1,0 +1,25 @@
+0{"p":0,"q":0} 1{"p":1,"q":1} 2{"p":2,"q":2} {"q":"text"}{"p":"text","q":"text"}<Undefined property: stdClass::$p>{"q":5,"p":5}
+0{"p":0,"q":0} 1{"p":1,"q":1} 2{"p":2,"q":2} {"q":"text"}{"p":"text","q":"text"}<Undefined property: A::$p>{"q":5,"p":5}
+set p set q 0{"p":0,"q":0} 1{"p":1,"q":1} 2{"p":2,"q":2} {"q":"text"}{"p":"text","q":"text"}get p unset p set p {"q":5,"p":5}
+0{"p":0,"q":0} 1{"p":1,"q":1} 2{"p":2,"q":2} {"q":"text"}{"p":"text","q":"text"}<Undefined property: St::$p>{"q":5,"p":5}
+0{"d":1,"p":0,"q":0} 1{"d":1,"p":1,"q":1} 2{"d":1,"p":2,"q":2} {"d":1,"q":"text"}{"d":1,"p":"text","q":"text"}<Undefined property: B::$p>{"d":1,"q":5,"p":5}
+<Creation of dynamic property N::$p is deprecated><Creation of dynamic property N::$q is deprecated>0{"p":0,"q":0} 1{"p":1,"q":1} 2{"p":2,"q":2} {"q":"text"}{"p":"text","q":"text"}<Undefined property: N::$p><Creation of dynamic property N::$p is deprecated>{"q":5,"p":5}
+0{"p":0,"q":0} 1{"p":1,"q":1} 2{"p":2,"q":2} {"q":"text"}{"p":"text","q":"text"}<Undefined property: stdClass::$p>{"q":5,"p":5}
+{"c":3,"a":4,"d":5}
+0{"p":0}1{"x":0,"p":1}2{"p":2}3{"p":3}
+[1 gone] stored [2 gone] null [3 gone] unset
+thrown{"p":1}thrown{}
+23{"q":3}
+{"q":4}{"q":4,"n":5}{"q":4,"n":5}{"q":4}
+a=1 c=3 
+result7{"a":1,"c":3,"z":"result","x":7,"y":7}
+Cannot assign string to reference held by property R::$i of type intint(5)
+<Undefined variable $undef>{"p":null,"":1,"5":2,"a b":3}4
+Cannot access property starting with "\0" Cannot access property starting with "\0" Cannot access property starting with "\0" Cannot access property starting with "\0" Cannot access property starting with "\0"
+<Accessing static property St::$s as non static><Accessing static property St::$s as non static>{}
+Undefined property: stdClass::$p{} Undefined property: stdClass::$q{} 
+Cannot create dynamic property Ro::$x
+Cannot create dynamic property En::$x
+<Cannot bind closure to scope of internal class stdClass, this will be an error in PHP 9>null
+{}
+2{"p":2}

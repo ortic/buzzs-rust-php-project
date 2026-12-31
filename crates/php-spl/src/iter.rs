@@ -141,6 +141,9 @@ impl ObjectIterator for HandledIterator {
     ) -> RtResult<Option<(Option<Value>, Option<Value>)>> {
         self.inner.fetch(host, advance, want_key)
     }
+    fn quick_next(&mut self) -> QuickStep {
+        self.inner.quick_next()
+    }
     fn quick_rewind(&mut self) -> bool {
         self.inner.quick_rewind()
     }
@@ -210,7 +213,7 @@ pub fn set_zval_key(
             return Err(crate::exceptions::type_error(format!(
                 "Cannot access offset of type {} on array",
                 Value::from(other).type_name()
-            )))
+            )));
         }
     };
     ht.insert(k, value);
@@ -359,7 +362,7 @@ pub fn iterator_to_array(host: &mut dyn SplHost, args: &[Value]) -> RtResult<Val
                 arr
             } else {
                 ZArray::from_table(arr.to_list())
-            }))
+            }));
         }
         Owned::Object(o) => o,
         _ => unreachable!("checked by iterable_arg"),

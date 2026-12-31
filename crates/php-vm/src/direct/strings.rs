@@ -254,9 +254,9 @@ fn nl2br(_vm: &Vm, args: &[&Value]) -> Option<Value> {
 /// `trim()`, `ltrim()`, `rtrim()` and `chop()` (ref: `ext/standard/string.c`
 /// `php_trim_int`).
 pub(super) fn trim_args(args: &[&Value], mode: TrimMode) -> Option<Value> {
-    let (s, what) = match *php_runtime::Kinds::of(args).as_slice() {
-        [Kind::Str(s)] => (s, None),
-        [Kind::Str(s), Kind::Str(w)] => (s, Some(w)),
+    let (s, what) = match args {
+        [s] => (s.as_str()?, None),
+        [s, w] => (s.as_str()?, Some(w.as_str()?)),
         _ => return None,
     };
     let r = if let Some(w) = what {

@@ -1340,16 +1340,23 @@ fn error_reporting(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     let old = vm.error_reporting;
     if let Some(v) = opt(a, 0) {
         let n = vm.to_long(&v)?;
+        vm.set_error_reporting(n);
+    }
+    Ok(Value::Int(old))
+}
+
+impl Vm {
+    /// `error_reporting($n)`: the level, and the directive's value.
+    pub(crate) fn set_error_reporting(&mut self, n: i64) {
         // The level already set leaves the directive as it is.
-        if n != old {
+        if n != self.error_reporting {
             // `EG(error_reporting)` is an `int`.
             #[allow(clippy::cast_possible_truncation)]
             let level = i64::from(n as i32);
-            vm.error_reporting = level;
-            vm.ini.set_error_reporting(n, level);
+            self.error_reporting = level;
+            self.ini.set_error_reporting(n, level);
         }
     }
-    Ok(Value::Int(old))
 }
 
 fn error_get_last(vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {

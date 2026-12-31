@@ -2447,7 +2447,16 @@ impl Vm {
         };
         step.map_err(|e| self.rt_throw(e))?;
         let _guard = crate::typed_refs::IncDecGuard::new(inc, &old, &nv);
-        let new = self.write_place_inner(base, &[], WOp::Assign(nv), false)?;
+        // (`zend_incdec_typed_ref`: checked against every property the
+        // reference belongs to, as a variable's.)
+        let held = match &base {
+            RBase::Cell(_) => cell.borrow().as_php_ref().cloned(),
+            RBase::Undef => None,
+        };
+        let new = match held {
+            Some(r) => self.assign_ref(&r, nv)?,
+            None => self.write_place_inner(base, &[], WOp::Assign(nv), false)?,
+        };
         Ok((old, new))
     }
 
@@ -3516,7 +3525,9 @@ impl Vm {
     /// `rest` is how that went on (run between
     /// [`Vm::diagnostics_lost_begin`] and its end). An operand type error
     /// is not raised (`zend_binop_error()` returns with `EG(exception)`
-    /// set); any other exception of the operation (`DivisionByZeroError`)
+    /// set), nor that of a property whose type refuses the value
+    /// (`zend_verify_property_type_error()`), which is then not stored; any
+    /// other exception of the operation (`DivisionByZeroError`)
     /// is thrown with `first` as its previous one. Returns the exception
     /// to throw.
     #[cold]
@@ -3532,12 +3543,16 @@ impl Vm {
         match rest {
             Ok(_) => first,
             Err(Throw::Exception(new)) => {
-                let operand_types = object::class_of(&new).name.as_bytes() == b"TypeError"
+                let not_raised = object::class_of(&new).name.as_bytes() == b"TypeError"
                     && crate::exceptions::get_base_prop(&new, "message").is_some_and(|m| {
-                        m.as_str()
-                            .is_some_and(|s| s.as_bytes().starts_with(b"Unsupported operand types"))
+                        m.as_str().is_some_and(|s| {
+                            let s = s.as_bytes();
+                            s.starts_with(b"Unsupported operand types")
+                                || (s.starts_with(b"Cannot assign ")
+                                    && s.windows(13).any(|w| w == b" to property "))
+                        })
                     });
-                if operand_types {
+                if not_raised {
                     first
                 } else {
                     crate::exceptions::chain_previous(&new, prev);

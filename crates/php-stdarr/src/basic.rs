@@ -127,7 +127,10 @@ fn minmax_array<C: RuntimeContext + ?Sized>(
         match result {
             None => result = Some(v),
             Some(r) => {
-                let cmp = ops::compare(r, v, ctx)?;
+                let cmp = match (r.kind(), v.kind()) {
+                    (Kind::Int(r), Kind::Int(v)) => r.cmp(v) as i32,
+                    _ => ops::compare(r, v, ctx)?,
+                };
                 if (max && cmp < 0) || (!max && cmp > 0) {
                     result = Some(v);
                 }

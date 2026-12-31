@@ -17,46 +17,48 @@ use php_stdstr::{compare, search};
 // are classified the same in every locale; a byte >= 0x80 depends on the
 // current `LC_CTYPE`, so such a string is the handler's.
 
-/// `ctype_*($s)` of the string `s`: `None` for a byte the locale decides.
-#[inline]
-fn ctype(s: &[u8], is: impl Fn(u8) -> bool) -> Option<Value> {
-    if s.is_empty() {
-        return Some(Value::Bool(false));
+/// `ctype_*($s)` of the string `s`, whose bytes are to be in `class`:
+/// `None` for a byte the locale decides (none of them is in it).
+fn ctype(args: &[&Value], class: &[bool; 256]) -> Option<Value> {
+    let &[arg] = args else {
+        return None;
+    };
+    let s = arg.as_str()?.as_bytes();
+    match s.iter().find(|&&c| !class[usize::from(c)]) {
+        Some(c) => c.is_ascii().then_some(Value::Bool(false)),
+        None => Some(Value::Bool(!s.is_empty())),
     }
-    for &c in s {
-        if !c.is_ascii() {
-            return None;
-        }
-        if !is(c) {
-            return Some(Value::Bool(false));
-        }
-    }
-    Some(Value::Bool(true))
 }
 
 macro_rules! ctype_fn {
-    ($($name:ident => $is:expr),* $(,)?) => {$(
+    ($($name:ident => |$c:ident| $is:expr),* $(,)?) => {$(
         fn $name(_vm: &Vm, args: &[&Value]) -> Option<Value> {
-            let &[Kind::Str(s)] = php_runtime::Kinds::of(args).as_slice() else {
-                return None;
+            const CLASS: [bool; 256] = {
+                let mut class = [false; 256];
+                let mut $c = 0u8;
+                while $c < 0x80 {
+                    class[$c as usize] = $is;
+                    $c += 1;
+                }
+                class
             };
-            ctype(s.as_bytes(), $is)
+            ctype(args, &CLASS)
         }
     )*};
 }
 
 ctype_fn! {
-    ctype_alnum => |c: u8| c.is_ascii_alphanumeric(),
-    ctype_alpha => |c: u8| c.is_ascii_alphabetic(),
-    ctype_cntrl => |c: u8| c < 0x20 || c == 0x7f,
-    ctype_digit => |c: u8| c.is_ascii_digit(),
-    ctype_graph => |c: u8| (0x21..0x7f).contains(&c),
-    ctype_lower => |c: u8| c.is_ascii_lowercase(),
-    ctype_print => |c: u8| (0x20..0x7f).contains(&c),
-    ctype_punct => |c: u8| c.is_ascii_punctuation(),
-    ctype_space => |c: u8| c == b' ' || (0x09..=0x0d).contains(&c),
-    ctype_upper => |c: u8| c.is_ascii_uppercase(),
-    ctype_xdigit => |c: u8| c.is_ascii_hexdigit(),
+    ctype_alnum => |c| c.is_ascii_alphanumeric(),
+    ctype_alpha => |c| c.is_ascii_alphabetic(),
+    ctype_cntrl => |c| c.is_ascii_control(),
+    ctype_digit => |c| c.is_ascii_digit(),
+    ctype_graph => |c| c.is_ascii_graphic(),
+    ctype_lower => |c| c.is_ascii_lowercase(),
+    ctype_print => |c| c.is_ascii_graphic() || c == b' ',
+    ctype_punct => |c| c.is_ascii_punctuation(),
+    ctype_space => |c| matches!(c, b' ' | 0x09..=0x0d),
+    ctype_upper => |c| c.is_ascii_uppercase(),
+    ctype_xdigit => |c| c.is_ascii_hexdigit(),
 }
 
 // ---- comparisons ----------------------------------------------------------
@@ -457,23 +459,15 @@ mod tests {
 
     #[test]
     fn ctype_declines_a_locale_byte() {
-        let is = |c: u8| c.is_ascii_alphabetic();
-        assert!(matches!(
-            ctype(b"abc", is).map(Value::into_owned),
-            Some(Owned::Bool(true))
-        ));
-        assert!(matches!(
-            ctype(b"ab1", is).map(Value::into_owned),
-            Some(Owned::Bool(false))
-        ));
-        assert!(matches!(
-            ctype(b"", is).map(Value::into_owned),
-            Some(Owned::Bool(false))
-        ));
-        assert!(ctype(b"ab\xe9", is).is_none());
-        assert!(matches!(
-            ctype(b"1\xe9", is).map(Value::into_owned),
-            Some(Owned::Bool(false))
-        ));
+        let class: [bool; 256] =
+            std::array::from_fn(|c| u8::try_from(c).is_ok_and(|c| c.is_ascii_alphabetic()));
+        let is = |s: &[u8]| {
+            ctype(&[&Value::string(s)], &class).map(|v| matches!(v.into_owned(), Owned::Bool(true)))
+        };
+        assert_eq!(is(b"abc"), Some(true));
+        assert_eq!(is(b"ab1"), Some(false));
+        assert_eq!(is(b""), Some(false));
+        assert_eq!(is(b"ab\xe9"), None);
+        assert_eq!(is(b"1\xe9"), Some(false));
     }
 }

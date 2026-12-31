@@ -7495,6 +7495,18 @@ impl HashTable {
     /// existing string keys in place (without cloning/dropping the key string)
     /// and renumbering integer keys.
     pub fn merge_next(&mut self, src: &HashTable) -> Result<(), NextIndexOccupied> {
+        self.merge_next_with(src, drop)
+    }
+
+    /// [`Self::merge_next`] with every value a string key held before given
+    /// to `released` (`ZEND_ADD_ARRAY_UNPACK`, whose replaced values the VM
+    /// releases).
+    #[inline]
+    pub fn merge_next_with(
+        &mut self,
+        src: &HashTable,
+        mut released: impl FnMut(Value),
+    ) -> Result<(), NextIndexOccupied> {
         // SAFETY: `src.used <= src.cap`.
         unsafe {
             if src.flags & PACKED != 0 {
@@ -7523,7 +7535,9 @@ impl HashTable {
                             let found = self.find_str(s, h);
                             if !found.is_null() {
                                 self.note_value(&val);
-                                drop((*found).val.replace(val));
+                                if let Some(old) = (*found).val.replace(val) {
+                                    released(old);
+                                }
                             } else {
                                 self.append_str_ref(s, h, val);
                             }

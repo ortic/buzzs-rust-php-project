@@ -161,6 +161,50 @@ while (true) {
     );
     assert_eq!(line, 5);
 
+    // Every form of the read saves, and so does `ZEND_ASSIGN_OBJ`, whatever
+    // the slot held: the concatenation that crosses the limit names them, not
+    // the assignment of line 5.
+    for read in [
+        "$o->e",
+        "$o->o->e",
+        "$o->o?->e",
+        "$o->dyn",
+        "(string) $o->e",
+    ] {
+        let (_, line) = fatal_line(&format!(
+            r"<?php ini_set('memory_limit', '8M');
+class O {{ public $e = ''; public ?O $o = null; }}
+$o = new O; $o->o = new O; @$o->dyn = ''; $s = 'x'; $t = 0;
+while (true) {{
+    $t = 1;
+    $s = {read} . $s . $s;
+}}
+"
+        ));
+        assert_eq!(line, 6, "{read}");
+    }
+    for write in [
+        "$o->e = 1",
+        "$o->e = $t",
+        "$o->i = 2",
+        "$o->a = [$t]",
+        "$o->o = $o",
+        "$o->dyn = 2",
+    ] {
+        let (_, line) = fatal_line(&format!(
+            r"<?php ini_set('memory_limit', '8M');
+class O {{ public $e = ''; public int $i = 1; public $a = []; public ?O $o = null; }}
+$o = new O; @$o->dyn = ''; $s = 'x'; $t = 0;
+while (true) {{
+    $t = 1;
+    {write};
+    $s = $s . $s;
+}}
+"
+        ));
+        assert_eq!(line, 6, "{write}");
+    }
+
     // A property's array, in the method that appends to it.
     let (_, line) = fatal_line(
         r"<?php ini_set('memory_limit', '8M');

@@ -4,8 +4,8 @@
 //! function itself, with its static variables, and the call holds the
 //! closure (`ZEND_CALL_FAKE_CLOSURE`). Reads of a property by a name the
 //! code computes and by `__get()`: from every scope, twice each (the second
-//! read is answered from what the first one found). Expected output from
-//! php-src master (`callables_and_names/*.out`).
+//! read is answered from what the first one found). Static calls by a computed
+//! name and `__callStatic()`. Expected output from php-src master (`callables_and_names/*.out`).
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -36,4 +36,9 @@ fn a_first_class_callable_runs_the_function_and_is_held_by_the_call() {
 #[test]
 fn reads_by_a_computed_name_and_by_get_match_php() {
     matches_php("names");
+}
+
+#[test]
+fn static_calls_by_name_and_by_call_static_match_php() {
+    matches_php("statics");
 }

@@ -43,11 +43,30 @@ fn chains() {
     );
 }
 
+/// Three wrappers around one another over few elements, walked twice: what a
+/// `rewind()` has done by the time it needs a method is not done again (a
+/// `NoRewindIterator` below would be an element further).
+#[test]
+fn rewinds() {
+    same_as_c(
+        "rewinds.php",
+        &[],
+        include_str!("spl_iterator_steps/rewinds.out"),
+    );
+}
+
 /// The directory iterators' values, keys and flags, a stream wrapper's
 /// directory, and objects whose constructor didn't run.
 #[test]
 fn directories() {
     same_as_c("dirs.php", &[], include_str!("spl_iterator_steps/dirs.out"));
+}
+
+/// `glob://`: an entry's path is the folder that was found, not the pattern,
+/// and there is none for a pattern without a slash.
+#[test]
+fn glob_patterns() {
+    same_as_c("glob.php", &[], include_str!("spl_iterator_steps/glob.out"));
 }
 
 /// The order in which the containers release their elements, and what
@@ -127,5 +146,19 @@ fn containers() {
         "containers.php",
         &["0", "150"],
         include_str!("spl_iterator_steps/containers.out"),
+    );
+}
+
+/// `SplFileInfo`'s questions about its file, its constructor and
+/// `hasChildren($allowLinks)`: what the object and the file system answer,
+/// and what has to go to the stream layer (a wrapper of the script's,
+/// `open_basedir`) or gives an error.
+#[test]
+fn files() {
+    let dir = std::env::temp_dir().join(format!("spl_iterator_steps_{}", std::process::id()));
+    same_as_c(
+        "files.php",
+        &[dir.to_str().expect("a path in UTF-8")],
+        include_str!("spl_iterator_steps/files.out"),
     );
 }

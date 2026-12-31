@@ -1279,6 +1279,13 @@ impl Class {
         self.static_map.get(name).map(|&i| &self.static_props[i])
     }
 
+    /// Whether a static property has the name: it may hide a dynamic one of
+    /// an object, or gives a notice (`zend_get_property_offset`).
+    #[inline]
+    pub(crate) fn has_static(&self, name: &ZStr) -> bool {
+        !self.static_map.is_empty() && self.static_map.contains_key(name)
+    }
+
     /// The method as a callable function.
     pub fn method_func(&self, name: &[u8]) -> Option<Func> {
         self.find_method(name).map(|m| m.func.clone())

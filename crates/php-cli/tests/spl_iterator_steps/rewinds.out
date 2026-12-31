@@ -1,0 +1,1102 @@
+no(no(no(a1))): 0=5 |
+cache(no(no(a1))): 0=5 |
+full(no(no(a1))): 0=5 |
+string(no(no(a1))): 0=5 |
+append(no(no(a1))): 0=5 0=7 | 0=7
+infinite(no(no(a1))): 0=5 |
+it(no(no(a1))): 0=5 |
+limit(no(no(a1))): 0=5 |
+filter(no(no(a1))): 0=5 |
+no(cache(no(a1))): |
+cache(cache(no(a1))): 0=5 |
+full(cache(no(a1))): 0=5 |
+string(cache(no(a1))): 0=5 |
+append(cache(no(a1))): 0=7 | 0=7
+infinite(cache(no(a1))): 0=5 |
+it(cache(no(a1))): 0=5 |
+limit(cache(no(a1))): 0=5 |
+filter(cache(no(a1))): 0=5 |
+no(full(no(a1))): |
+cache(full(no(a1))): 0=5 |
+full(full(no(a1))): 0=5 |
+string(full(no(a1))): 0=5 |
+append(full(no(a1))): 0=7 | 0=7
+infinite(full(no(a1))): 0=5 |
+it(full(no(a1))): 0=5 |
+limit(full(no(a1))): 0=5 |
+filter(full(no(a1))): 0=5 |
+no(string(no(a1))): |
+cache(string(no(a1))): 0=5 |
+full(string(no(a1))): 0=5 |
+string(string(no(a1))): 0=5 |
+append(string(no(a1))): 0=7 | 0=7
+infinite(string(no(a1))): 0=5 |
+it(string(no(a1))): 0=5 |
+limit(string(no(a1))): 0=5 |
+filter(string(no(a1))): 0=5 |
+no(append(no(a1))): 0=5 0=7 |
+cache(append(no(a1))): 0=5 0=7 | 0=7
+full(append(no(a1))): 0=5 0=7 | 0=7
+string(append(no(a1))): 0=5 0=7 | 0=7
+append(append(no(a1))): 0=5 0=7 0=7 | 0=7 0=7
+infinite(append(no(a1))): 0=5 0=7 0=7 0=7 | 0=7 0=7 0=7 0=7
+it(append(no(a1))): 0=5 0=7 | 0=7
+limit(append(no(a1))): 0=5 0=7 | 0=7
+filter(append(no(a1))): 0=5 0=7 | 0=7
+no(infinite(no(a1))): |
+cache(infinite(no(a1))): 0=5 |
+full(infinite(no(a1))): 0=5 |
+string(infinite(no(a1))): 0=5 |
+append(infinite(no(a1))): 0=5 0=7 | 0=7
+infinite(infinite(no(a1))): 0=5 |
+it(infinite(no(a1))): 0=5 |
+limit(infinite(no(a1))): 0=5 |
+filter(infinite(no(a1))): 0=5 |
+no(it(no(a1))): |
+cache(it(no(a1))): 0=5 |
+full(it(no(a1))): 0=5 |
+string(it(no(a1))): 0=5 |
+append(it(no(a1))): 0=5 0=7 | 0=7
+infinite(it(no(a1))): 0=5 |
+it(it(no(a1))): 0=5 |
+limit(it(no(a1))): 0=5 |
+filter(it(no(a1))): 0=5 |
+no(limit(no(a1))): |
+cache(limit(no(a1))): 0=5 |
+full(limit(no(a1))): 0=5 |
+string(limit(no(a1))): 0=5 |
+append(limit(no(a1))): 0=5 0=7 | 0=7
+infinite(limit(no(a1))): 0=5 |
+it(limit(no(a1))): 0=5 |
+limit(limit(no(a1))): 0=5 |
+filter(limit(no(a1))): 0=5 |
+no(filter(no(a1))): |
+cache(filter(no(a1))): 0=5 |
+full(filter(no(a1))): 0=5 |
+string(filter(no(a1))): 0=5 |
+append(filter(no(a1))): 0=5 0=7 | 0=7
+infinite(filter(no(a1))): 0=5 |
+it(filter(no(a1))): 0=5 |
+limit(filter(no(a1))): 0=5 |
+filter(filter(no(a1))): 0=5 |
+no(no(cache(a1))): |
+cache(no(cache(a1))): |
+full(no(cache(a1))): |
+string(no(cache(a1))): |
+append(no(cache(a1))): 0=7 | 0=7
+infinite(no(cache(a1))): |
+it(no(cache(a1))): |
+limit(no(cache(a1))): |
+filter(no(cache(a1))): |
+no(cache(cache(a1))): |
+no(full(cache(a1))): |
+no(string(cache(a1))): |
+no(append(cache(a1))): 0=5 0=7 |
+no(infinite(cache(a1))): |
+no(it(cache(a1))): |
+no(limit(cache(a1))): |
+no(filter(cache(a1))): |
+no(no(full(a1))): |
+cache(no(full(a1))): |
+full(no(full(a1))): |
+string(no(full(a1))): |
+append(no(full(a1))): 0=7 | 0=7
+infinite(no(full(a1))): |
+it(no(full(a1))): |
+limit(no(full(a1))): |
+filter(no(full(a1))): |
+no(cache(full(a1))): |
+no(full(full(a1))): |
+no(string(full(a1))): |
+no(append(full(a1))): 0=5 0=7 |
+no(infinite(full(a1))): |
+no(it(full(a1))): |
+no(limit(full(a1))): |
+no(filter(full(a1))): |
+no(no(string(a1))): |
+cache(no(string(a1))): |
+full(no(string(a1))): |
+string(no(string(a1))): |
+append(no(string(a1))): 0=7 | 0=7
+infinite(no(string(a1))): |
+it(no(string(a1))): |
+limit(no(string(a1))): |
+filter(no(string(a1))): |
+no(cache(string(a1))): |
+no(full(string(a1))): |
+no(string(string(a1))): |
+no(append(string(a1))): 0=5 0=7 |
+no(infinite(string(a1))): |
+no(it(string(a1))): |
+no(limit(string(a1))): |
+no(filter(string(a1))): |
+no(no(append(a1))): 0=5 0=7 |
+cache(no(append(a1))): 0=5 0=7 |
+full(no(append(a1))): 0=5 0=7 |
+string(no(append(a1))): 0=5 0=7 |
+append(no(append(a1))): 0=5 0=7 0=7 | 0=7
+infinite(no(append(a1))): 0=5 0=7 |
+it(no(append(a1))): 0=5 0=7 |
+limit(no(append(a1))): 0=5 0=7 |
+filter(no(append(a1))): 0=5 0=7 |
+no(cache(append(a1))): |
+no(full(append(a1))): |
+no(string(append(a1))): |
+no(append(append(a1))): 0=5 0=7 0=7 |
+no(infinite(append(a1))): |
+no(it(append(a1))): |
+no(limit(append(a1))): |
+no(filter(append(a1))): |
+no(no(infinite(a1))): |
+cache(no(infinite(a1))): |
+full(no(infinite(a1))): |
+string(no(infinite(a1))): |
+append(no(infinite(a1))): 0=7 | 0=7
+infinite(no(infinite(a1))): |
+it(no(infinite(a1))): |
+limit(no(infinite(a1))): |
+filter(no(infinite(a1))): |
+no(cache(infinite(a1))): |
+no(full(infinite(a1))): |
+no(string(infinite(a1))): |
+no(append(infinite(a1))): 0=5 0=5 0=5 0=5 0=7 |
+no(infinite(infinite(a1))): |
+no(it(infinite(a1))): |
+no(limit(infinite(a1))): |
+no(filter(infinite(a1))): |
+no(no(it(a1))): |
+cache(no(it(a1))): |
+full(no(it(a1))): |
+string(no(it(a1))): |
+append(no(it(a1))): 0=7 | 0=7
+infinite(no(it(a1))): |
+it(no(it(a1))): |
+limit(no(it(a1))): |
+filter(no(it(a1))): |
+no(cache(it(a1))): |
+no(full(it(a1))): |
+no(string(it(a1))): |
+no(append(it(a1))): 0=5 0=7 |
+no(infinite(it(a1))): |
+no(it(it(a1))): |
+no(limit(it(a1))): |
+no(filter(it(a1))): |
+no(no(limit(a1))): |
+cache(no(limit(a1))): |
+full(no(limit(a1))): |
+string(no(limit(a1))): |
+append(no(limit(a1))): 0=7 | 0=7
+infinite(no(limit(a1))): |
+it(no(limit(a1))): |
+limit(no(limit(a1))): |
+filter(no(limit(a1))): |
+no(cache(limit(a1))): |
+no(full(limit(a1))): |
+no(string(limit(a1))): |
+no(append(limit(a1))): 0=5 0=7 |
+no(infinite(limit(a1))): |
+no(it(limit(a1))): |
+no(limit(limit(a1))): |
+no(filter(limit(a1))): |
+no(no(filter(a1))): |
+cache(no(filter(a1))): |
+full(no(filter(a1))): |
+string(no(filter(a1))): |
+append(no(filter(a1))): 0=7 | 0=7
+infinite(no(filter(a1))): |
+it(no(filter(a1))): |
+limit(no(filter(a1))): |
+filter(no(filter(a1))): |
+no(cache(filter(a1))): |
+no(full(filter(a1))): |
+no(string(filter(a1))): |
+no(append(filter(a1))): 0=5 0=7 |
+no(infinite(filter(a1))): |
+no(it(filter(a1))): |
+no(limit(filter(a1))): |
+no(filter(filter(a1))): |
+no(no(no(a2))): x=5 y=6 |
+cache(no(no(a2))): x=5 y=6 |
+full(no(no(a2))): x=5 y=6 |
+string(no(no(a2))): x=5 y=6 |
+append(no(no(a2))): x=5 y=6 0=7 | 0=7
+infinite(no(no(a2))): x=5 y=6 |
+it(no(no(a2))): x=5 y=6 |
+limit(no(no(a2))): x=5 y=6 |
+filter(no(no(a2))): x=5 |
+no(cache(no(a2))): |
+cache(cache(no(a2))): x=5 y=6 |
+full(cache(no(a2))): x=5 y=6 |
+string(cache(no(a2))): x=5 y=6 |
+append(cache(no(a2))): y=6 0=7 | 0=7
+infinite(cache(no(a2))): x=5 y=6 |
+it(cache(no(a2))): x=5 y=6 |
+limit(cache(no(a2))): x=5 y=6 |
+filter(cache(no(a2))): x=5 |
+no(full(no(a2))): |
+cache(full(no(a2))): x=5 y=6 |
+full(full(no(a2))): x=5 y=6 |
+string(full(no(a2))): x=5 y=6 |
+append(full(no(a2))): y=6 0=7 | 0=7
+infinite(full(no(a2))): x=5 y=6 |
+it(full(no(a2))): x=5 y=6 |
+limit(full(no(a2))): x=5 y=6 |
+filter(full(no(a2))): x=5 |
+no(string(no(a2))): |
+cache(string(no(a2))): x=5 y=6 |
+full(string(no(a2))): x=5 y=6 |
+string(string(no(a2))): x=5 y=6 |
+append(string(no(a2))): y=6 0=7 | 0=7
+infinite(string(no(a2))): x=5 y=6 |
+it(string(no(a2))): x=5 y=6 |
+limit(string(no(a2))): x=5 y=6 |
+filter(string(no(a2))): x=5 |
+no(append(no(a2))): x=5 y=6 0=7 |
+cache(append(no(a2))): x=5 y=6 0=7 | 0=7
+full(append(no(a2))): x=5 y=6 0=7 | 0=7
+string(append(no(a2))): x=5 y=6 0=7 | 0=7
+append(append(no(a2))): x=5 y=6 0=7 0=7 | 0=7 0=7
+infinite(append(no(a2))): x=5 y=6 0=7 0=7 | 0=7 0=7 0=7 0=7
+it(append(no(a2))): x=5 y=6 0=7 | 0=7
+limit(append(no(a2))): x=5 y=6 0=7 | 0=7
+filter(append(no(a2))): x=5 0=7 | 0=7
+no(infinite(no(a2))): |
+cache(infinite(no(a2))): x=5 y=6 |
+full(infinite(no(a2))): x=5 y=6 |
+string(infinite(no(a2))): x=5 y=6 |
+append(infinite(no(a2))): x=5 y=6 0=7 | 0=7
+infinite(infinite(no(a2))): x=5 y=6 |
+it(infinite(no(a2))): x=5 y=6 |
+limit(infinite(no(a2))): x=5 y=6 |
+filter(infinite(no(a2))): x=5 |
+no(it(no(a2))): |
+cache(it(no(a2))): x=5 y=6 |
+full(it(no(a2))): x=5 y=6 |
+string(it(no(a2))): x=5 y=6 |
+append(it(no(a2))): x=5 y=6 0=7 | 0=7
+infinite(it(no(a2))): x=5 y=6 |
+it(it(no(a2))): x=5 y=6 |
+limit(it(no(a2))): x=5 y=6 |
+filter(it(no(a2))): x=5 |
+no(limit(no(a2))): |
+cache(limit(no(a2))): x=5 y=6 |
+full(limit(no(a2))): x=5 y=6 |
+string(limit(no(a2))): x=5 y=6 |
+append(limit(no(a2))): x=5 y=6 0=7 | 0=7
+infinite(limit(no(a2))): x=5 y=6 |
+it(limit(no(a2))): x=5 y=6 |
+limit(limit(no(a2))): x=5 y=6 |
+filter(limit(no(a2))): x=5 |
+no(filter(no(a2))): |
+cache(filter(no(a2))): x=5 |
+full(filter(no(a2))): x=5 |
+string(filter(no(a2))): x=5 |
+append(filter(no(a2))): x=5 0=7 | 0=7
+infinite(filter(no(a2))): x=5 |
+it(filter(no(a2))): x=5 |
+limit(filter(no(a2))): x=5 |
+filter(filter(no(a2))): x=5 |
+no(no(cache(a2))): |
+cache(no(cache(a2))): |
+full(no(cache(a2))): |
+string(no(cache(a2))): |
+append(no(cache(a2))): 0=7 | 0=7
+infinite(no(cache(a2))): |
+it(no(cache(a2))): |
+limit(no(cache(a2))): |
+filter(no(cache(a2))): |
+no(cache(cache(a2))): |
+no(full(cache(a2))): |
+no(string(cache(a2))): |
+no(append(cache(a2))): x=5 y=6 0=7 |
+no(infinite(cache(a2))): |
+no(it(cache(a2))): |
+no(limit(cache(a2))): |
+no(filter(cache(a2))): |
+no(no(full(a2))): |
+cache(no(full(a2))): |
+full(no(full(a2))): |
+string(no(full(a2))): |
+append(no(full(a2))): 0=7 | 0=7
+infinite(no(full(a2))): |
+it(no(full(a2))): |
+limit(no(full(a2))): |
+filter(no(full(a2))): |
+no(cache(full(a2))): |
+no(full(full(a2))): |
+no(string(full(a2))): |
+no(append(full(a2))): x=5 y=6 0=7 |
+no(infinite(full(a2))): |
+no(it(full(a2))): |
+no(limit(full(a2))): |
+no(filter(full(a2))): |
+no(no(string(a2))): |
+cache(no(string(a2))): |
+full(no(string(a2))): |
+string(no(string(a2))): |
+append(no(string(a2))): 0=7 | 0=7
+infinite(no(string(a2))): |
+it(no(string(a2))): |
+limit(no(string(a2))): |
+filter(no(string(a2))): |
+no(cache(string(a2))): |
+no(full(string(a2))): |
+no(string(string(a2))): |
+no(append(string(a2))): x=5 y=6 0=7 |
+no(infinite(string(a2))): |
+no(it(string(a2))): |
+no(limit(string(a2))): |
+no(filter(string(a2))): |
+no(no(append(a2))): x=5 y=6 0=7 |
+cache(no(append(a2))): x=5 y=6 0=7 |
+full(no(append(a2))): x=5 y=6 0=7 |
+string(no(append(a2))): x=5 y=6 0=7 |
+append(no(append(a2))): x=5 y=6 0=7 0=7 | 0=7
+infinite(no(append(a2))): x=5 y=6 0=7 |
+it(no(append(a2))): x=5 y=6 0=7 |
+limit(no(append(a2))): x=5 y=6 0=7 |
+filter(no(append(a2))): x=5 0=7 |
+no(cache(append(a2))): |
+no(full(append(a2))): |
+no(string(append(a2))): |
+no(append(append(a2))): x=5 y=6 0=7 0=7 |
+no(infinite(append(a2))): |
+no(it(append(a2))): |
+no(limit(append(a2))): |
+no(filter(append(a2))): |
+no(no(infinite(a2))): |
+cache(no(infinite(a2))): |
+full(no(infinite(a2))): |
+string(no(infinite(a2))): |
+append(no(infinite(a2))): 0=7 | 0=7
+infinite(no(infinite(a2))): |
+it(no(infinite(a2))): |
+limit(no(infinite(a2))): |
+filter(no(infinite(a2))): |
+no(cache(infinite(a2))): |
+no(full(infinite(a2))): |
+no(string(infinite(a2))): |
+no(append(infinite(a2))): x=5 y=6 x=5 y=6 0=7 |
+no(infinite(infinite(a2))): |
+no(it(infinite(a2))): |
+no(limit(infinite(a2))): |
+no(filter(infinite(a2))): |
+no(no(it(a2))): |
+cache(no(it(a2))): |
+full(no(it(a2))): |
+string(no(it(a2))): |
+append(no(it(a2))): 0=7 | 0=7
+infinite(no(it(a2))): |
+it(no(it(a2))): |
+limit(no(it(a2))): |
+filter(no(it(a2))): |
+no(cache(it(a2))): |
+no(full(it(a2))): |
+no(string(it(a2))): |
+no(append(it(a2))): x=5 y=6 0=7 |
+no(infinite(it(a2))): |
+no(it(it(a2))): |
+no(limit(it(a2))): |
+no(filter(it(a2))): |
+no(no(limit(a2))): |
+cache(no(limit(a2))): |
+full(no(limit(a2))): |
+string(no(limit(a2))): |
+append(no(limit(a2))): 0=7 | 0=7
+infinite(no(limit(a2))): |
+it(no(limit(a2))): |
+limit(no(limit(a2))): |
+filter(no(limit(a2))): |
+no(cache(limit(a2))): |
+no(full(limit(a2))): |
+no(string(limit(a2))): |
+no(append(limit(a2))): x=5 y=6 0=7 |
+no(infinite(limit(a2))): |
+no(it(limit(a2))): |
+no(limit(limit(a2))): |
+no(filter(limit(a2))): |
+no(no(filter(a2))): |
+cache(no(filter(a2))): |
+full(no(filter(a2))): |
+string(no(filter(a2))): |
+append(no(filter(a2))): 0=7 | 0=7
+infinite(no(filter(a2))): |
+it(no(filter(a2))): |
+limit(no(filter(a2))): |
+filter(no(filter(a2))): |
+no(cache(filter(a2))): |
+no(full(filter(a2))): |
+no(string(filter(a2))): |
+no(append(filter(a2))): x=5 0=7 |
+no(infinite(filter(a2))): |
+no(it(filter(a2))): |
+no(limit(filter(a2))): |
+no(filter(filter(a2))): |
+no(no(no(s1))): 0=L1 |
+cache(no(no(s1))): 0=L1 |
+full(no(no(s1))): 0=L1 |
+string(no(no(s1))): 0=L1 |
+append(no(no(s1))): 0=L1 0=7 | 0=7
+infinite(no(no(s1))): 0=L1 |
+it(no(no(s1))): 0=L1 |
+limit(no(no(s1))): 0=L1 |
+filter(no(no(s1))): 0=L1 |
+no(cache(no(s1))): |
+cache(cache(no(s1))): 0=L1 |
+full(cache(no(s1))): 0=L1 |
+string(cache(no(s1))): 0=L1 |
+append(cache(no(s1))): 0=7 | 0=7
+infinite(cache(no(s1))): 0=L1 |
+it(cache(no(s1))): 0=L1 |
+limit(cache(no(s1))): 0=L1 |
+filter(cache(no(s1))): 0=L1 |
+no(full(no(s1))): |
+cache(full(no(s1))): 0=L1 |
+full(full(no(s1))): 0=L1 |
+string(full(no(s1))): 0=L1 |
+append(full(no(s1))): 0=7 | 0=7
+infinite(full(no(s1))): 0=L1 |
+it(full(no(s1))): 0=L1 |
+limit(full(no(s1))): 0=L1 |
+filter(full(no(s1))): 0=L1 |
+no(string(no(s1))): |
+cache(string(no(s1))): 0=L1 |
+full(string(no(s1))): 0=L1 |
+string(string(no(s1))): 0=L1 |
+append(string(no(s1))): 0=7 | 0=7
+infinite(string(no(s1))): 0=L1 |
+it(string(no(s1))): 0=L1 |
+limit(string(no(s1))): 0=L1 |
+filter(string(no(s1))): 0=L1 |
+no(append(no(s1))): 0=L1 0=7 |
+cache(append(no(s1))): 0=L1 0=7 | 0=7
+full(append(no(s1))): 0=L1 0=7 | 0=7
+string(append(no(s1))): 0=L1 0=7 | 0=7
+append(append(no(s1))): 0=L1 0=7 0=7 | 0=7 0=7
+infinite(append(no(s1))): 0=L1 0=7 0=7 0=7 | 0=7 0=7 0=7 0=7
+it(append(no(s1))): 0=L1 0=7 | 0=7
+limit(append(no(s1))): 0=L1 0=7 | 0=7
+filter(append(no(s1))): 0=L1 0=7 | 0=7
+no(infinite(no(s1))): |
+cache(infinite(no(s1))): 0=L1 |
+full(infinite(no(s1))): 0=L1 |
+string(infinite(no(s1))): 0=L1 |
+append(infinite(no(s1))): 0=L1 0=7 | 0=7
+infinite(infinite(no(s1))): 0=L1 |
+it(infinite(no(s1))): 0=L1 |
+limit(infinite(no(s1))): 0=L1 |
+filter(infinite(no(s1))): 0=L1 |
+no(it(no(s1))): |
+cache(it(no(s1))): 0=L1 |
+full(it(no(s1))): 0=L1 |
+string(it(no(s1))): 0=L1 |
+append(it(no(s1))): 0=L1 0=7 | 0=7
+infinite(it(no(s1))): 0=L1 |
+it(it(no(s1))): 0=L1 |
+limit(it(no(s1))): 0=L1 |
+filter(it(no(s1))): 0=L1 |
+no(limit(no(s1))): |
+cache(limit(no(s1))): 0=L1 |
+full(limit(no(s1))): 0=L1 |
+string(limit(no(s1))): 0=L1 |
+append(limit(no(s1))): 0=L1 0=7 | 0=7
+infinite(limit(no(s1))): 0=L1 |
+it(limit(no(s1))): 0=L1 |
+limit(limit(no(s1))): 0=L1 |
+filter(limit(no(s1))): 0=L1 |
+no(filter(no(s1))): |
+cache(filter(no(s1))): 0=L1 |
+full(filter(no(s1))): 0=L1 |
+string(filter(no(s1))): 0=L1 |
+append(filter(no(s1))): 0=L1 0=7 | 0=7
+infinite(filter(no(s1))): 0=L1 |
+it(filter(no(s1))): 0=L1 |
+limit(filter(no(s1))): 0=L1 |
+filter(filter(no(s1))): 0=L1 |
+no(no(cache(s1))): |
+cache(no(cache(s1))): |
+full(no(cache(s1))): |
+string(no(cache(s1))): |
+append(no(cache(s1))): 0=7 | 0=7
+infinite(no(cache(s1))): |
+it(no(cache(s1))): |
+limit(no(cache(s1))): |
+filter(no(cache(s1))): |
+no(cache(cache(s1))): |
+no(full(cache(s1))): |
+no(string(cache(s1))): |
+no(append(cache(s1))): 0=L1 0=7 |
+no(infinite(cache(s1))): |
+no(it(cache(s1))): |
+no(limit(cache(s1))): |
+no(filter(cache(s1))): |
+no(no(full(s1))): |
+cache(no(full(s1))): |
+full(no(full(s1))): |
+string(no(full(s1))): |
+append(no(full(s1))): 0=7 | 0=7
+infinite(no(full(s1))): |
+it(no(full(s1))): |
+limit(no(full(s1))): |
+filter(no(full(s1))): |
+no(cache(full(s1))): |
+no(full(full(s1))): |
+no(string(full(s1))): |
+no(append(full(s1))): 0=L1 0=7 |
+no(infinite(full(s1))): |
+no(it(full(s1))): |
+no(limit(full(s1))): |
+no(filter(full(s1))): |
+no(no(string(s1))): |
+cache(no(string(s1))): |
+full(no(string(s1))): |
+string(no(string(s1))): |
+append(no(string(s1))): 0=7 | 0=7
+infinite(no(string(s1))): |
+it(no(string(s1))): |
+limit(no(string(s1))): |
+filter(no(string(s1))): |
+no(cache(string(s1))): |
+no(full(string(s1))): |
+no(string(string(s1))): |
+no(append(string(s1))): 0=L1 0=7 |
+no(infinite(string(s1))): |
+no(it(string(s1))): |
+no(limit(string(s1))): |
+no(filter(string(s1))): |
+no(no(append(s1))): 0=L1 0=7 |
+cache(no(append(s1))): 0=L1 0=7 |
+full(no(append(s1))): 0=L1 0=7 |
+string(no(append(s1))): 0=L1 0=7 |
+append(no(append(s1))): 0=L1 0=7 0=7 | 0=7
+infinite(no(append(s1))): 0=L1 0=7 |
+it(no(append(s1))): 0=L1 0=7 |
+limit(no(append(s1))): 0=L1 0=7 |
+filter(no(append(s1))): 0=L1 0=7 |
+no(cache(append(s1))): |
+no(full(append(s1))): |
+no(string(append(s1))): |
+no(append(append(s1))): 0=L1 0=7 0=7 |
+no(infinite(append(s1))): |
+no(it(append(s1))): |
+no(limit(append(s1))): |
+no(filter(append(s1))): |
+no(no(infinite(s1))): |
+cache(no(infinite(s1))): |
+full(no(infinite(s1))): |
+string(no(infinite(s1))): |
+append(no(infinite(s1))): 0=7 | 0=7
+infinite(no(infinite(s1))): |
+it(no(infinite(s1))): |
+limit(no(infinite(s1))): |
+filter(no(infinite(s1))): |
+no(cache(infinite(s1))): |
+no(full(infinite(s1))): |
+no(string(infinite(s1))): |
+no(append(infinite(s1))): 0=L1 0=L1 0=L1 0=L1 0=7 |
+no(infinite(infinite(s1))): |
+no(it(infinite(s1))): |
+no(limit(infinite(s1))): |
+no(filter(infinite(s1))): |
+no(no(it(s1))): |
+cache(no(it(s1))): |
+full(no(it(s1))): |
+string(no(it(s1))): |
+append(no(it(s1))): 0=7 | 0=7
+infinite(no(it(s1))): |
+it(no(it(s1))): |
+limit(no(it(s1))): |
+filter(no(it(s1))): |
+no(cache(it(s1))): |
+no(full(it(s1))): |
+no(string(it(s1))): |
+no(append(it(s1))): 0=L1 0=7 |
+no(infinite(it(s1))): |
+no(it(it(s1))): |
+no(limit(it(s1))): |
+no(filter(it(s1))): |
+no(no(limit(s1))): |
+cache(no(limit(s1))): |
+full(no(limit(s1))): |
+string(no(limit(s1))): |
+append(no(limit(s1))): 0=7 | 0=7
+infinite(no(limit(s1))): |
+it(no(limit(s1))): |
+limit(no(limit(s1))): |
+filter(no(limit(s1))): |
+no(cache(limit(s1))): |
+no(full(limit(s1))): |
+no(string(limit(s1))): |
+no(append(limit(s1))): 0=L1 0=7 |
+no(infinite(limit(s1))): |
+no(it(limit(s1))): |
+no(limit(limit(s1))): |
+no(filter(limit(s1))): |
+no(no(filter(s1))): |
+cache(no(filter(s1))): |
+full(no(filter(s1))): |
+string(no(filter(s1))): |
+append(no(filter(s1))): 0=7 | 0=7
+infinite(no(filter(s1))): |
+it(no(filter(s1))): |
+limit(no(filter(s1))): |
+filter(no(filter(s1))): |
+no(cache(filter(s1))): |
+no(full(filter(s1))): |
+no(string(filter(s1))): |
+no(append(filter(s1))): 0=L1 0=7 |
+no(infinite(filter(s1))): |
+no(it(filter(s1))): |
+no(limit(filter(s1))): |
+no(filter(filter(s1))): |
+no(no(no(u1))):v u0=8nv |v
+cache(no(no(u1))):vn u0=8v |v
+full(no(no(u1))):vn u0=8v |v
+string(no(no(u1))):vn u0=8v |v
+append(no(no(u1))):vvvvv u0=8vnv 0=7 |v 0=7
+infinite(no(no(u1))):v u0=8nvv |v
+it(no(no(u1))):v u0=8nv |v
+limit(no(no(u1))):vv u0=8nv |v
+filter(no(no(u1))):v u0=8nv |v
+no(cache(no(u1))): |
+cache(cache(no(u1))):vnv u0=8 |v
+full(cache(no(u1))):vnv u0=8 |v
+string(cache(no(u1))):vnv u0=8 |v
+append(cache(no(u1))):vnv 0=7 |v 0=7
+infinite(cache(no(u1))):vn u0=8vv |v
+it(cache(no(u1))):vn u0=8v |v
+limit(cache(no(u1))):vn u0=8v |v
+filter(cache(no(u1))):vn u0=8v |v
+no(full(no(u1))): |
+cache(full(no(u1))):vnv u0=8 |v
+full(full(no(u1))):vnv u0=8 |v
+string(full(no(u1))):vnv u0=8 |v
+append(full(no(u1))):vnv 0=7 |v 0=7
+infinite(full(no(u1))):vn u0=8vv |v
+it(full(no(u1))):vn u0=8v |v
+limit(full(no(u1))):vn u0=8v |v
+filter(full(no(u1))):vn u0=8v |v
+no(string(no(u1))): |
+cache(string(no(u1))):vnv u0=8 |v
+full(string(no(u1))):vnv u0=8 |v
+string(string(no(u1))):vnv u0=8 |v
+append(string(no(u1))):vnv 0=7 |v 0=7
+infinite(string(no(u1))):vn u0=8vv |v
+it(string(no(u1))):vn u0=8v |v
+limit(string(no(u1))):vn u0=8v |v
+filter(string(no(u1))):vn u0=8v |v
+no(append(no(u1))):vvvv u0=8vnv 0=7 |
+cache(append(no(u1))):vvvvvvnv u0=8 0=7 |v 0=7
+full(append(no(u1))):vvvvvvnv u0=8 0=7 |v 0=7
+string(append(no(u1))):vvvvvvnv u0=8 0=7 |v 0=7
+append(append(no(u1))):vvvvvvvv u0=8vnv 0=7 0=7 |v 0=7 0=7
+infinite(append(no(u1))):vvvvv u0=8vnv 0=7v 0=7v 0=7v |v 0=7v 0=7v 0=7v 0=7v
+it(append(no(u1))):vvvvv u0=8vnv 0=7 |v 0=7
+limit(append(no(u1))):vvvvv u0=8vnv 0=7 |v 0=7
+filter(append(no(u1))):vvvvv u0=8vnv 0=7 |v 0=7
+no(infinite(no(u1))): |
+cache(infinite(no(u1))):vnvv u0=8 |v
+full(infinite(no(u1))):vnvv u0=8 |v
+string(infinite(no(u1))):vnvv u0=8 |v
+append(infinite(no(u1))):vv u0=8nvv 0=7 |v 0=7
+infinite(infinite(no(u1))):v u0=8nvvv |v
+it(infinite(no(u1))):v u0=8nvv |v
+limit(infinite(no(u1))):v u0=8nvv |v
+filter(infinite(no(u1))):v u0=8nvv |v
+no(it(no(u1))): |
+cache(it(no(u1))):vnv u0=8 |v
+full(it(no(u1))):vnv u0=8 |v
+string(it(no(u1))):vnv u0=8 |v
+append(it(no(u1))):vv u0=8nv 0=7 |v 0=7
+infinite(it(no(u1))):v u0=8nvv |v
+it(it(no(u1))):v u0=8nv |v
+limit(it(no(u1))):v u0=8nv |v
+filter(it(no(u1))):v u0=8nv |v
+no(limit(no(u1))): |
+cache(limit(no(u1))):vvnv u0=8 |v
+full(limit(no(u1))):vvnv u0=8 |v
+string(limit(no(u1))):vvnv u0=8 |v
+append(limit(no(u1))):vvvv u0=8nv 0=7 |v 0=7
+infinite(limit(no(u1))):vv u0=8nvv |v
+it(limit(no(u1))):vv u0=8nv |v
+limit(limit(no(u1))):vv u0=8nv |v
+filter(limit(no(u1))):vv u0=8nv |v
+no(filter(no(u1))): |
+cache(filter(no(u1))):vnv u0=8 |v
+full(filter(no(u1))):vnv u0=8 |v
+string(filter(no(u1))):vnv u0=8 |v
+append(filter(no(u1))):vv u0=8nv 0=7 |v 0=7
+infinite(filter(no(u1))):v u0=8nvv |v
+it(filter(no(u1))):v u0=8nv |v
+limit(filter(no(u1))):v u0=8nv |v
+filter(filter(no(u1))):v u0=8nv |v
+no(no(cache(u1))): |
+cache(no(cache(u1))): |
+full(no(cache(u1))): |
+string(no(cache(u1))): |
+append(no(cache(u1))): 0=7 | 0=7
+infinite(no(cache(u1))): |
+it(no(cache(u1))): |
+limit(no(cache(u1))): |
+filter(no(cache(u1))): |
+no(cache(cache(u1))): |
+no(full(cache(u1))): |
+no(string(cache(u1))): |
+no(append(cache(u1))):rvn u0=8v 0=7 |
+no(infinite(cache(u1))): |
+no(it(cache(u1))): |
+no(limit(cache(u1))): |
+no(filter(cache(u1))): |
+no(no(full(u1))): |
+cache(no(full(u1))): |
+full(no(full(u1))): |
+string(no(full(u1))): |
+append(no(full(u1))): 0=7 | 0=7
+infinite(no(full(u1))): |
+it(no(full(u1))): |
+limit(no(full(u1))): |
+filter(no(full(u1))): |
+no(cache(full(u1))): |
+no(full(full(u1))): |
+no(string(full(u1))): |
+no(append(full(u1))):rvn u0=8v 0=7 |
+no(infinite(full(u1))): |
+no(it(full(u1))): |
+no(limit(full(u1))): |
+no(filter(full(u1))): |
+no(no(string(u1))): |
+cache(no(string(u1))): |
+full(no(string(u1))): |
+string(no(string(u1))): |
+append(no(string(u1))): 0=7 | 0=7
+infinite(no(string(u1))): |
+it(no(string(u1))): |
+limit(no(string(u1))): |
+filter(no(string(u1))): |
+no(cache(string(u1))): |
+no(full(string(u1))): |
+no(string(string(u1))): |
+no(append(string(u1))):rvn u0=8v 0=7 |
+no(infinite(string(u1))): |
+no(it(string(u1))): |
+no(limit(string(u1))): |
+no(filter(string(u1))): |
+no(no(append(u1))):rvvvv u0=8vnv 0=7 |
+cache(no(append(u1))):rvvvvvnv u0=8 0=7 |
+full(no(append(u1))):rvvvvvnv u0=8 0=7 |
+string(no(append(u1))):rvvvvvnv u0=8 0=7 |
+append(no(append(u1))):rvvvv u0=8vnv 0=7 0=7 | 0=7
+infinite(no(append(u1))):rvvvv u0=8vnv 0=7 |
+it(no(append(u1))):rvvvv u0=8vnv 0=7 |
+limit(no(append(u1))):rvvvv u0=8vnv 0=7 |
+filter(no(append(u1))):rvvvv u0=8vnv 0=7 |
+no(cache(append(u1))):rvvv |
+no(full(append(u1))):rvvv |
+no(string(append(u1))):rvvv |
+no(append(append(u1))):rvvvrvvv u0=8vnv 0=7 0=7 |
+no(infinite(append(u1))):rvvv |
+no(it(append(u1))):rvvv |
+no(limit(append(u1))):rvvv |
+no(filter(append(u1))):rvvv |
+no(no(infinite(u1))): |
+cache(no(infinite(u1))): |
+full(no(infinite(u1))): |
+string(no(infinite(u1))): |
+append(no(infinite(u1))): 0=7 | 0=7
+infinite(no(infinite(u1))): |
+it(no(infinite(u1))): |
+limit(no(infinite(u1))): |
+filter(no(infinite(u1))): |
+no(cache(infinite(u1))): |
+no(full(infinite(u1))): |
+no(string(infinite(u1))): |
+no(append(infinite(u1))):rv u0=8nvrv u0=8nvrv u0=8nvrv u0=8nvrv 0=7 |
+no(infinite(infinite(u1))): |
+no(it(infinite(u1))): |
+no(limit(infinite(u1))): |
+no(filter(infinite(u1))): |
+no(no(it(u1))): |
+cache(no(it(u1))): |
+full(no(it(u1))): |
+string(no(it(u1))): |
+append(no(it(u1))): 0=7 | 0=7
+infinite(no(it(u1))): |
+it(no(it(u1))): |
+limit(no(it(u1))): |
+filter(no(it(u1))): |
+no(cache(it(u1))): |
+no(full(it(u1))): |
+no(string(it(u1))): |
+no(append(it(u1))):rv u0=8nv 0=7 |
+no(infinite(it(u1))): |
+no(it(it(u1))): |
+no(limit(it(u1))): |
+no(filter(it(u1))): |
+no(no(limit(u1))): |
+cache(no(limit(u1))): |
+full(no(limit(u1))): |
+string(no(limit(u1))): |
+append(no(limit(u1))): 0=7 | 0=7
+infinite(no(limit(u1))): |
+it(no(limit(u1))): |
+limit(no(limit(u1))): |
+filter(no(limit(u1))): |
+no(cache(limit(u1))): |
+no(full(limit(u1))): |
+no(string(limit(u1))): |
+no(append(limit(u1))):rvv u0=8nv 0=7 |
+no(infinite(limit(u1))): |
+no(it(limit(u1))): |
+no(limit(limit(u1))): |
+no(filter(limit(u1))): |
+no(no(filter(u1))): |
+cache(no(filter(u1))): |
+full(no(filter(u1))): |
+string(no(filter(u1))): |
+append(no(filter(u1))): 0=7 | 0=7
+infinite(no(filter(u1))): |
+it(no(filter(u1))): |
+limit(no(filter(u1))): |
+filter(no(filter(u1))): |
+no(cache(filter(u1))): |
+no(full(filter(u1))): |
+no(string(filter(u1))): |
+no(append(filter(u1))):rv u0=8nv 0=7 |
+no(infinite(filter(u1))): |
+no(it(filter(u1))): |
+no(limit(filter(u1))): |
+no(filter(filter(u1))): |
+no(no(no(g2))): g=1 h=2 |
+cache(no(no(g2))): g=1 h=2 |
+full(no(no(g2))): g=1 h=2 |
+string(no(no(g2))): g=1 h=2 |
+append(no(no(g2))): g=1 h=2 0=7 | 0=7
+infinite(no(no(g2))): g=1 h=2 |
+it(no(no(g2))): g=1 h=2 |
+limit(no(no(g2))): g=1 h=2 |
+filter(no(no(g2))): g=1 h=2 |
+no(cache(no(g2))): |
+cache(cache(no(g2))): g=1 h=2 |
+full(cache(no(g2))): g=1 h=2 |
+string(cache(no(g2))): g=1 h=2 |
+append(cache(no(g2))): h=2 0=7 | 0=7
+infinite(cache(no(g2))): g=1 h=2 |
+it(cache(no(g2))): g=1 h=2 |
+limit(cache(no(g2))): g=1 h=2 |
+filter(cache(no(g2))): g=1 h=2 |
+no(full(no(g2))): |
+cache(full(no(g2))): g=1 h=2 |
+full(full(no(g2))): g=1 h=2 |
+string(full(no(g2))): g=1 h=2 |
+append(full(no(g2))): h=2 0=7 | 0=7
+infinite(full(no(g2))): g=1 h=2 |
+it(full(no(g2))): g=1 h=2 |
+limit(full(no(g2))): g=1 h=2 |
+filter(full(no(g2))): g=1 h=2 |
+no(string(no(g2))): |
+cache(string(no(g2))): g=1 h=2 |
+full(string(no(g2))): g=1 h=2 |
+string(string(no(g2))): g=1 h=2 |
+append(string(no(g2))): h=2 0=7 | 0=7
+infinite(string(no(g2))): g=1 h=2 |
+it(string(no(g2))): g=1 h=2 |
+limit(string(no(g2))): g=1 h=2 |
+filter(string(no(g2))): g=1 h=2 |
+no(append(no(g2))): g=1 h=2 0=7 |
+cache(append(no(g2))): g=1 h=2 0=7 | 0=7
+full(append(no(g2))): g=1 h=2 0=7 | 0=7
+string(append(no(g2))): g=1 h=2 0=7 | 0=7
+append(append(no(g2))): g=1 h=2 0=7 0=7 | 0=7 0=7
+infinite(append(no(g2))): g=1 h=2 0=7 0=7 | 0=7 0=7 0=7 0=7
+it(append(no(g2))): g=1 h=2 0=7 | 0=7
+limit(append(no(g2))): g=1 h=2 0=7 | 0=7
+filter(append(no(g2))): g=1 h=2 0=7 | 0=7
+no(infinite(no(g2))): |
+cache(infinite(no(g2))): g=1 h=2 |
+full(infinite(no(g2))): g=1 h=2 |
+string(infinite(no(g2))): g=1 h=2 |
+append(infinite(no(g2))): g=1 h=2 0=7 | 0=7
+infinite(infinite(no(g2))): g=1 h=2 |
+it(infinite(no(g2))): g=1 h=2 |
+limit(infinite(no(g2))): g=1 h=2 |
+filter(infinite(no(g2))): g=1 h=2 |
+no(it(no(g2))): |
+cache(it(no(g2))): g=1 h=2 |
+full(it(no(g2))): g=1 h=2 |
+string(it(no(g2))): g=1 h=2 |
+append(it(no(g2))): g=1 h=2 0=7 | 0=7
+infinite(it(no(g2))): g=1 h=2 |
+it(it(no(g2))): g=1 h=2 |
+limit(it(no(g2))): g=1 h=2 |
+filter(it(no(g2))): g=1 h=2 |
+no(limit(no(g2))): |
+cache(limit(no(g2))): g=1 h=2 |
+full(limit(no(g2))): g=1 h=2 |
+string(limit(no(g2))): g=1 h=2 |
+append(limit(no(g2))): g=1 h=2 0=7 | 0=7
+infinite(limit(no(g2))): g=1 h=2 |
+it(limit(no(g2))): g=1 h=2 |
+limit(limit(no(g2))): g=1 h=2 |
+filter(limit(no(g2))): g=1 h=2 |
+no(filter(no(g2))): |
+cache(filter(no(g2))): g=1 h=2 |
+full(filter(no(g2))): g=1 h=2 |
+string(filter(no(g2))): g=1 h=2 |
+append(filter(no(g2))): g=1 h=2 0=7 | 0=7
+infinite(filter(no(g2))): g=1 h=2 |
+it(filter(no(g2))): g=1 h=2 |
+limit(filter(no(g2))): g=1 h=2 |
+filter(filter(no(g2))): g=1 h=2 |
+no(no(cache(g2))): |
+cache(no(cache(g2))): |
+full(no(cache(g2))): |
+string(no(cache(g2))): |
+append(no(cache(g2))): 0=7 | 0=7
+infinite(no(cache(g2))): |
+it(no(cache(g2))): |
+limit(no(cache(g2))): |
+filter(no(cache(g2))): |
+no(cache(cache(g2))): |
+no(full(cache(g2))): |
+no(string(cache(g2))): |
+no(append(cache(g2))): g=1 h=2 0=7 |
+no(infinite(cache(g2))): |
+no(it(cache(g2))): |
+no(limit(cache(g2))): |
+no(filter(cache(g2))): |
+no(no(full(g2))): |
+cache(no(full(g2))): |
+full(no(full(g2))): |
+string(no(full(g2))): |
+append(no(full(g2))): 0=7 | 0=7
+infinite(no(full(g2))): |
+it(no(full(g2))): |
+limit(no(full(g2))): |
+filter(no(full(g2))): |
+no(cache(full(g2))): |
+no(full(full(g2))): |
+no(string(full(g2))): |
+no(append(full(g2))): g=1 h=2 0=7 |
+no(infinite(full(g2))): |
+no(it(full(g2))): |
+no(limit(full(g2))): |
+no(filter(full(g2))): |
+no(no(string(g2))): |
+cache(no(string(g2))): |
+full(no(string(g2))): |
+string(no(string(g2))): |
+append(no(string(g2))): 0=7 | 0=7
+infinite(no(string(g2))): |
+it(no(string(g2))): |
+limit(no(string(g2))): |
+filter(no(string(g2))): |
+no(cache(string(g2))): |
+no(full(string(g2))): |
+no(string(string(g2))): |
+no(append(string(g2))): g=1 h=2 0=7 |
+no(infinite(string(g2))): |
+no(it(string(g2))): |
+no(limit(string(g2))): |
+no(filter(string(g2))): |
+no(no(append(g2))): g=1 h=2 0=7 |
+cache(no(append(g2))): g=1 h=2 0=7 |
+full(no(append(g2))): g=1 h=2 0=7 |
+string(no(append(g2))): g=1 h=2 0=7 |
+append(no(append(g2))): g=1 h=2 0=7 0=7 | 0=7
+infinite(no(append(g2))): g=1 h=2 0=7 |
+it(no(append(g2))): g=1 h=2 0=7 |
+limit(no(append(g2))): g=1 h=2 0=7 |
+filter(no(append(g2))): g=1 h=2 0=7 |
+no(cache(append(g2))): |
+no(full(append(g2))): |
+no(string(append(g2))): |
+no(append(append(g2))): g=1 h=2 0=7 0=7 |
+no(infinite(append(g2))): |
+no(it(append(g2))): |
+no(limit(append(g2))): |
+no(filter(append(g2))): |
+no(no(infinite(g2))): |
+cache(no(infinite(g2))): |
+full(no(infinite(g2))): |
+string(no(infinite(g2))): |
+append(no(infinite(g2))): 0=7 | 0=7
+infinite(no(infinite(g2))): |
+it(no(infinite(g2))): |
+limit(no(infinite(g2))): |
+filter(no(infinite(g2))): |
+no(cache(infinite(g2))): |
+no(full(infinite(g2))): |
+no(string(infinite(g2))): |
+no(append(infinite(g2))): g=1 h=2 !Cannot rewind a generator that was already run
+no(infinite(infinite(g2))): |
+no(it(infinite(g2))): |
+no(limit(infinite(g2))): |
+no(filter(infinite(g2))): |
+no(no(it(g2))): |
+cache(no(it(g2))): |
+full(no(it(g2))): |
+string(no(it(g2))): |
+append(no(it(g2))): 0=7 | 0=7
+infinite(no(it(g2))): |
+it(no(it(g2))): |
+limit(no(it(g2))): |
+filter(no(it(g2))): |
+no(cache(it(g2))): |
+no(full(it(g2))): |
+no(string(it(g2))): |
+no(append(it(g2))): g=1 h=2 0=7 |
+no(infinite(it(g2))): |
+no(it(it(g2))): |
+no(limit(it(g2))): |
+no(filter(it(g2))): |
+no(no(limit(g2))): |
+cache(no(limit(g2))): |
+full(no(limit(g2))): |
+string(no(limit(g2))): |
+append(no(limit(g2))): 0=7 | 0=7
+infinite(no(limit(g2))): |
+it(no(limit(g2))): |
+limit(no(limit(g2))): |
+filter(no(limit(g2))): |
+no(cache(limit(g2))): |
+no(full(limit(g2))): |
+no(string(limit(g2))): |
+no(append(limit(g2))): g=1 h=2 0=7 |
+no(infinite(limit(g2))): |
+no(it(limit(g2))): |
+no(limit(limit(g2))): |
+no(filter(limit(g2))): |
+no(no(filter(g2))): |
+cache(no(filter(g2))): |
+full(no(filter(g2))): |
+string(no(filter(g2))): |
+append(no(filter(g2))): 0=7 | 0=7
+infinite(no(filter(g2))): |
+it(no(filter(g2))): |
+limit(no(filter(g2))): |
+filter(no(filter(g2))): |
+no(cache(filter(g2))): |
+no(full(filter(g2))): |
+no(string(filter(g2))): |
+no(append(filter(g2))): g=1 h=2 0=7 |
+no(infinite(filter(g2))): |
+no(it(filter(g2))): |
+no(limit(filter(g2))): |
+no(filter(filter(g2))): |
+infinite(no(no(none))): |
+infinite(cache(no(none))): |
+infinite(full(no(none))): |
+infinite(string(no(none))): |
+infinite(append(no(none))): 0=7 0=7 0=7 0=7 | 0=7 0=7 0=7 0=7
+infinite(infinite(no(none))): |
+infinite(it(no(none))): |
+infinite(limit(no(none))): |
+infinite(filter(no(none))): |
+infinite(no(cache(none))): |
+infinite(no(full(none))): |
+infinite(no(string(none))): |
+infinite(no(append(none))): 0=7 |
+infinite(no(infinite(none))): |
+infinite(no(it(none))): |
+infinite(no(limit(none))): |
+infinite(no(filter(none))): |

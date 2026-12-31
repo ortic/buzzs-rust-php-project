@@ -1,0 +1,94 @@
+== files, directories, links
+SplFileInfo files [true,false,false]
+Own files [true,false,false]
+SplFileInfo sub [true,false,false]
+Own sub [true,false,false]
+SplFileInfo sub [true,false,false]
+Own sub [true,false,false]
+SplFileInfo sub [true,false,false]
+Own sub [true,false,false]
+SplFileInfo a.txt [false,true,false]
+Own a.txt [false,true,false]
+SplFileInfo link [true,false,true]
+Own link [true,false,true]
+SplFileInfo broken [false,false,true]
+Own broken [false,false,true]
+SplFileInfo none [false,false,false]
+Own none [false,false,false]
+own Named sub [true,false,false]
+SplFileInfo . [true,false,false]
+SplFileInfo  [false,false,false]
+SplFileInfo there [false,false,false]
+SplFileInfo sub [true,false,false]
+SplFileInfo a.txt [false,true,false]
+SplFileInfo sub [true,false,false]
+SplFileInfo data:,x [false,false,false]
+Error: Object not initialized
+Error: Object not initialized
+Error: Object not initialized
+== arguments
+{SplFileInfo::__construct(): Passing null to parameter #1 ($filename) of type string is deprecated}
+""
+"5"
+"1.5"
+"1"
+TypeError: SplFileInfo::__construct(): Argument #1 ($filename) must be of type string, array given
+ValueError: SplFileInfo::__construct(): Argument #1 ($filename) must not contain any null bytes
+"sub"
+TypeError: SplFileInfo::__construct(): Argument #1 ($filename) must be of type string, stdClass given
+ArgumentCountError: SplFileInfo::__construct() expects exactly 1 argument, 0 given
+ArgumentCountError: SplFileInfo::__construct() expects exactly 1 argument, 2 given
+true
+Error: Unknown named parameter $name
+ArgumentCountError: SplFileInfo::isDir() expects exactly 0 arguments, 1 given
+Error: Unknown named parameter $x
+NULL
+SplFileInfo a.txt [false,true,false]
+SplFileInfo sub [true,false,false]
+== the stat cache
+SplFileInfo gone [false,true,false]
+[false,false]
+[false,false]
+[true,true]
+[true,"dir"]
+false
+== hasChildren()
+RecursiveDirectoryIterator {"a.txt":[false,false,false,false,false,true],"broken":[false,false,false,false,false,false],"link":[false,false,true,true,true,false],"sub":[true,true,true,true,true,false]}
+RecursiveDirectoryIterator {".":[false,false,false,true,true,false],"..":[false,false,false,true,true,false],"a.txt":[false,false,false,false,false,true],"broken":[false,false,false,false,false,false],"link":[false,false,true,true,true,false],"sub":[true,true,true,true,true,false]}
+RecursiveDirectoryIterator {"a.txt":[false,false,false,false,false,true],"broken":[false,false,false,false,false,false],"link":[true,true,true,true,true,false],"sub":[true,true,true,true,true,false]}
+Rdi {"a.txt":[false,false,false,false,false,true],"broken":[false,false,false,false,false,false],"link":[false,false,true,true,true,false],"sub":[true,true,true,true,true,false]}
+Rdi {".":[false,false,false,true,true,false],"..":[false,false,false,true,true,false],"a.txt":[false,false,false,false,false,true],"broken":[false,false,false,false,false,false],"link":[false,false,true,true,true,false],"sub":[true,true,true,true,true,false]}
+Rdi {"a.txt":[false,false,false,false,false,true],"broken":[false,false,false,false,false,false],"link":[true,true,true,true,true,false],"sub":[true,true,true,true,true,false]}
+true
+true
+true
+true
+{RecursiveDirectoryIterator::hasChildren(): Passing null to parameter #1 ($allowLinks) of type bool is deprecated}
+true
+true
+TypeError: RecursiveDirectoryIterator::hasChildren(): Argument #1 ($allowLinks) must be of type bool, array given
+true
+ArgumentCountError: RecursiveDirectoryIterator::hasChildren() expects at most 1 argument, 2 given
+false
+true
+[[false,false,true],[false,false,false],[true,true,false],[true,true,false]]
+[false,true]
+[false,false]
+== another wrapper for files
+url_stat(6) url_stat(7) SplFileInfo dir [true,false,false]
+url_stat(6) url_stat(7) SplFileInfo file [false,true,false]
+false
+[false,false]
+url_stat(6) url_stat(6) [true,true]
+[false,true]
+== open_basedir
+true
+false
+false
+true
+RuntimeException: SplFileInfo::isDir(): open_basedir restriction in effect. File(/etc) is not within the allowed path(s): (/usr)
+RuntimeException: SplFileInfo::isFile(): open_basedir restriction in effect. File(/etc) is not within the allowed path(s): (/usr)
+RuntimeException: SplFileInfo::isDir(): open_basedir restriction in effect. File(/etc/passwd) is not within the allowed path(s): (/usr)
+RuntimeException: SplFileInfo::isFile(): open_basedir restriction in effect. File(/etc/passwd) is not within the allowed path(s): (/usr)
+RuntimeException: SplFileInfo::isDir(): open_basedir restriction in effect. File(/none) is not within the allowed path(s): (/usr)
+RuntimeException: SplFileInfo::isFile(): open_basedir restriction in effect. File(/none) is not within the allowed path(s): (/usr)

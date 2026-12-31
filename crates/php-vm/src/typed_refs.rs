@@ -171,9 +171,11 @@ fn add_source(r: &PhpRef, holder: Holder, prop: Rc<PropInfo>, decl: Option<Rc<Cl
     list.push(Source { holder, prop, decl });
 }
 
-/// Whether a property type makes a reference typed (`mixed` accepts all).
+/// Whether a property type makes a reference typed (`ZEND_TYPE_IS_SET`).
+/// `mixed` does as well: it takes every value, but not one another property
+/// that holds the reference would convert.
 fn is_checked_type(pi: &PropInfo) -> bool {
-    pi.ty.as_ref().is_some_and(|t| !t.is_mixed())
+    pi.ty.is_some()
 }
 
 /// The data of a VM object (`None` for other `PhpObject` implementations).
@@ -715,19 +717,14 @@ impl Vm {
         if !matches!(err, Throw::Exception(_)) {
             return err;
         }
-        let Some(info) = static_info(cell) else {
+        let Some(mask) = static_info(cell).and_then(|i| i.prop.ty.as_ref().map(|t| t.mask)) else {
             return err;
         };
         let held = cell.borrow().clone();
         match held.into_owned() {
             Owned::Reference(r) => self.failed_assign_op_ref(&r, err),
             _ if !self.uses_strict_types() => {
-                if let Some(v) = info
-                    .prop
-                    .ty
-                    .as_ref()
-                    .and_then(|t| failed_op_coercion(t.mask))
-                {
+                if let Some(v) = failed_op_coercion(mask) {
                     let old = std::mem::replace(&mut *cell.borrow_mut(), v);
                     drop(old);
                 }
@@ -1145,7 +1142,7 @@ fn cell_key(cell: &Rc<RefCell<Value>>) -> usize {
 /// Records a typed static property when its cell is fetched (so writes
 /// through the cell can be checked).
 pub(crate) fn note_static_prop(sp: &StaticProp) {
-    if sp.ty.as_ref().is_none_or(TypeDecl::is_mixed) {
+    if sp.ty.is_none() {
         return;
     }
     let key = cell_key(&sp.cell);
@@ -1171,9 +1168,23 @@ pub(crate) fn note_static_prop(sp: &StaticProp) {
     });
 }
 
-/// Whether static property cell `cell` is typed (its writes checked).
+/// Whether nothing but the static property with the slot `cell`, which holds
+/// `r`, gives `r` a type: what the property takes, the reference takes.
+pub(crate) fn typed_only_by(r: &PhpRef, cell: *const RefCell<Value>) -> bool {
+    let Some(meta) = r.meta() else {
+        return true;
+    };
+    meta.downcast_ref::<TypeSources>().is_some_and(|ts| {
+        ts.list.try_borrow().is_ok_and(|l| {
+            matches!(l.as_slice(), [Source { holder: Holder::Static(w), .. }] if w.as_ptr() == cell)
+        })
+    })
+}
+
+/// Whether what is written to static property cell `cell` is checked: it is
+/// typed, and not `mixed`.
 pub(crate) fn static_prop_is_typed(cell: &Rc<RefCell<Value>>) -> bool {
-    static_info(cell).is_some()
+    static_info(cell).is_some_and(|i| i.prop.ty.as_ref().is_some_and(|t| !t.is_mixed()))
 }
 
 fn static_info(cell: &Rc<RefCell<Value>>) -> Option<Rc<StaticInfo>> {

@@ -12,7 +12,7 @@ use crate::args::Args;
 use crate::exceptions::{
     bad_method_call, error, invalid_argument, logic, out_of_bounds, unexpected_value,
 };
-use crate::host::{is_last_handle, ObjectIterator, QuickStep, SplHost};
+use crate::host::{is_last_handle, ObjectIterator, QuickHint, QuickStep, SplHost};
 use crate::object::{state_of, SplObject};
 use crate::util::{this_obj, to_long};
 use php_runtime::{
@@ -175,13 +175,15 @@ pub struct DualIt {
     /// What a step on the state alone left to the method that is called
     /// next, `next()`.
     left: Left,
+    /// Whether the inner iterator's step is tried without a host.
+    hint: QuickHint,
 }
 
 impl Left {
     /// Whether the inner iterator is not where the method finds it when no
     /// step was tried.
     fn is_under_way(self) -> bool {
-        matches!(self, Left::AfterMove { .. } | Left::Move)
+        !matches!(self, Left::All | Left::Freed)
     }
 }
 
@@ -204,6 +206,13 @@ enum Left {
     /// A `CachingIterator` has fetched its element: the move of the inner
     /// iterator is left.
     Move,
+    /// The inner iterator is rewound: what follows is left. (Rewinding it
+    /// again is not the same when it is one over a `NoRewindIterator` that
+    /// moves on in its `rewind()`, as a `CachingIterator` does.)
+    Rewound {
+        /// Whether there was an element before.
+        had: bool,
+    },
 }
 
 impl fmt::Debug for DualIt {
@@ -231,12 +240,17 @@ impl DualIt {
             key: None,
             pos: 0,
             left: Left::All,
+            hint: QuickHint::default(),
         }
     }
 
     /// Whether `spl_dual_it` has an element (`current.data`).
     fn has_element(&self) -> bool {
-        self.data.is_some() || matches!(self.left, Left::Freed | Left::AfterMove { had: true })
+        self.data.is_some()
+            || matches!(
+                self.left,
+                Left::Freed | Left::AfterMove { had: true } | Left::Rewound { had: true }
+            )
     }
 }
 
@@ -332,10 +346,13 @@ fn dual_free(st: &SplObject) -> RtResult<()> {
 /// `spl_dual_it_rewind`.
 fn dual_rewind(host: &mut dyn SplHost, st: &SplObject) -> RtResult<()> {
     dual_free(st)?;
-    st.dual(|d| {
+    let left = st.dual(|d| {
         d.pos = 0;
-        d.left = Left::All;
+        std::mem::replace(&mut d.left, Left::All)
     })?;
+    if matches!(left, Left::Rewound { .. }) {
+        return Ok(());
+    }
     if let Some(it) = inner_it(st)? {
         it_call(&it, host, |i, h| i.rewind(h))?;
     }
@@ -526,6 +543,9 @@ enum Step {
 /// `spl_dual_it_next` (but for [`Step::Stay`]) and `spl_dual_it_fetch` when
 /// they need no host. After [`QuickStep::No`] nothing has moved.
 fn take_step(d: &mut DualIt, depth: u32, to: Step) -> QuickStep {
+    if to != Step::Stay && !d.hint.try_it() {
+        return QuickStep::No;
+    }
     let quiet = match to {
         Step::Past => frees_quietly(d),
         _ => quick_free(d),
@@ -535,8 +555,10 @@ fn take_step(d: &mut DualIt, depth: u32, to: Step) -> QuickStep {
     }
     let (step, data, key) = inner_step(d, depth, to != Step::Stay);
     if step == QuickStep::No {
+        d.hint.missed();
         return step;
     }
+    d.hint.hit();
     d.left = Left::All;
     d.pos += i64::from(to == Step::Next);
     if to == Step::Past {
@@ -667,7 +689,7 @@ fn refetch(d: &mut DualIt, depth: u32) -> bool {
 }
 
 /// `rewind()` of the iterator of state `st` likewise ([`quick_step`]).
-/// After `false` the method is to be called (rewinding again is no harm).
+/// After `false` the method is to be called: it goes on from there.
 pub(crate) fn quick_rewind(st: &SplObject, depth: u32) -> bool {
     st.dual(|d| move_back(d, depth)).unwrap_or(false)
 }
@@ -733,11 +755,14 @@ fn move_on(d: &mut DualIt, depth: u32) -> bool {
             QuickStep::Item => true,
             QuickStep::No => false,
             QuickStep::End => {
-                let rewound = back_to_start(d, depth);
-                if !rewound {
-                    d.left = Left::AfterMove { had };
+                let started = back_to_start(d, depth);
+                if !started {
+                    d.left = match d.left {
+                        Left::Rewound { .. } => Left::Rewound { had },
+                        _ => Left::AfterMove { had },
+                    };
                 }
-                rewound
+                started
             }
         },
         DualKind::Caching { .. } => cache_step(d, depth),
@@ -765,13 +790,17 @@ fn move_on(d: &mut DualIt, depth: u32) -> bool {
 
 /// `rewind()` of the kind of iterator `d` is, when it needs no host.
 fn move_back(d: &mut DualIt, depth: u32) -> bool {
+    // (The method goes on where the last try stopped.)
+    if d.left.is_under_way() {
+        return false;
+    }
     match &mut d.kind {
         DualKind::NoRewind => true,
         DualKind::IteratorIterator | DualKind::Infinite => back_to_start(d, depth),
         // (`seek()` to the first element: it is there already.)
         DualKind::Limit { offset: 0, count } if *count != 0 => back_to_start(d, depth),
         DualKind::Caching { cache, .. } if cache.is_empty() => {
-            quick_free(d) && inner_back(d, depth) && cache_step(d, depth)
+            quick_free(d) && inner_back(d, depth) && (cache_step(d, depth) || stays_rewound(d))
         }
         _ => false,
     }
@@ -793,7 +822,18 @@ fn inner_back(d: &mut DualIt, depth: u32) -> bool {
 
 /// `spl_dual_it_rewind` and `spl_dual_it_fetch`.
 fn back_to_start(d: &mut DualIt, depth: u32) -> bool {
-    quick_free(d) && inner_back(d, depth) && take_step(d, depth, Step::Stay) != QuickStep::No
+    quick_free(d)
+        && inner_back(d, depth)
+        && (take_step(d, depth, Step::Stay) != QuickStep::No || stays_rewound(d))
+}
+
+/// Notes that the inner iterator of `d` is rewound and that what follows
+/// needs a host (`false`, for the caller's answer).
+fn stays_rewound(d: &mut DualIt) -> bool {
+    if d.left != Left::Move {
+        d.left = Left::Rewound { had: false };
+    }
+    false
 }
 
 /// `spl_caching_it_next` when it needs no host: the element's string is
@@ -1255,6 +1295,9 @@ fn recursive_caching_children(
 }
 
 fn caching_rewind(host: &mut dyn SplHost, st: &SplObject) -> RtResult<()> {
+    if st.dual(|d| d.left == Left::Move)? {
+        return caching_next(host, st);
+    }
     dual_rewind(host, st)?;
     st.dual(|d| {
         if let DualKind::Caching { cache, .. } = &mut d.kind {
@@ -1906,7 +1949,9 @@ pub(crate) fn call_named(
                 Ok(Value::Null)
             }
             ("InfiniteIterator", "next") => {
-                if !dual_advance(host, &st, false)? {
+                let ended =
+                    st.dual(|d| matches!(d.left, Left::AfterMove { .. } | Left::Rewound { .. }))?;
+                if ended || !dual_advance(host, &st, false)? {
                     dual_rewind(host, &st)?;
                     if dual_valid(host, &st)? {
                         dual_fetch(host, &st, false)?;
@@ -2075,21 +2120,31 @@ pub struct SubIter {
     /// The state of `obj` when its `hasChildren()` is the one of
     /// `RecursiveArrayIterator`, which a step may answer without the call.
     array: Option<Rc<SplObject>>,
+    /// The state of `obj` when its `hasChildren()` is the one of
+    /// `RecursiveDirectoryIterator`, likewise.
+    dir: Option<Rc<SplObject>>,
 }
 
 impl SubIter {
     /// The level of the iterator object `obj`, at its beginning.
     fn new(host: &mut dyn SplHost, obj: Obj, it: ItRef) -> Self {
-        let array = (host.instance_of(&obj, "RecursiveArrayIterator")
-            && !host.has_user_method(&obj, "hasChildren")
-            && !host.observer_enabled())
-        .then(|| host.spl_state(&obj))
-        .flatten();
+        let known = !host.has_user_method(&obj, "hasChildren") && !host.observer_enabled();
+        let mut state_of = |class: &str| {
+            (known && host.instance_of(&obj, class))
+                .then(|| host.spl_state(&obj))
+                .flatten()
+        };
+        let array = state_of("RecursiveArrayIterator");
+        let dir = match &array {
+            None => state_of("RecursiveDirectoryIterator"),
+            Some(_) => None,
+        };
         SubIter {
             it,
             obj,
             state: RsState::Start,
             array,
+            dir,
         }
     }
 }
@@ -2173,6 +2228,15 @@ fn sub(st: &SplObject, level: usize) -> RtResult<Option<SubIter>> {
     st.recursive(|r| r.iterators.as_ref().and_then(|v| v.get(level).cloned()))
 }
 
+/// Whether the current level is still `level`, with the iterator `it`.
+fn still_at(st: &SplObject, level: usize, it: &ItRef) -> RtResult<bool> {
+    st.recursive(|r| {
+        r.iterators.as_ref().is_some_and(|v| {
+            v.len() == level + 1 && v.last().is_some_and(|s| Rc::ptr_eq(&s.it, it))
+        })
+    })
+}
+
 fn set_state(st: &SplObject, level: usize, s: RsState) -> RtResult<()> {
     st.recursive(|r| {
         if let Some(sub) = r.iterators.as_mut().and_then(|v| v.get_mut(level)) {
@@ -2206,12 +2270,18 @@ fn catchable<R>(flags: i64, r: RtResult<R>) -> RtResult<Option<R>> {
 
 /// `spl_recursive_it_valid_ex`.
 fn rit_valid(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<bool> {
-    let Some(levels) = st.recursive(|r| r.iterators.clone())? else {
+    let Some(top) = level_of(st)? else {
         return Ok(false);
     };
-    for s in levels.iter().rev() {
-        if it_call(&s.it, host, |i, h| i.valid(h))? {
-            return Ok(true);
+    for level in (0..=top).rev() {
+        let it = st.recursive(|r| {
+            let levels = r.iterators.as_ref()?;
+            levels.get(level).map(|s| s.it.clone())
+        })?;
+        if let Some(it) = it {
+            if it_call(&it, host, |i, h| i.valid(h))? {
+                return Ok(true);
+            }
         }
     }
     let in_it = st.recursive(|r| r.in_iteration)?;
@@ -2246,9 +2316,7 @@ fn rit_move_forward(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtRes
         }
         if state == RsState::Start {
             let valid = it_call(&cur.it, host, |i, h| i.valid(h))?;
-            let reentered = level_of(st)? != Some(level)
-                || sub(st, level)?.is_none_or(|s| !Rc::ptr_eq(&s.it, &cur.it));
-            if reentered {
+            if !still_at(st, level, &cur.it)? {
                 return Ok(());
             }
             if !valid {
@@ -2258,9 +2326,7 @@ fn rit_move_forward(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtRes
                         let r = host.call_method(this, "endChildren", &[]);
                         catchable(flags, r)?;
                     }
-                    let still_same = level_of(st)? == Some(level)
-                        && sub(st, level)?.is_some_and(|s| Rc::ptr_eq(&s.it, &cur.it));
-                    if still_same {
+                    if still_at(st, level, &cur.it)? {
                         let garbage = st.recursive(|r| r.iterators.as_mut().and_then(Vec::pop))?;
                         // `zval_ptr_dtor(&garbage); zend_iterator_dtor(iterator)`:
                         // here the level's object is released before its
@@ -2413,6 +2479,12 @@ fn rit_rewind(host: &mut dyn SplHost, this: &Obj, st: &SplObject) -> RtResult<()
     }
     st.recursive(|r| r.in_iteration = true)?;
     rit_move_forward(host, this, st)
+}
+
+/// The iterator of the current level.
+fn current_it(st: &SplObject) -> RtResult<ItRef> {
+    st.recursive(|r| Some(r.iterators.as_ref()?.last()?.it.clone()))?
+        .ok_or_else(not_initialized)
 }
 
 fn current_sub(st: &SplObject) -> RtResult<SubIter> {
@@ -2795,7 +2867,85 @@ fn rit_step(
     }
 }
 
+/// `spl_recursive_it_move_forward_ex` and `valid` when the current level is
+/// a directory that goes on to another entry which has no children, as
+/// reading it told. After [`QuickStep::No`] the level's state is the one
+/// the general step goes on from.
+fn rit_dir_step(r: &mut RecursiveIt) -> QuickStep {
+    let Some(levels) = r.iterators.as_mut() else {
+        return QuickStep::No;
+    };
+    let level = levels.len();
+    let Some(cur) = levels.last_mut() else {
+        return QuickStep::No;
+    };
+    let Some(dir) = cur.dir.as_ref().filter(|_| cur.state == RsState::Next) else {
+        return QuickStep::No;
+    };
+    let step = match cur.it.try_borrow_mut() {
+        Ok(mut it) => it.quick_next(),
+        Err(_) => QuickStep::No,
+    };
+    match step {
+        QuickStep::No => step,
+        QuickStep::End if level > 1 => {
+            cur.state = RsState::Start;
+            QuickStep::No
+        }
+        QuickStep::End => {
+            cur.state = RsState::Start;
+            r.in_iteration = false;
+            step
+        }
+        QuickStep::Item => {
+            let children = crate::directory::quick_has_children(dir).map(|v| v.as_bool());
+            if children == Some(Some(false)) {
+                step
+            } else {
+                cur.state = RsState::Test;
+                QuickStep::No
+            }
+        }
+    }
+}
+
 impl ObjectIterator for RecursiveItIter {
+    fn supports_fetch(&self) -> bool {
+        self.plain
+    }
+    fn fetch(
+        &mut self,
+        host: &mut dyn SplHost,
+        advance: bool,
+        want_key: bool,
+    ) -> RtResult<Option<(Option<Value>, Option<Value>)>> {
+        let step = if advance {
+            self.st.recursive(rit_dir_step)?
+        } else {
+            QuickStep::No
+        };
+        match step {
+            QuickStep::End => return Ok(None),
+            QuickStep::Item => {}
+            QuickStep::No => {
+                if advance {
+                    rit_move_forward(host, &self.obj, &self.st)?;
+                    host.run_pending_destructors()?;
+                }
+                if !rit_valid(host, &self.obj, &self.st)? {
+                    return Ok(None);
+                }
+            }
+        }
+        let it = current_it(&self.st)?;
+        let value = it_call(&it, host, |i, h| i.current(h))?;
+        let key = if want_key {
+            it_call(&it, host, |i, h| i.key(h))?
+        } else {
+            None
+        };
+        Ok(Some((value, key)))
+    }
     fn quick_fetch(
         &mut self,
         advance: bool,
@@ -2828,13 +2978,11 @@ impl ObjectIterator for RecursiveItIter {
     }
     fn current(&mut self, host: &mut dyn SplHost) -> RtResult<Option<Value>> {
         let st = state_of(host, &self.obj)?;
-        let cur = current_sub(&st)?;
-        it_call(&cur.it, host, |i, h| i.current(h))
+        it_call(&current_it(&st)?, host, |i, h| i.current(h))
     }
     fn key(&mut self, host: &mut dyn SplHost) -> RtResult<Option<Value>> {
         let st = state_of(host, &self.obj)?;
-        let cur = current_sub(&st)?;
-        it_call(&cur.it, host, |i, h| i.key(h))
+        it_call(&current_it(&st)?, host, |i, h| i.key(h))
     }
     fn next(&mut self, host: &mut dyn SplHost) -> RtResult<()> {
         let st = state_of(host, &self.obj)?;

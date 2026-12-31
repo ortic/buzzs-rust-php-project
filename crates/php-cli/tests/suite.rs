@@ -36,6 +36,7 @@ mod php_cli_tests {
     mod array_result_sharing;
     mod array_source_unchanged;
     mod array_to_list_references;
+    mod array_unpack;
     mod assign_from_reference;
     mod assign_op_failed_value;
     mod attribute_argument_text;
@@ -79,6 +80,7 @@ mod php_cli_tests {
     mod closure_lives;
     mod closure_static_variables;
     mod collator_composite_locale;
+    mod concat_chains;
     mod concat_empty_literal;
     mod concat_operands;
     mod concat_peak_memory;
@@ -169,9 +171,11 @@ mod php_cli_tests {
     mod large_blocks;
     mod lazy_operations;
     mod leaf_builtins;
+    mod list_offsets;
     mod long_class_name_memory;
     mod made_objects;
     mod magic_lets_go;
+    mod ordinary_statements;
     mod memory_size_classes;
     mod multibyte;
     mod named_arguments_callbacks;
@@ -233,6 +237,7 @@ mod php_cli_tests {
     mod session_shutdown_bailout;
     mod short_circuit_conditions;
     mod short_merges;
+    mod single_builtins;
     mod single_file_app;
     mod sites_between_requests;
     mod sites_kept_between_requests;
@@ -247,6 +252,7 @@ mod php_cli_tests {
     mod static_defaults;
     mod static_method_through_object;
     mod static_prop_sites;
+    mod static_properties;
     mod static_property_writes;
     mod static_props;
     mod static_typed_writes;

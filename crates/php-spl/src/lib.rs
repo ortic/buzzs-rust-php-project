@@ -49,7 +49,8 @@ pub mod serial;
 pub mod util;
 
 pub use host::{
-    ClassInfo, Held, HostIterator, MethodIterator, NativeOp, ObjectIterator, QuickStep, SplHost,
+    ClassInfo, Held, HostIterator, MethodIterator, NativeOp, ObjectIterator, QuickHint, QuickStep,
+    SplHost,
 };
 pub use object::{create_state, SplObject, SplState};
 pub use util::DimKind;
@@ -121,6 +122,10 @@ pub enum QuickRead {
     DirEntryName,
     /// `DirectoryIterator::isDot()`.
     DirIsDot,
+    /// `SplFileInfo::isDir()` of a plain file's absolute path.
+    FileIsDir,
+    /// `SplFileInfo::isFile()` likewise.
+    FileIsFile,
     /// `DirectoryIterator::key()`.
     DirIndex,
     /// `DirectoryIterator::valid()`.
@@ -163,6 +168,8 @@ pub fn quick_reader(class: &str, method: &str) -> Option<QuickRead> {
         ("SplFileInfo", "getFilename") => Some(QuickRead::FileFilename),
         ("SplFileInfo", "getPath") => Some(QuickRead::FilePath),
         ("SplFileInfo", "getExtension") => Some(QuickRead::FileExtension),
+        ("SplFileInfo", "isDir") => Some(QuickRead::FileIsDir),
+        ("SplFileInfo", "isFile") => Some(QuickRead::FileIsFile),
         ("DirectoryIterator", "getFilename" | "__toString") => Some(QuickRead::DirEntryName),
         ("DirectoryIterator", "isDot") => Some(QuickRead::DirIsDot),
         ("DirectoryIterator", "key") => Some(QuickRead::DirIndex),
@@ -225,6 +232,8 @@ pub fn quick_read(st: &SplObject, q: QuickRead) -> Option<Value> {
         QuickRead::FileFilename => directory::quick_read(st, directory::FileRead::Filename),
         QuickRead::FilePath => directory::quick_read(st, directory::FileRead::Path),
         QuickRead::FileExtension => directory::quick_read(st, directory::FileRead::Extension),
+        QuickRead::FileIsDir => directory::quick_is(st, php_streams::filestat::FsType::IsDir),
+        QuickRead::FileIsFile => directory::quick_is(st, php_streams::filestat::FsType::IsFile),
         QuickRead::DirEntryName => directory::quick_read(st, directory::FileRead::EntryName),
         QuickRead::DirIsDot => directory::quick_read(st, directory::FileRead::IsDot),
         QuickRead::DirIndex => directory::quick_read(st, directory::FileRead::Index),
@@ -309,6 +318,10 @@ pub enum QuickCall {
     DirRewind,
     /// `FilesystemIterator::rewind()`.
     TreeRewind,
+    /// `RecursiveDirectoryIterator::hasChildren()` told about links.
+    DirHasChildren,
+    /// `SplFileInfo::__construct()`.
+    FileConstruct,
     /// `SplFixedArray::offsetGet()`.
     FixedGet,
     /// `SplFixedArray::offsetSet()`.
@@ -345,6 +358,14 @@ pub enum QuickCall {
     QueueInsert,
     /// `SplPriorityQueue::extract()`.
     QueueExtract,
+    /// `SplHeap::isEmpty()`, `SplPriorityQueue::isEmpty()`.
+    HeapEmpty,
+    /// `valid()` of the same.
+    HeapValid,
+    /// `count()` of the same.
+    HeapCount,
+    /// `top()` and `current()` of the same.
+    HeapTop,
     /// `SplObjectStorage::offsetGet()`.
     StorageGet,
     /// `SplObjectStorage::offsetExists()`.
@@ -407,6 +428,8 @@ pub fn quick_caller(class: &str, method: &str) -> Option<QuickCall> {
         ("DirectoryIterator", "next") => QuickCall::DirNext,
         ("DirectoryIterator", "rewind") => QuickCall::DirRewind,
         ("FilesystemIterator", "rewind") => QuickCall::TreeRewind,
+        ("RecursiveDirectoryIterator", "hasChildren") => QuickCall::DirHasChildren,
+        ("SplFileInfo", "__construct") => QuickCall::FileConstruct,
         ("SplFixedArray", "offsetGet") => QuickCall::FixedGet,
         ("SplFixedArray", "offsetSet") => QuickCall::FixedSet,
         ("SplFixedArray", "offsetExists") => QuickCall::FixedExists,
@@ -425,6 +448,10 @@ pub fn quick_caller(class: &str, method: &str) -> Option<QuickCall> {
         ("SplHeap", "extract") => QuickCall::HeapExtract,
         ("SplPriorityQueue", "insert") => QuickCall::QueueInsert,
         ("SplPriorityQueue", "extract") => QuickCall::QueueExtract,
+        ("SplHeap" | "SplPriorityQueue", "isEmpty") => QuickCall::HeapEmpty,
+        ("SplHeap" | "SplPriorityQueue", "valid") => QuickCall::HeapValid,
+        ("SplHeap" | "SplPriorityQueue", "count") => QuickCall::HeapCount,
+        ("SplHeap" | "SplPriorityQueue", "top" | "current") => QuickCall::HeapTop,
         ("SplObjectStorage", "offsetGet") => QuickCall::StorageGet,
         ("SplObjectStorage", "offsetExists") => QuickCall::StorageExists,
         ("SplObjectStorage", "offsetSet") => QuickCall::StorageSet,
@@ -475,6 +502,10 @@ pub fn quick_call(st: &SplObject, q: QuickCall, args: &[Value]) -> Option<Value>
         (QuickCall::DirNext, []) => directory::quick_move(st, false, true).then_some(Value::Null),
         (QuickCall::DirRewind, []) => directory::quick_move(st, true, false).then_some(Value::Null),
         (QuickCall::TreeRewind, []) => directory::quick_move(st, true, true).then_some(Value::Null),
+        (QuickCall::DirHasChildren, [links]) if links.as_bool().is_some() => {
+            directory::quick_has_children(st)
+        }
+        (QuickCall::FileConstruct, [name]) => directory::quick_construct(st, name),
         (QuickCall::ArrayConstruct, [array]) => array::quick_construct(st, array),
         (QuickCall::ListPush, [v]) => dllist::quick_add(st, true, v),
         (QuickCall::ListUnshift, [v]) => dllist::quick_add(st, false, v),
@@ -490,6 +521,10 @@ pub fn quick_call(st: &SplObject, q: QuickCall, args: &[Value]) -> Option<Value>
         (QuickCall::QueueInsert, [v, p]) => heap::quick_insert(st, v, Some(p)),
         (QuickCall::HeapExtract, []) => heap::quick_extract(st, false),
         (QuickCall::QueueExtract, []) => heap::quick_extract(st, true),
+        (QuickCall::HeapEmpty, []) => heap::quick_count(st).map(|n| Value::Bool(n == 0)),
+        (QuickCall::HeapValid, []) => heap::quick_count(st).map(|n| Value::Bool(n != 0)),
+        (QuickCall::HeapCount, []) => heap::quick_count(st).map(Value::Int),
+        (QuickCall::HeapTop, []) => heap::quick_top(st),
         (QuickCall::StorageGet, [o]) => observer::quick_get(st, o),
         (QuickCall::StorageExists, [o]) => {
             observer::quick_has(st, o, QuickHas::Exists).map(Value::Bool)
@@ -550,7 +585,7 @@ pub fn call_method(
             array::call(host, "RecursiveArrayIterator", m, None, this, args)
         }
         lc => match classes::canonical_name(lc) {
-            Some(c) if directory::is_file_class(c) => directory::call(host, c, m, this, args),
+            Some(c) if directory::is_file_class(c) => directory::call(host, c, m, None, this, args),
             Some(c) => iterators::call(host, c, m, this, args),
             None => None,
         },
@@ -677,7 +712,7 @@ fn call_declared(
         "ArrayObject" | "ArrayIterator" | "RecursiveArrayIterator" => {
             array::call(host, class, m, func, this, args)
         }
-        c if directory::is_file_class(c) => directory::call(host, c, m, this, args),
+        c if directory::is_file_class(c) => directory::call(host, c, m, func, this, args),
         c => Some(iterators::call_named(host, c, m, method, this, args)),
     };
     r.unwrap_or_else(|| {

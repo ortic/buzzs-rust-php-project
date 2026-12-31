@@ -1,0 +1,904 @@
+7  null, @++, static, ref:  1;  2;  3; | 
+48  null, += 1, A::$p, :  1;  2;  3; | 
+89  null, -= $i, static, typed ref:  -1;  -3;  -6; | 
+130  null, .= $i, A::$p, ref once: ='1' '1'; ='12' '12'; ='123' '123'; | 
+171  null, /= 2, parent, :  0;  0;  0; | 
+212  null, **= 2, A::$p, other class:  0;  0;  0; | 
+253  null, += "2", $c, :  2;  4;  6; | 
+294  null, += undefined, static, : [Undefined variable $undefined]  0; [Undefined variable $undefined]  0; [Undefined variable $undefined]  0; | 
+335  null, = "7", $o, : ='7' '7'; ='7' '7'; ='7' '7'; | 
+376  null, = array, static, ref once:  [0:1];  [0:2];  [0:3]; | 
+417  null, = child, A::$p, ref: =Ww11[1] Ww11[1]; ~w1 =Ww21[1] Ww21[1]; ~w2 =Ww31[1] Ww31[1]; | ~w3 
+458  null, = itself, static, other class:  null;  null;  null; | 
+499  null, = & string, A::$p, typed ref:  'q5';  'q5';  'q5'; | 
+540  null, & "x", child, : ='x' 'x'; ='x' 'x'; ='x' 'x'; | 
+581  null, set "y", self, :  'y';  'y';  'y'; | 
+622  null, read, $$n, : =null null; =null null; =null null; | 
+663  null, ??, static, ref: ='none' null; ='none' null; ='none' null; | 
+704  null, ["k"] =, A::$p, : =1 [k:1]; =2 [k:2]; =3 [k:3]; | 
+745  null, [0]++, static, typed ref: TypeError Cannot auto-initialize an array inside a reference held by property H::$z of type string|int|null null; TypeError Cannot auto-initialize an array inside a reference held by property H::$z of type string|int|null null; TypeError Cannot auto-initialize an array inside a reference held by property H::$z of type string|int|null null; | 
+786  null, ["s"] ??=, A::$p, ref once:  [s:8];  [s:8];  [s:8]; | 
+827  null, unset ["k"]["n"], parent, :  null;  null;  null; | 
+868  null, isset [0], A::$p, other class: =false null; =false null; =false null; | 
+909  null, ["n"]["m"] ??, $c, : =1 null; =1 null; =1 null; | 
+950  null, foreach &, static, : [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; | 
+991  null, ->x =, $o, : Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+1032  null, ->x .=, static, ref once: Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+1073  null, global &, A::$p, ref:  4;  4;  4; | 
+1114  5, --@, static, other class: =4 4; =3 3; =2 2; | 
+1155  5, += 1.5, A::$p, typed ref: [Implicit conversion from float 6.5 to int loses precision] =6 6; [Implicit conversion from float 7.5 to int loses precision] =7 7; [Implicit conversion from float 8.5 to int loses precision] =8 8; | 
+1196  5, *= 3, child, : =15 15; =45 45; =135 135; | 
+1237  5, |= 4, self, :  5;  5;  5; | 
+1278  5, %= 4, $$n, : =1 1; =1 1; =1 1; | 
+1319  5, += [..], static, ref: TypeError Unsupported operand types: int + array 5; TypeError Unsupported operand types: int + array 5; TypeError Unsupported operand types: int + array 5; | 
+1360  5, ??=, A::$p, : =5 5; =5 5; =5 5; | 
+1401  5, = int, static, typed ref:  1;  2;  3; | 
+1442  5, = null, A::$p, ref once:  null;  null;  null; | 
+1483  5, = float, parent, :  f2;  f2;  f2; | 
+1524  5, = true, A::$p, other class:  1;  1;  1; | 
+1565  5, = undefined, $c, : [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; | 
+1606  5, & =, static, : =1 1; =2 2; =3 3; | 
+1647  5, byref, $o, :  12;  19;  26; | 
+1688  5, byval, static, ref once: ='5' 5; ='5' 5; ='5' 5; | 
+1729  5, empty, A::$p, ref: =false 5; =false 5; =false 5; | 
+1770  5, unset, static, other class: Error Attempt to unset static property A44::$p 5; Error Attempt to unset static property A44::$p 5; Error Attempt to unset static property A44::$p 5; | 
+1811  5, [1] .=, A::$p, typed ref: Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+1852  5, ["k"]["n"] =, child, : Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+1893  5, unset [0], self, : Error Cannot unset offset in a non-array variable 5; Error Cannot unset offset in a non-array variable 5; Error Cannot unset offset in a non-array variable 5; | 
+1934  5, & [0], $$n, : Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+1975  5, [0] read, static, ref: [Trying to access array offset on int] =null 5; [Trying to access array offset on int] =null 5; [Trying to access array offset on int] =null 5; | 
+2016  5, foreach as, A::$p, :  2;  3;  4; | 
+2057  5, foreach, static, typed ref: [foreach() argument must be of type array|object, int given] =0 5; [foreach() argument must be of type array|object, int given] =0 5; [foreach() argument must be of type array|object, int given] =0 5; | 
+2098  5, ->l[] =, A::$p, ref once: Error Attempt to modify property "l" on int 5; Error Attempt to modify property "l" on int 5; Error Attempt to modify property "l" on int 5; | 
+2139  5, unset ->x, parent, :  5;  5;  5; | 
+2180  'ab', @++, A::$p, other class: !Cannot assign string to property C54::$z of type array|int|null [Increment on non-numeric string is deprecated, use str_increment() instead]  'ac'; [Increment on non-numeric string is deprecated, use str_increment() instead]  'ad'; [Increment on non-numeric string is deprecated, use str_increment() instead]  'ae'; | 
+2221  'ab', @--, $c, : [Decrement on non-numeric string has no effect and is deprecated] ='ab' 'ab'; [Decrement on non-numeric string has no effect and is deprecated] ='ab' 'ab'; [Decrement on non-numeric string has no effect and is deprecated] ='ab' 'ab'; | 
+2262  'ab', -= $i, static, : TypeError Unsupported operand types: string - int 'ab'; TypeError Unsupported operand types: string - int 'ab'; TypeError Unsupported operand types: string - int 'ab'; | 
+2303  'ab', .= "x", $o, :  'abx';  'abxx';  'abxxx'; | 
+2344  'ab', /= 2, static, ref once: TypeError Unsupported operand types: string / int 'ab'; TypeError Unsupported operand types: string / int 'ab'; TypeError Unsupported operand types: string / int 'ab'; | 
+2385  'ab', **= 2, A::$p, ref: TypeError Unsupported operand types: string ** int 'ab'; TypeError Unsupported operand types: string ** int 'ab'; TypeError Unsupported operand types: string ** int 'ab'; | 
+2426  'ab', += "2", static, other class: !Cannot assign string to property C60::$z of type array|int|null TypeError Unsupported operand types: string + string 'ab'; TypeError Unsupported operand types: string + string 'ab'; TypeError Unsupported operand types: string + string 'ab'; | 
+2467  'ab', += undefined, A::$p, typed ref: [Undefined variable $undefined] TypeError Unsupported operand types: string + null 0; [Undefined variable $undefined]  0; [Undefined variable $undefined]  0; | 
+2508  'ab', = "7", child, : ='7' '7'; ='7' '7'; ='7' '7'; | 
+2549  'ab', = array, self, :  [0:1];  [0:2];  [0:3]; | 
+2590  'ab', = object, $$n, :  Vo11[1]; ~o1  Vo21[1]; ~o2  Vo31[1]; | ~o3 
+2631  'ab', = itself, static, ref:  'ab';  'ab';  'ab'; | 
+2672  'ab', = & string, A::$p, :  'q5';  'q5';  'q5'; | 
+2713  'ab', & "x", static, typed ref: ='x' 'x'; ='x' 'x'; ='x' 'x'; | 
+2754  'ab', set "y", A::$p, ref once:  'y';  'y';  'y'; | 
+2795  'ab', read, parent, : ='ab' 'ab'; ='ab' 'ab'; ='ab' 'ab'; | 
+2836  'ab', ??, A::$p, other class: !Cannot assign string to property C70::$z of type array|int|null ='ab' 'ab'; ='ab' 'ab'; ='ab' 'ab'; | 
+2877  'ab', [] =, $c, : Error [] operator not supported for strings 'ab'; Error [] operator not supported for strings 'ab'; Error [] operator not supported for strings 'ab'; | 
+2918  'ab', [0]++, static, : Error Cannot increment/decrement string offsets 'ab'; Error Cannot increment/decrement string offsets 'ab'; Error Cannot increment/decrement string offsets 'ab'; | 
+2959  'ab', ["k"][] =, $o, : TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; | 
+3000  'ab', unset ["k"]["n"], static, ref once: Error Cannot unset string offsets 'ab'; Error Cannot unset string offsets 'ab'; Error Cannot unset string offsets 'ab'; | 
+3041  'ab', isset [0], A::$p, ref: =true 'ab'; =true 'ab'; =true 'ab'; | 
+3082  'ab', ["n"]["m"] ??, static, other class: !Cannot assign string to property C76::$z of type array|int|null =1 'ab'; =1 'ab'; =1 'ab'; | 
+3123  'ab', foreach &, A::$p, typed ref: [foreach() argument must be of type array|object, string given]  'ab'; [foreach() argument must be of type array|object, string given]  'ab'; [foreach() argument must be of type array|object, string given]  'ab'; | 
+3164  'ab', ->x =, child, : Error Attempt to assign property "x" on string 'ab'; Error Attempt to assign property "x" on string 'ab'; Error Attempt to assign property "x" on string 'ab'; | 
+3205  'ab', ->x .=, self, : Error Attempt to assign property "x" on string 'ab'; Error Attempt to assign property "x" on string 'ab'; Error Attempt to assign property "x" on string 'ab'; | 
+3246  'ab', closure, $$n, : [Undefined variable $n] Error Access to undeclared static property A80::$ 'ab'; [Undefined variable $n] Error Access to undeclared static property A80::$ 'ab'; [Undefined variable $n] Error Access to undeclared static property A80::$ 'ab'; | 
+3287  [1, 2], --@, static, ref: TypeError Cannot decrement array [0:1,1:2]; TypeError Cannot decrement array [0:1,1:2]; TypeError Cannot decrement array [0:1,1:2]; | 
+3328  [1, 2], += 1.5, A::$p, : TypeError Unsupported operand types: array + float [0:1,1:2]; TypeError Unsupported operand types: array + float [0:1,1:2]; TypeError Unsupported operand types: array + float [0:1,1:2]; | 
+3369  [1, 2], *= 3, static, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Unsupported operand types: array * int [0:1,1:2]; TypeError Unsupported operand types: array * int [0:1,1:2]; TypeError Unsupported operand types: array * int [0:1,1:2]; | 
+3410  [1, 2], |= 4, A::$p, ref once: TypeError Unsupported operand types: array | int [0:1,1:2]; TypeError Unsupported operand types: array | int [0:1,1:2]; TypeError Unsupported operand types: array | int [0:1,1:2]; | 
+3451  [1, 2], %= 4, parent, : TypeError Unsupported operand types: array % int [0:1,1:2]; TypeError Unsupported operand types: array % int [0:1,1:2]; TypeError Unsupported operand types: array % int [0:1,1:2]; | 
+3492  [1, 2], += [..], A::$p, other class:  [0:1,1:2,5:5];  [0:1,1:2,5:5];  [0:1,1:2,5:5]; | 
+3533  [1, 2], .= object, $c, : [Array to string conversion] ~t  'ArraySt'; ~t  'ArrayStSt'; ~t  'ArrayStStSt'; | 
+3574  [1, 2], = int, static, :  1;  2;  3; | 
+3615  [1, 2], = string, $o, :  's1';  's2';  's3'; | 
+3656  [1, 2], = float, static, ref once:  f2;  f2;  f2; | 
+3697  [1, 2], = true, A::$p, ref:  true;  true;  true; | 
+3738  [1, 2], = undefined, static, other class: [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; | 
+3779  [1, 2], & =, A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null =1 1; =2 2; =3 3; | 
+3820  [1, 2], byref, child, :  [0:1,1:2];  [0:1,1:2];  [0:1,1:2]; | 
+3861  [1, 2], byval, self, : ='[0:1,1:2]' [0:1,1:2]; ='[0:1,1:2]' [0:1,1:2]; ='[0:1,1:2]' [0:1,1:2]; | 
+3902  [1, 2], isset, $$n, : =true [0:1,1:2]; =true [0:1,1:2]; =true [0:1,1:2]; | 
+3943  [1, 2], unset, static, ref: Error Attempt to unset static property A97::$p [0:1,1:2]; Error Attempt to unset static property A97::$p [0:1,1:2]; Error Attempt to unset static property A97::$p [0:1,1:2]; | 
+3984  [1, 2], [1] .=, A::$p, :  [0:1,1:'2z'];  [0:1,1:'2zz'];  [0:1,1:'2zzz']; | 
+4025  [1, 2], ["k"]["n"] =, static, typed ref: !Cannot assign array to property H::$z of type string|int|null  [0:1,1:2,k:[n:1]];  [0:1,1:2,k:[n:2]];  [0:1,1:2,k:[n:3]]; | 
+4066  [1, 2], unset [0], A::$p, ref once:  [1:2];  [1:2];  [1:2]; | 
+4107  [1, 2], & [0], parent, : =1 [0:1,1:2]; =2 [0:2,1:2]; =3 [0:3,1:2]; | 
+4148  [1, 2], [0] read, A::$p, other class: =1 [0:1,1:2]; =1 [0:1,1:2]; =1 [0:1,1:2]; | 
+4189  [1, 2], list, $c, : =1 1; =1 2; =1 3; | 
+4230  [1, 2], foreach, static, : ='012' [0:1,1:2]; ='012' [0:1,1:2]; ='012' [0:1,1:2]; | 
+4271  [1, 2], ->x++, $o, : Error Attempt to increment/decrement property "x" on array [0:1,1:2]; Error Attempt to increment/decrement property "x" on array [0:1,1:2]; Error Attempt to increment/decrement property "x" on array [0:1,1:2]; | 
+4312  [1, 2], unset ->x, static, ref once:  [0:1,1:2];  [0:1,1:2];  [0:1,1:2]; | 
+4353 int 5, @++, A::$p, ref:  6;  7;  8; | 
+4394 int 5, @--, static, other class: =5 4; =4 3; =3 2; | 
+4435 int 5, -= $i, A::$p, typed ref:  4;  2;  -1; | 
+4476 int 5, .= "x", child, : TypeError Cannot assign string to property A110::$p of type int 5; TypeError Cannot assign string to property A110::$p of type int 5; TypeError Cannot assign string to property A110::$p of type int 5; | 
+4517 int 5, /= 2, self, : [Implicit conversion from float 2.5 to int loses precision]  2;  1; [Implicit conversion from float 0.5 to int loses precision]  0; | 
+4558 int 5, <<= 1, $$n, :  10;  20;  40; | 
+4599 int 5, += "2", static, ref:  7;  9;  11; | 
+4640 int 5, += undefined, A::$p, : [Undefined variable $undefined]  5; [Undefined variable $undefined]  5; [Undefined variable $undefined]  5; | 
+4681 int 5, = "7", static, typed ref: =7 7; =7 7; =7 7; | 
+4722 int 5, = array, A::$p, ref once: TypeError Cannot assign array to property A116::$p of type int 5; TypeError Cannot assign array to property A116::$p of type int 5; TypeError Cannot assign array to property A116::$p of type int 5; | 
+4763 int 5, = object, parent, : ~o1 TypeError Cannot assign V to property A117::$p of type int 5; ~o2 TypeError Cannot assign V to property A117::$p of type int 5; ~o3 TypeError Cannot assign V to property A117::$p of type int 5; | 
+4804 int 5, = itself, A::$p, other class:  5;  5;  5; | 
+4845 int 5, = &, $c, :  5;  5;  5; | 
+4886 int 5, & "x", static, : TypeError Cannot assign string to reference held by property A120::$p of type int 5; TypeError Cannot assign string to reference held by property A120::$p of type int 5; TypeError Cannot assign string to reference held by property A120::$p of type int 5; | 
+4927 int 5, set, $o, :  1;  2;  3; | 
+4968 int 5, read, static, ref once: =5 5; =5 5; =5 5; | 
+5009 int 5, ??, A::$p, ref: =5 5; =5 5; =5 5; | 
+5050 int 5, [] =, static, other class: Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+5091 int 5, [0]++, A::$p, typed ref: Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+5132 int 5, ["k"][] =, child, : Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+5173 int 5, unset ["k"]["n"], self, : Error Cannot unset offset in a non-array variable 5; Error Cannot unset offset in a non-array variable 5; Error Cannot unset offset in a non-array variable 5; | 
+5214 int 5, byref [0], $$n, : Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+5255 int 5, ["n"]["m"] ??, static, ref: =1 5; =1 5; =1 5; | 
+5296 int 5, foreach &, A::$p, : [foreach() argument must be of type array|object, int given]  5; [foreach() argument must be of type array|object, int given]  5; [foreach() argument must be of type array|object, int given]  5; | 
+5337 int 5, ->x =, static, typed ref: Error Attempt to assign property "x" on int 5; Error Attempt to assign property "x" on int 5; Error Attempt to assign property "x" on int 5; | 
+5378 int 5, ->x .=, A::$p, ref once: Error Attempt to assign property "x" on int 5; Error Attempt to assign property "x" on int 5; Error Attempt to assign property "x" on int 5; | 
+5419 int 5, closure, parent, : =5 6; =6 7; =7 8; | 
+5460 int 9223372036854775807, --@, A::$p, other class: =9223372036854775806 9223372036854775806; =9223372036854775805 9223372036854775805; =9223372036854775804 9223372036854775804; | 
+5501 int 9223372036854775807, += 1, $c, : TypeError Cannot assign float to property A135::$p of type int 9223372036854775807; TypeError Cannot assign float to property A135::$p of type int 9223372036854775807; TypeError Cannot assign float to property A135::$p of type int 9223372036854775807; | 
+5542 int 9223372036854775807, *= 3, static, : TypeError Cannot assign float to property A136::$p of type int 9223372036854775807; TypeError Cannot assign float to property A136::$p of type int 9223372036854775807; TypeError Cannot assign float to property A136::$p of type int 9223372036854775807; | 
+5583 int 9223372036854775807, .= $i, $o, : TypeError Cannot assign string to property A137::$p of type int 9223372036854775807; TypeError Cannot assign string to property A137::$p of type int 9223372036854775807; TypeError Cannot assign string to property A137::$p of type int 9223372036854775807; | 
+5624 int 9223372036854775807, %= 4, static, ref once: =3 3; =3 3; =3 3; | 
+5665 int 9223372036854775807, += [..], A::$p, ref: TypeError Unsupported operand types: int + array 0; TypeError Unsupported operand types: int + array 0; TypeError Unsupported operand types: int + array 0; | 
+5706 int 9223372036854775807, .= object, static, other class: ~t TypeError Cannot assign string to reference held by property A140::$p of type int 9223372036854775807; ~t TypeError Cannot assign string to reference held by property A140::$p of type int 9223372036854775807; ~t TypeError Cannot assign string to reference held by property A140::$p of type int 9223372036854775807; | 
+5747 int 9223372036854775807, = int, A::$p, typed ref:  1;  2;  3; | 
+5788 int 9223372036854775807, = string, child, : TypeError Cannot assign string to property A142::$p of type int 9223372036854775807; TypeError Cannot assign string to property A142::$p of type int 9223372036854775807; TypeError Cannot assign string to property A142::$p of type int 9223372036854775807; | 
+5829 int 9223372036854775807, = float, self, :  2;  2;  2; | 
+5870 int 9223372036854775807, = child, $$n, : ~w1 TypeError Cannot assign W to property A144::$p of type int 9223372036854775807; ~w2 TypeError Cannot assign W to property A144::$p of type int 9223372036854775807; ~w3 TypeError Cannot assign W to property A144::$p of type int 9223372036854775807; | 
+5911 int 9223372036854775807, = undefined, static, ref: [Undefined variable $undefined] TypeError Cannot assign null to property A145::$p of type int 9223372036854775807; [Undefined variable $undefined] TypeError Cannot assign null to property A145::$p of type int 9223372036854775807; [Undefined variable $undefined] TypeError Cannot assign null to property A145::$p of type int 9223372036854775807; | 
+5952 int 9223372036854775807, & =, A::$p, : =1 1; =2 2; =3 3; | 
+5993 int 9223372036854775807, byref, static, typed ref: TypeError Cannot assign float to reference held by property A147::$p of type int 9223372036854775807; TypeError Cannot assign float to reference held by property A147::$p of type int 9223372036854775807; TypeError Cannot assign float to reference held by property A147::$p of type int 9223372036854775807; | 
+6034 int 9223372036854775807, byval, A::$p, ref once: ='9223372036854775807' 9223372036854775807; ='9223372036854775807' 9223372036854775807; ='9223372036854775807' 9223372036854775807; | 
+6075 int 9223372036854775807, isset, parent, : =true 9223372036854775807; =true 9223372036854775807; =true 9223372036854775807; | 
+6116 int 9223372036854775807, unset, A::$p, other class: Error Attempt to unset static property A150::$p 9223372036854775807; Error Attempt to unset static property A150::$p 9223372036854775807; Error Attempt to unset static property A150::$p 9223372036854775807; | 
+6157 int 9223372036854775807, ["k"] =, $c, : Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; | 
+6198 int 9223372036854775807, ["k"]["n"] =, static, : Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; | 
+6239 int 9223372036854775807, ["s"] ??=, $o, : Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; | 
+6280 int 9223372036854775807, & [0], static, ref once: Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; Error Cannot use a scalar value as an array 9223372036854775807; | 
+6321 int 9223372036854775807, [0] read, A::$p, ref: [Trying to access array offset on int] =null 9223372036854775807; [Trying to access array offset on int] =null 9223372036854775807; [Trying to access array offset on int] =null 9223372036854775807; | 
+6362 int 9223372036854775807, list, static, other class: =1 1; =1 2; =1 3; | 
+6403 int 9223372036854775807, foreach, A::$p, typed ref: [foreach() argument must be of type array|object, int given] =0 9223372036854775807; [foreach() argument must be of type array|object, int given] =0 9223372036854775807; [foreach() argument must be of type array|object, int given] =0 9223372036854775807; | 
+6444 int 9223372036854775807, ->x++, child, : Error Attempt to increment/decrement property "x" on int 9223372036854775807; Error Attempt to increment/decrement property "x" on int 9223372036854775807; Error Attempt to increment/decrement property "x" on int 9223372036854775807; | 
+6485 int 9223372036854775807, unset ->x, self, :  9223372036854775807;  9223372036854775807;  9223372036854775807; | 
+6526 int 9223372036854775807, global &, $$n, :  4;  4;  4; | 
+6567 ?int null, @--, static, ref: [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; | 
+6608 ?int null, -= $i, A::$p, :  -1;  -3;  -6; | 
+6649 ?int null, .= "x", static, typed ref: TypeError Cannot assign string to reference held by property A163::$p of type ?int null; TypeError Cannot assign string to reference held by property A163::$p of type ?int null; TypeError Cannot assign string to reference held by property A163::$p of type ?int null; | 
+6690 ?int null, /= 2, A::$p, ref once:  0;  0;  0; | 
+6731 ?int null, <<= 1, parent, :  0;  0;  0; | 
+6772 ?int null, += "2", A::$p, other class:  2;  4;  6; | 
+6813 ?int null, ??=, $c, : =6 6; =6 6; =6 6; | 
+6854 ?int null, = "7", static, : =7 7; =7 7; =7 7; | 
+6895 ?int null, = null, $o, :  null;  null;  null; | 
+6936 ?int null, = object, static, ref once: ~o1 TypeError Cannot assign V to property A170::$p of type ?int null; ~o2 TypeError Cannot assign V to property A170::$p of type ?int null; ~o3 TypeError Cannot assign V to property A170::$p of type ?int null; | 
+6977 ?int null, = itself, A::$p, ref:  null;  null;  null; | 
+7018 ?int null, = &, static, other class:  5;  5;  5; | 
+7059 ?int null, & "x", A::$p, typed ref: TypeError Cannot assign string to reference held by property A173::$p of type ?int null; TypeError Cannot assign string to reference held by property A173::$p of type ?int null; TypeError Cannot assign string to reference held by property A173::$p of type ?int null; | 
+7100 ?int null, set, child, :  1;  2;  3; | 
+7141 ?int null, read, self, : =null null; =null null; =null null; | 
+7182 ?int null, empty, $$n, : =true null; =true null; =true null; | 
+7223 ?int null, [] =, static, ref: TypeError Cannot auto-initialize an array inside property A177::$p of type ?int null; TypeError Cannot auto-initialize an array inside property A177::$p of type ?int null; TypeError Cannot auto-initialize an array inside property A177::$p of type ?int null; | 
+7264 ?int null, [0]++, A::$p, : [Undefined array key 0]  [0:1];  [0:2];  [0:3]; | 
+7305 ?int null, ["k"][] =, static, typed ref: TypeError Cannot auto-initialize an array inside property A179::$p of type ?int null; TypeError Cannot auto-initialize an array inside property A179::$p of type ?int null; TypeError Cannot auto-initialize an array inside property A179::$p of type ?int null; | 
+7346 ?int null, unset ["k"]["n"], A::$p, ref once:  null;  null;  null; | 
+7387 ?int null, byref [0], parent, : TypeError Cannot auto-initialize an array inside property A181::$p of type ?int null; TypeError Cannot auto-initialize an array inside property A181::$p of type ?int null; TypeError Cannot auto-initialize an array inside property A181::$p of type ?int null; | 
+7428 ?int null, ["n"]["m"] ??, A::$p, other class: =1 null; =1 null; =1 null; | 
+7469 ?int null, foreach as, $c, :  2;  3;  4; | 
+7510 ?int null, ->x =, static, : Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+7551 ?int null, ->l[] =, $o, : Error Attempt to modify property "l" on null null; Error Attempt to modify property "l" on null null; Error Attempt to modify property "l" on null null; | 
+7592 ?int null, closure, static, ref once: =null 1; =1 2; =2 3; | 
+7633 ?int 5, --@, A::$p, ref: =4 4; =3 3; =2 2; | 
+7674 ?int 5, += 1, static, other class:  6;  7;  8; | 
+7715 ?int 5, *= 3, A::$p, typed ref: =15 15; =45 45; =135 135; | 
+7756 ?int 5, .= $i, child, : =51 51; =512 512; =5123 5123; | 
+7797 ?int 5, %= 4, self, : =1 1; =1 1; =1 1; | 
+7838 ?int 5, **= 2, $$n, :  25;  625;  390625; | 
+7879 ?int 5, .= object, static, ref: ~t TypeError Cannot assign string to reference held by property A193::$p of type ?int 5; ~t TypeError Cannot assign string to reference held by property A193::$p of type ?int 5; ~t TypeError Cannot assign string to reference held by property A193::$p of type ?int 5; | 
+7920 ?int 5, = int, A::$p, :  1;  2;  3; | 
+7961 ?int 5, = string, static, typed ref: TypeError Cannot assign string to property A195::$p of type ?int 5; TypeError Cannot assign string to property A195::$p of type ?int 5; TypeError Cannot assign string to property A195::$p of type ?int 5; | 
+8002 ?int 5, = float, A::$p, ref once:  2;  2;  2; | 
+8043 ?int 5, = child, parent, : ~w1 TypeError Cannot assign W to property A197::$p of type ?int 5; ~w2 TypeError Cannot assign W to property A197::$p of type ?int 5; ~w3 TypeError Cannot assign W to property A197::$p of type ?int 5; | 
+8084 ?int 5, = undefined, A::$p, other class: [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; | 
+8125 ?int 5, = & string, $c, : TypeError Cannot assign string to property A199::$p of type ?int 5; TypeError Cannot assign string to property A199::$p of type ?int 5; TypeError Cannot assign string to property A199::$p of type ?int 5; | 
+8166 ?int 5, byref, static, :  12;  19;  26; | 
+8207 ?int 5, set "y", $o, : TypeError Cannot assign string to reference held by property A201::$p of type ?int 5; TypeError Cannot assign string to reference held by property A201::$p of type ?int 5; TypeError Cannot assign string to reference held by property A201::$p of type ?int 5; | 
+8248 ?int 5, isset, static, ref once: =true 5; =true 5; =true 5; | 
+8289 ?int 5, unset, A::$p, ref: Error Attempt to unset static property A203::$p 5; Error Attempt to unset static property A203::$p 5; Error Attempt to unset static property A203::$p 5; | 
+8330 ?int 5, ["k"] =, static, other class: Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+8371 ?int 5, ["k"]["n"] =, A::$p, typed ref: Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+8412 ?int 5, ["s"] ??=, child, : Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+8453 ?int 5, & [0], self, : Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; Error Cannot use a scalar value as an array 5; | 
+8494 ?int 5, isset [0], $$n, : =false 5; =false 5; =false 5; | 
+8535 ?int 5, list, static, ref: =1 1; =1 2; =1 3; | 
+8576 ?int 5, foreach, A::$p, : [foreach() argument must be of type array|object, int given] =0 5; [foreach() argument must be of type array|object, int given] =0 5; [foreach() argument must be of type array|object, int given] =0 5; | 
+8617 ?int 5, ->x++, static, typed ref: Error Attempt to increment/decrement property "x" on int 5; Error Attempt to increment/decrement property "x" on int 5; Error Attempt to increment/decrement property "x" on int 5; | 
+8658 ?int 5, unset ->x, A::$p, ref once:  5;  5;  5; | 
+8699 ?int 5, global &, parent, :  4;  4;  4; | 
+8740 float 1.5, @--, A::$p, other class: [Implicit conversion from float 1.5 to int loses precision] !Reference with value of type float held by property A214::$p of type float is not compatible with property C214::$z of type array|int|null =f1.5 f0.5; =f0.5 f-0.5; =f-0.5 f-1.5; | 
+8781 float 1.5, += 1.5, $c, : =f3 f3; =f4.5 f4.5; =f6 f6; | 
+8822 float 1.5, .= "x", static, : TypeError Cannot assign string to property A216::$p of type float f1.5; TypeError Cannot assign string to property A216::$p of type float f1.5; TypeError Cannot assign string to property A216::$p of type float f1.5; | 
+8863 float 1.5, |= 4, $o, : [Implicit conversion from float 1.5 to int loses precision]  f5;  f5;  f5; | 
+8904 float 1.5, <<= 1, static, ref once: [Implicit conversion from float 1.5 to int loses precision]  f2;  f4;  f8; | 
+8945 float 1.5, += "2", A::$p, ref:  f3.5;  f5.5;  f7.5; | 
+8986 float 1.5, ??=, static, other class: [Implicit conversion from float 1.5 to int loses precision] !Reference with value of type float held by property A220::$p of type float is not compatible with property C220::$z of type array|int|null =f1.5 f1.5; =f1.5 f1.5; =f1.5 f1.5; | 
+9027 float 1.5, = "7", A::$p, typed ref: [Implicit conversion from float 1.5 to int loses precision] !Reference with value of type float held by property A221::$p of type float is not compatible with property H::$z of type string|int|null =f7 f7; =f7 f7; =f7 f7; | 
+9068 float 1.5, = null, child, : TypeError Cannot assign null to property A222::$p of type float f1.5; TypeError Cannot assign null to property A222::$p of type float f1.5; TypeError Cannot assign null to property A222::$p of type float f1.5; | 
+9109 float 1.5, = object, self, : ~o1 TypeError Cannot assign V to property A223::$p of type float f1.5; ~o2 TypeError Cannot assign V to property A223::$p of type float f1.5; ~o3 TypeError Cannot assign V to property A223::$p of type float f1.5; | 
+9150 float 1.5, = true, $$n, :  f1;  f1;  f1; | 
+9191 float 1.5, = &, static, ref:  f5;  f5;  f5; | 
+9232 float 1.5, & "x", A::$p, : TypeError Cannot assign string to reference held by property A226::$p of type float f1.5; TypeError Cannot assign string to reference held by property A226::$p of type float f1.5; TypeError Cannot assign string to reference held by property A226::$p of type float f1.5; | 
+9273 float 1.5, set, static, typed ref: [Implicit conversion from float 1.5 to int loses precision] !Reference with value of type float held by property A227::$p of type float is not compatible with property H::$z of type string|int|null  f1;  f2;  f3; | 
+9314 float 1.5, read, A::$p, ref once: =f1.5 f1.5; =f1.5 f1.5; =f1.5 f1.5; | 
+9355 float 1.5, empty, parent, : =false f1.5; =false f1.5; =false f1.5; | 
+9396 float 1.5, [] =, A::$p, other class: [Implicit conversion from float 1.5 to int loses precision] !Reference with value of type float held by property A230::$p of type float is not compatible with property C230::$z of type array|int|null Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; | 
+9437 float 1.5, [1] .=, $c, : Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; | 
+9478 float 1.5, ["k"][] =, static, : Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; | 
+9519 float 1.5, unset [0], $o, : Error Cannot unset offset in a non-array variable f1.5; Error Cannot unset offset in a non-array variable f1.5; Error Cannot unset offset in a non-array variable f1.5; | 
+9560 float 1.5, byref [0], static, ref once: Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; Error Cannot use a scalar value as an array f1.5; | 
+9601 float 1.5, ["n"]["m"] ??, A::$p, ref: =1 f1.5; =1 f1.5; =1 f1.5; | 
+9642 float 1.5, foreach as, static, other class: [Implicit conversion from float 1.5 to int loses precision] !Reference with value of type float held by property A236::$p of type float is not compatible with property C236::$z of type array|int|null  f2;  f3;  f4; | 
+9683 float 1.5, ->x =, A::$p, typed ref: [Implicit conversion from float 1.5 to int loses precision] !Reference with value of type float held by property A237::$p of type float is not compatible with property H::$z of type string|int|null Error Attempt to assign property "x" on float f1.5; Error Attempt to assign property "x" on float f1.5; Error Attempt to assign property "x" on float f1.5; | 
+9724 float 1.5, ->l[] =, child, : Error Attempt to modify property "l" on float f1.5; Error Attempt to modify property "l" on float f1.5; Error Attempt to modify property "l" on float f1.5; | 
+9765 float 1.5, closure, self, : =f1.5 f2.5; =f2.5 f3.5; =f3.5 f4.5; | 
+9806 string 'ab', @++, $$n, : [Increment on non-numeric string is deprecated, use str_increment() instead]  'ac'; [Increment on non-numeric string is deprecated, use str_increment() instead]  'ad'; [Increment on non-numeric string is deprecated, use str_increment() instead]  'ae'; | 
+9847 string 'ab', += 1, static, ref: TypeError Cannot assign null to reference held by property A241::$p of type string 'ab'; TypeError Cannot assign null to reference held by property A241::$p of type string 'ab'; TypeError Cannot assign null to reference held by property A241::$p of type string 'ab'; | 
+9888 string 'ab', *= 3, A::$p, : TypeError Unsupported operand types: string * int 'ab'; TypeError Unsupported operand types: string * int 'ab'; TypeError Unsupported operand types: string * int 'ab'; | 
+9929 string 'ab', .= $i, static, typed ref: ='ab1' 'ab1'; ='ab12' 'ab12'; ='ab123' 'ab123'; | 
+9970 string 'ab', %= 4, A::$p, ref once: TypeError Cannot assign null to reference held by property A244::$p of type string 'ab'; TypeError Cannot assign null to reference held by property A244::$p of type string 'ab'; TypeError Cannot assign null to reference held by property A244::$p of type string 'ab'; | 
+10011 string 'ab', **= 2, parent, : TypeError Unsupported operand types: string ** int 'ab'; TypeError Unsupported operand types: string ** int 'ab'; TypeError Unsupported operand types: string ** int 'ab'; | 
+10052 string 'ab', .= object, A::$p, other class: !Cannot assign string to property C246::$z of type array|int|null ~t  'abSt'; ~t  'abStSt'; ~t  'abStStSt'; | 
+10093 string 'ab', += undefined, $c, : [Undefined variable $undefined] TypeError Unsupported operand types: string + null 'ab'; [Undefined variable $undefined] TypeError Unsupported operand types: string + null 'ab'; [Undefined variable $undefined] TypeError Unsupported operand types: string + null 'ab'; | 
+10134 string 'ab', = string, static, :  's1';  's2';  's3'; | 
+10175 string 'ab', = array, $o, : TypeError Cannot assign array to property A249::$p of type string 'ab'; TypeError Cannot assign array to property A249::$p of type string 'ab'; TypeError Cannot assign array to property A249::$p of type string 'ab'; | 
+10216 string 'ab', = child, static, ref once: ~w1 ='Sw1' 'Sw1'; ~w2 ='Sw2' 'Sw2'; ~w3 ='Sw3' 'Sw3'; | 
+10257 string 'ab', = undefined, A::$p, ref: [Undefined variable $undefined] TypeError Cannot assign null to property A251::$p of type string 'ab'; [Undefined variable $undefined] TypeError Cannot assign null to property A251::$p of type string 'ab'; [Undefined variable $undefined] TypeError Cannot assign null to property A251::$p of type string 'ab'; | 
+10298 string 'ab', = & string, static, other class: !Cannot assign string to property C252::$z of type array|int|null  'q5';  'q5';  'q5'; | 
+10339 string 'ab', byref, A::$p, typed ref:  'ab';  'ab';  'ab'; | 
+10380 string 'ab', set "y", child, :  'y';  'y';  'y'; | 
+10421 string 'ab', isset, self, : =true 'ab'; =true 'ab'; =true 'ab'; | 
+10462 string 'ab', ??, $$n, : ='ab' 'ab'; ='ab' 'ab'; ='ab' 'ab'; | 
+10503 string 'ab', ["k"] =, static, ref: TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; | 
+10544 string 'ab', ["k"]["n"] =, A::$p, : TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; | 
+10585 string 'ab', ["s"] ??=, static, typed ref: TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; TypeError Cannot access offset of type string on string 'ab'; | 
+10626 string 'ab', & [0], A::$p, ref once: Error Cannot create references to/from string offsets 'ab'; Error Cannot create references to/from string offsets 'ab'; Error Cannot create references to/from string offsets 'ab'; | 
+10667 string 'ab', isset [0], parent, : =true 'ab'; =true 'ab'; =true 'ab'; | 
+10708 string 'ab', list, A::$p, other class: !Cannot assign string to property C262::$z of type array|int|null =1 '1'; =1 '2'; =1 '3'; | 
+10749 string 'ab', foreach &, $c, : [foreach() argument must be of type array|object, string given]  'ab'; [foreach() argument must be of type array|object, string given]  'ab'; [foreach() argument must be of type array|object, string given]  'ab'; | 
+10790 string 'ab', ->x++, static, : Error Attempt to increment/decrement property "x" on string 'ab'; Error Attempt to increment/decrement property "x" on string 'ab'; Error Attempt to increment/decrement property "x" on string 'ab'; | 
+10831 string 'ab', ->x .=, $o, : Error Attempt to assign property "x" on string 'ab'; Error Attempt to assign property "x" on string 'ab'; Error Attempt to assign property "x" on string 'ab'; | 
+10872 string 'ab', global &, static, ref once: TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A266::$p of type string 'ab'; TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A266::$p of type string 'ab'; TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A266::$p of type string 'ab'; | 
+10913 string '9', @--, A::$p, ref: ='9' '8'; ='8' '7'; ='7' '6'; | 
+10954 string '9', += 1.5, static, other class: !Reference with value of type string held by property A268::$p of type string is not compatible with property C268::$z of type array|int|null ='10.5' '10.5'; ='12' '12'; ='13.5' '13.5'; | 
+10995 string '9', .= "x", A::$p, typed ref:  '9x';  '9xx';  '9xxx'; | 
+11036 string '9', |= 4, child, :  '13';  '13';  '13'; | 
+11077 string '9', <<= 1, self, :  '18';  '36';  '72'; | 
+11118 string '9', += [..], $$n, : TypeError Unsupported operand types: string + array '9'; TypeError Unsupported operand types: string + array '9'; TypeError Unsupported operand types: string + array '9'; | 
+11159 string '9', ??=, static, ref: ='9' '9'; ='9' '9'; ='9' '9'; | 
+11200 string '9', = "7", A::$p, : ='7' '7'; ='7' '7'; ='7' '7'; | 
+11241 string '9', = null, static, typed ref: TypeError Cannot assign null to property A275::$p of type string '9'; TypeError Cannot assign null to property A275::$p of type string '9'; TypeError Cannot assign null to property A275::$p of type string '9'; | 
+11282 string '9', = object, A::$p, ref once: ~o1  'So1'; ~o2  'So2'; ~o3  'So3'; | 
+11323 string '9', = true, parent, :  '1';  '1';  '1'; | 
+11364 string '9', = &, A::$p, other class: !Reference with value of type string held by property A278::$p of type string is not compatible with property C278::$z of type array|int|null  '5';  '5';  '5'; | 
+11405 string '9', & =, $c, : ='1' '1'; ='2' '2'; ='3' '3'; | 
+11446 string '9', set, static, :  '1';  '2';  '3'; | 
+11487 string '9', byval, $o, : =''9'' '9'; =''9'' '9'; =''9'' '9'; | 
+11528 string '9', empty, static, ref once: =false '9'; =false '9'; =false '9'; | 
+11569 string '9', [] =, A::$p, ref: Error [] operator not supported for strings '9'; Error [] operator not supported for strings '9'; Error [] operator not supported for strings '9'; | 
+11610 string '9', [1] .=, static, other class: !Reference with value of type string held by property A284::$p of type string is not compatible with property C284::$z of type array|int|null Error Cannot use assign-op operators with string offsets '9'; Error Cannot use assign-op operators with string offsets '9'; Error Cannot use assign-op operators with string offsets '9'; | 
+11651 string '9', ["k"][] =, A::$p, typed ref: TypeError Cannot access offset of type string on string '9'; TypeError Cannot access offset of type string on string '9'; TypeError Cannot access offset of type string on string '9'; | 
+11692 string '9', unset [0], child, : Error Cannot unset string offsets '9'; Error Cannot unset string offsets '9'; Error Cannot unset string offsets '9'; | 
+11733 string '9', byref [0], self, : Error Cannot create references to/from string offsets '9'; Error Cannot create references to/from string offsets '9'; Error Cannot create references to/from string offsets '9'; | 
+11774 string '9', [0] read, $$n, : ='9' '9'; ='9' '9'; ='9' '9'; | 
+11815 string '9', foreach as, static, ref:  '2';  '3';  '4'; | 
+11856 string '9', ->x =, A::$p, : Error Attempt to assign property "x" on string '9'; Error Attempt to assign property "x" on string '9'; Error Attempt to assign property "x" on string '9'; | 
+11897 string '9', ->l[] =, static, typed ref: Error Attempt to modify property "l" on string '9'; Error Attempt to modify property "l" on string '9'; Error Attempt to modify property "l" on string '9'; | 
+11938 string '9', closure, A::$p, ref once: ='9' '10'; ='10' '11'; ='11' '12'; | 
+11979 ?string null, @++, parent, :  '1';  '2';  '3'; | 
+12020 ?string null, += 1, A::$p, other class: TypeError Cannot assign int to reference held by property A294::$p of type ?string and property C294::$z of type array|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign int to reference held by property A294::$p of type ?string and property C294::$z of type array|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign int to reference held by property A294::$p of type ?string and property C294::$z of type array|int|null, as this would result in an inconsistent type conversion null; | 
+12061 ?string null, -= $i, $c, :  '-1';  '-3';  '-6'; | 
+12102 ?string null, .= $i, static, : ='1' '1'; ='12' '12'; ='123' '123'; | 
+12143 ?string null, /= 2, $o, :  '0';  '0';  '0'; | 
+12184 ?string null, **= 2, static, ref once:  '0';  '0';  '0'; | 
+12225 ?string null, .= object, A::$p, ref: ~t  'St'; ~t  'StSt'; ~t  'StStSt'; | 
+12266 ?string null, += undefined, static, other class: [Undefined variable $undefined] TypeError Cannot assign int to reference held by property A300::$p of type ?string and property C300::$z of type array|int|null, as this would result in an inconsistent type conversion null; [Undefined variable $undefined] TypeError Cannot assign int to reference held by property A300::$p of type ?string and property C300::$z of type array|int|null, as this would result in an inconsistent type conversion null; [Undefined variable $undefined] TypeError Cannot assign int to reference held by property A300::$p of type ?string and property C300::$z of type array|int|null, as this would result in an inconsistent type conversion null; | 
+12307 ?string null, = string, A::$p, typed ref:  's1';  's2';  's3'; | 
+12348 ?string null, = array, child, : TypeError Cannot assign array to property A302::$p of type ?string null; TypeError Cannot assign array to property A302::$p of type ?string null; TypeError Cannot assign array to property A302::$p of type ?string null; | 
+12389 ?string null, = child, self, : ~w1 ='Sw1' 'Sw1'; ~w2 ='Sw2' 'Sw2'; ~w3 ='Sw3' 'Sw3'; | 
+12430 ?string null, = itself, $$n, :  null;  null;  null; | 
+12471 ?string null, = & string, static, ref:  'q5';  'q5';  'q5'; | 
+12512 ?string null, byref, A::$p, :  null;  null;  null; | 
+12553 ?string null, set "y", static, typed ref:  'y';  'y';  'y'; | 
+12594 ?string null, isset, A::$p, ref once: =false null; =false null; =false null; | 
+12635 ?string null, ??, parent, : ='none' null; ='none' null; ='none' null; | 
+12676 ?string null, ["k"] =, A::$p, other class: TypeError Cannot auto-initialize an array inside property A310::$p of type ?string null; TypeError Cannot auto-initialize an array inside property A310::$p of type ?string null; TypeError Cannot auto-initialize an array inside property A310::$p of type ?string null; | 
+12717 ?string null, [0]++, $c, : [Undefined array key 0]  [0:1];  [0:2];  [0:3]; | 
+12758 ?string null, ["s"] ??=, static, : TypeError Cannot auto-initialize an array inside property A312::$p of type ?string null; TypeError Cannot auto-initialize an array inside property A312::$p of type ?string null; TypeError Cannot auto-initialize an array inside property A312::$p of type ?string null; | 
+12799 ?string null, unset ["k"]["n"], $o, :  null;  null;  null; | 
+12840 ?string null, isset [0], static, ref once: =false null; =false null; =false null; | 
+12881 ?string null, list, A::$p, ref: =1 '1'; =1 '2'; =1 '3'; | 
+12922 ?string null, foreach &, static, other class: [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; | 
+12963 ?string null, ->x++, A::$p, typed ref: Error Attempt to increment/decrement property "x" on null null; Error Attempt to increment/decrement property "x" on null null; Error Attempt to increment/decrement property "x" on null null; | 
+13004 ?string null, ->x .=, child, : Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+13045 ?string null, global &, self, : TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A319::$p of type ?string null; TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A319::$p of type ?string null; TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A319::$p of type ?string null; | 
+13086 ?string 'x', --@, $$n, : [Decrement on non-numeric string has no effect and is deprecated] ='x' 'x'; [Decrement on non-numeric string has no effect and is deprecated] ='x' 'x'; [Decrement on non-numeric string has no effect and is deprecated] ='x' 'x'; | 
+13127 ?string 'x', += 1.5, static, ref: TypeError Cannot assign null to reference held by property A321::$p of type ?string 'x'; TypeError Cannot assign null to reference held by property A321::$p of type ?string 'x'; TypeError Cannot assign null to reference held by property A321::$p of type ?string 'x'; | 
+13168 ?string 'x', .= "x", A::$p, :  'xx';  'xxx';  'xxxx'; | 
+13209 ?string 'x', |= 4, static, typed ref: TypeError Cannot assign null to reference held by property A323::$p of type ?string 'x'; TypeError Cannot assign null to reference held by property A323::$p of type ?string 'x'; TypeError Cannot assign null to reference held by property A323::$p of type ?string 'x'; | 
+13250 ?string 'x', <<= 1, A::$p, ref once: TypeError Cannot assign null to reference held by property A324::$p of type ?string 'x'; TypeError Cannot assign null to reference held by property A324::$p of type ?string 'x'; TypeError Cannot assign null to reference held by property A324::$p of type ?string 'x'; | 
+13291 ?string 'x', += [..], parent, : TypeError Unsupported operand types: string + array 'x'; TypeError Unsupported operand types: string + array 'x'; TypeError Unsupported operand types: string + array 'x'; | 
+13332 ?string 'x', ??=, A::$p, other class: !Cannot assign string to property C326::$z of type array|int|null ='x' 'x'; ='x' 'x'; ='x' 'x'; | 
+13373 ?string 'x', = int, $c, :  '1';  '2';  '3'; | 
+13414 ?string 'x', = null, static, :  null;  null;  null; | 
+13455 ?string 'x', = float, $o, :  '2';  '2';  '2'; | 
+13496 ?string 'x', = true, static, ref once:  '1';  '1';  '1'; | 
+13537 ?string 'x', = &, A::$p, ref:  '5';  '5';  '5'; | 
+13578 ?string 'x', & =, static, other class: !Cannot assign string to property C332::$z of type array|int|null ='1' '1'; ='2' '2'; ='3' '3'; | 
+13619 ?string 'x', set, A::$p, typed ref: TypeError Cannot assign int to reference held by property A333::$p of type ?string and property H::$z of type string|int|null, as this would result in an inconsistent type conversion 'x'; TypeError Cannot assign int to reference held by property A333::$p of type ?string and property H::$z of type string|int|null, as this would result in an inconsistent type conversion 'x'; TypeError Cannot assign int to reference held by property A333::$p of type ?string and property H::$z of type string|int|null, as this would result in an inconsistent type conversion 'x'; | 
+13660 ?string 'x', byval, child, : =''x'' 'x'; =''x'' 'x'; =''x'' 'x'; | 
+13701 ?string 'x', empty, self, : =false 'x'; =false 'x'; =false 'x'; | 
+13742 ?string 'x', unset, $$n, : Error Attempt to unset static property A336::$p 'x'; Error Attempt to unset static property A336::$p 'x'; Error Attempt to unset static property A336::$p 'x'; | 
+13783 ?string 'x', [1] .=, static, ref: Error Cannot use assign-op operators with string offsets 'x'; Error Cannot use assign-op operators with string offsets 'x'; Error Cannot use assign-op operators with string offsets 'x'; | 
+13824 ?string 'x', ["k"][] =, A::$p, : TypeError Cannot access offset of type string on string 'x'; TypeError Cannot access offset of type string on string 'x'; TypeError Cannot access offset of type string on string 'x'; | 
+13865 ?string 'x', unset [0], static, typed ref: Error Cannot unset string offsets 'x'; Error Cannot unset string offsets 'x'; Error Cannot unset string offsets 'x'; | 
+13906 ?string 'x', byref [0], A::$p, ref once: Error Cannot create references to/from string offsets 'x'; Error Cannot create references to/from string offsets 'x'; Error Cannot create references to/from string offsets 'x'; | 
+13947 ?string 'x', [0] read, parent, : ='x' 'x'; ='x' 'x'; ='x' 'x'; | 
+13988 ?string 'x', foreach as, A::$p, other class: !Cannot assign string to property C342::$z of type array|int|null  '2';  '3';  '4'; | 
+14029 ?string 'x', foreach, $c, : [foreach() argument must be of type array|object, string given] =0 'x'; [foreach() argument must be of type array|object, string given] =0 'x'; [foreach() argument must be of type array|object, string given] =0 'x'; | 
+14070 ?string 'x', ->l[] =, static, : Error Attempt to modify property "l" on string 'x'; Error Attempt to modify property "l" on string 'x'; Error Attempt to modify property "l" on string 'x'; | 
+14111 ?string 'x', unset ->x, $o, :  'x';  'x';  'x'; | 
+14152 bool false, @++, static, ref once: [Increment on type bool has no effect, this will change in the next major version of PHP]  false; [Increment on type bool has no effect, this will change in the next major version of PHP]  false; [Increment on type bool has no effect, this will change in the next major version of PHP]  false; | 
+14193 bool false, += 1, A::$p, ref:  true;  true;  true; | 
+14234 bool false, -= $i, static, other class: !Reference with value of type bool held by property A348::$p of type bool is not compatible with property C348::$z of type array|int|null  true;  true;  true; | 
+14275 bool false, .= $i, A::$p, typed ref: !Reference with value of type bool held by property A349::$p of type bool is not compatible with property H::$z of type string|int|null =true true; =true true; =true true; | 
+14316 bool false, /= 2, child, :  false;  false;  false; | 
+14357 bool false, **= 2, self, :  false;  false;  false; | 
+14398 bool false, += "2", $$n, :  true;  true;  true; | 
+14439 bool false, += undefined, static, ref: [Undefined variable $undefined]  false; [Undefined variable $undefined]  false; [Undefined variable $undefined]  false; | 
+14480 bool false, = string, A::$p, :  true;  true;  true; | 
+14521 bool false, = array, static, typed ref: !Reference with value of type bool held by property A355::$p of type bool is not compatible with property H::$z of type string|int|null TypeError Cannot assign array to property A355::$p of type bool false; TypeError Cannot assign array to property A355::$p of type bool false; TypeError Cannot assign array to property A355::$p of type bool false; | 
+14562 bool false, = child, A::$p, ref once: ~w1 TypeError Cannot assign W to property A356::$p of type bool false; ~w2 TypeError Cannot assign W to property A356::$p of type bool false; ~w3 TypeError Cannot assign W to property A356::$p of type bool false; | 
+14603 bool false, = itself, parent, :  false;  false;  false; | 
+14644 bool false, = & string, A::$p, other class: !Reference with value of type bool held by property A358::$p of type bool is not compatible with property C358::$z of type array|int|null  true;  true;  true; | 
+14685 bool false, & "x", $c, : =true true; =true true; =true true; | 
+14726 bool false, set "y", static, :  true;  true;  true; | 
+14767 bool false, read, $o, : =false false; =false false; =false false; | 
+14808 bool false, ??, static, ref once: =false false; =false false; =false false; | 
+14849 bool false, ["k"] =, A::$p, ref: TypeError Cannot auto-initialize an array inside property A363::$p of type bool false; TypeError Cannot auto-initialize an array inside property A363::$p of type bool false; TypeError Cannot auto-initialize an array inside property A363::$p of type bool false; | 
+14890 bool false, [0]++, static, other class: !Reference with value of type bool held by property A364::$p of type bool is not compatible with property C364::$z of type array|int|null TypeError Cannot auto-initialize an array inside a reference held by property A364::$p of type bool false; TypeError Cannot auto-initialize an array inside a reference held by property A364::$p of type bool false; TypeError Cannot auto-initialize an array inside a reference held by property A364::$p of type bool false; | 
+14931 bool false, ["s"] ??=, A::$p, typed ref: !Reference with value of type bool held by property A365::$p of type bool is not compatible with property H::$z of type string|int|null TypeError Cannot auto-initialize an array inside property A365::$p of type bool false; TypeError Cannot auto-initialize an array inside property A365::$p of type bool false; TypeError Cannot auto-initialize an array inside property A365::$p of type bool false; | 
+14972 bool false, unset ["k"]["n"], child, : [Automatic conversion of false to array is deprecated]  false; [Automatic conversion of false to array is deprecated]  false; [Automatic conversion of false to array is deprecated]  false; | 
+15013 bool false, isset [0], self, : =false false; =false false; =false false; | 
+15054 bool false, ["n"]["m"] ??, $$n, : =1 false; =1 false; =1 false; | 
+15095 bool false, foreach &, static, ref: [foreach() argument must be of type array|object, false given]  false; [foreach() argument must be of type array|object, false given]  false; [foreach() argument must be of type array|object, false given]  false; | 
+15136 bool false, ->x++, A::$p, : Error Attempt to increment/decrement property "x" on false false; Error Attempt to increment/decrement property "x" on false false; Error Attempt to increment/decrement property "x" on false false; | 
+15177 bool false, ->x .=, static, typed ref: !Reference with value of type bool held by property A371::$p of type bool is not compatible with property H::$z of type string|int|null Error Attempt to assign property "x" on false false; Error Attempt to assign property "x" on false false; Error Attempt to assign property "x" on false false; | 
+15218 bool false, global &, A::$p, ref once: TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A372::$p of type bool false; TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A372::$p of type bool false; TypeError Reference with value of type int held by property A160::$p of type int is not compatible with property A372::$p of type bool false; | 
+15259 bool true, --@, parent, : [Decrement on type bool has no effect, this will change in the next major version of PHP] =true true; [Decrement on type bool has no effect, this will change in the next major version of PHP] =true true; [Decrement on type bool has no effect, this will change in the next major version of PHP] =true true; | 
+15300 bool true, += 1.5, A::$p, other class: !Reference with value of type bool held by property A374::$p of type bool is not compatible with property C374::$z of type array|int|null =true true; =true true; =true true; | 
+15341 bool true, *= 3, $c, : =true true; =true true; =true true; | 
+15382 bool true, |= 4, static, :  true;  true;  true; | 
+15423 bool true, %= 4, $o, : =true true; =true true; =true true; | 
+15464 bool true, += [..], static, ref once: TypeError Cannot assign null to reference held by property A378::$p of type bool true; TypeError Cannot assign null to reference held by property A378::$p of type bool true; TypeError Cannot assign null to reference held by property A378::$p of type bool true; | 
+15505 bool true, ??=, A::$p, ref: =true true; =true true; =true true; | 
+15546 bool true, = int, static, other class: !Reference with value of type bool held by property A380::$p of type bool is not compatible with property C380::$z of type array|int|null  true;  true;  true; | 
+15587 bool true, = null, A::$p, typed ref: !Reference with value of type bool held by property A381::$p of type bool is not compatible with property H::$z of type string|int|null TypeError Cannot assign null to property A381::$p of type bool true; TypeError Cannot assign null to property A381::$p of type bool true; TypeError Cannot assign null to property A381::$p of type bool true; | 
+15628 bool true, = float, child, :  true;  true;  true; | 
+15669 bool true, = true, self, :  true;  true;  true; | 
+15710 bool true, = undefined, $$n, : [Undefined variable $undefined] TypeError Cannot assign null to property A384::$p of type bool true; [Undefined variable $undefined] TypeError Cannot assign null to property A384::$p of type bool true; [Undefined variable $undefined] TypeError Cannot assign null to property A384::$p of type bool true; | 
+15751 bool true, & =, static, ref: =true true; =true true; =true true; | 
+15792 bool true, set, A::$p, :  true;  true;  true; | 
+15833 bool true, byval, static, typed ref: !Reference with value of type bool held by property A387::$p of type bool is not compatible with property H::$z of type string|int|null ='true' true; ='true' true; ='true' true; | 
+15874 bool true, empty, A::$p, ref once: =false true; =false true; =false true; | 
+15915 bool true, unset, parent, : Error Attempt to unset static property A389::$p true; Error Attempt to unset static property A389::$p true; Error Attempt to unset static property A389::$p true; | 
+15956 bool true, [1] .=, A::$p, other class: !Reference with value of type bool held by property A390::$p of type bool is not compatible with property C390::$z of type array|int|null Error Cannot use a scalar value as an array true; Error Cannot use a scalar value as an array true; Error Cannot use a scalar value as an array true; | 
+15997 bool true, ["k"]["n"] =, $c, : Error Cannot use a scalar value as an array true; Error Cannot use a scalar value as an array true; Error Cannot use a scalar value as an array true; | 
+16038 bool true, unset [0], static, : Error Cannot unset offset in a non-array variable true; Error Cannot unset offset in a non-array variable true; Error Cannot unset offset in a non-array variable true; | 
+16079 bool true, & [0], $o, : Error Cannot use a scalar value as an array true; Error Cannot use a scalar value as an array true; Error Cannot use a scalar value as an array true; | 
+16120 bool true, [0] read, static, ref once: [Trying to access array offset on true] =null true; [Trying to access array offset on true] =null true; [Trying to access array offset on true] =null true; | 
+16161 bool true, foreach as, A::$p, ref:  true;  true;  true; | 
+16202 bool true, foreach, static, other class: !Reference with value of type bool held by property A396::$p of type bool is not compatible with property C396::$z of type array|int|null [foreach() argument must be of type array|object, true given] =0 true; [foreach() argument must be of type array|object, true given] =0 true; [foreach() argument must be of type array|object, true given] =0 true; | 
+16243 bool true, ->l[] =, A::$p, typed ref: !Reference with value of type bool held by property A397::$p of type bool is not compatible with property H::$z of type string|int|null Error Attempt to modify property "l" on true true; Error Attempt to modify property "l" on true true; Error Attempt to modify property "l" on true true; | 
+16284 bool true, unset ->x, child, :  true;  true;  true; | 
+16325 array [1, 2], @++, self, : TypeError Cannot increment array [0:1,1:2]; TypeError Cannot increment array [0:1,1:2]; TypeError Cannot increment array [0:1,1:2]; | 
+16366 array [1, 2], @--, $$n, : TypeError Cannot decrement array [0:1,1:2]; TypeError Cannot decrement array [0:1,1:2]; TypeError Cannot decrement array [0:1,1:2]; | 
+16407 array [1, 2], -= $i, static, ref: TypeError Cannot assign null to reference held by property A401::$p of type array [0:1,1:2]; TypeError Cannot assign null to reference held by property A401::$p of type array [0:1,1:2]; TypeError Cannot assign null to reference held by property A401::$p of type array [0:1,1:2]; | 
+16448 array [1, 2], .= $i, A::$p, : [Array to string conversion] TypeError Cannot assign string to property A402::$p of type array [0:1,1:2]; [Array to string conversion] TypeError Cannot assign string to property A402::$p of type array [0:1,1:2]; [Array to string conversion] TypeError Cannot assign string to property A402::$p of type array [0:1,1:2]; | 
+16489 array [1, 2], /= 2, static, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Cannot assign null to reference held by property A403::$p of type array [0:1,1:2]; TypeError Cannot assign null to reference held by property A403::$p of type array [0:1,1:2]; TypeError Cannot assign null to reference held by property A403::$p of type array [0:1,1:2]; | 
+16530 array [1, 2], **= 2, A::$p, ref once: TypeError Cannot assign null to reference held by property A404::$p of type array [0:1,1:2]; TypeError Cannot assign null to reference held by property A404::$p of type array [0:1,1:2]; TypeError Cannot assign null to reference held by property A404::$p of type array [0:1,1:2]; | 
+16571 array [1, 2], += "2", parent, : TypeError Unsupported operand types: array + string [0:1,1:2]; TypeError Unsupported operand types: array + string [0:1,1:2]; TypeError Unsupported operand types: array + string [0:1,1:2]; | 
+16612 array [1, 2], += undefined, A::$p, other class: [Undefined variable $undefined] TypeError Cannot assign null to reference held by property A406::$p of type array [0:1,1:2]; [Undefined variable $undefined] TypeError Cannot assign null to reference held by property A406::$p of type array [0:1,1:2]; [Undefined variable $undefined] TypeError Cannot assign null to reference held by property A406::$p of type array [0:1,1:2]; | 
+16653 array [1, 2], = "7", $c, : TypeError Cannot assign string to property A407::$p of type array [0:1,1:2]; TypeError Cannot assign string to property A407::$p of type array [0:1,1:2]; TypeError Cannot assign string to property A407::$p of type array [0:1,1:2]; | 
+16694 array [1, 2], = array, static, :  [0:1];  [0:2];  [0:3]; | 
+16735 array [1, 2], = object, $o, : ~o1 TypeError Cannot assign V to property A409::$p of type array [0:1,1:2]; ~o2 TypeError Cannot assign V to property A409::$p of type array [0:1,1:2]; ~o3 TypeError Cannot assign V to property A409::$p of type array [0:1,1:2]; | 
+16776 array [1, 2], = itself, static, ref once:  [0:1,1:2];  [0:1,1:2];  [0:1,1:2]; | 
+16817 array [1, 2], = & string, A::$p, ref: TypeError Cannot assign string to property A411::$p of type array [0:1,1:2]; TypeError Cannot assign string to property A411::$p of type array [0:1,1:2]; TypeError Cannot assign string to property A411::$p of type array [0:1,1:2]; | 
+16858 array [1, 2], & "x", static, other class: TypeError Cannot assign string to reference held by property A412::$p of type array [0:1,1:2]; TypeError Cannot assign string to reference held by property A412::$p of type array [0:1,1:2]; TypeError Cannot assign string to reference held by property A412::$p of type array [0:1,1:2]; | 
+16899 array [1, 2], set "y", A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Cannot assign string to reference held by property A413::$p of type array [0:1,1:2]; TypeError Cannot assign string to reference held by property A413::$p of type array [0:1,1:2]; TypeError Cannot assign string to reference held by property A413::$p of type array [0:1,1:2]; | 
+16940 array [1, 2], read, child, : =[0:1,1:2] [0:1,1:2]; =[0:1,1:2] [0:1,1:2]; =[0:1,1:2] [0:1,1:2]; | 
+16981 array [1, 2], ??, self, : =[0:1,1:2] [0:1,1:2]; =[0:1,1:2] [0:1,1:2]; =[0:1,1:2] [0:1,1:2]; | 
+17022 array [1, 2], [] =, $$n, :  [0:1,1:2,2:1];  [0:1,1:2,2:1,3:2];  [0:1,1:2,2:1,3:2,4:3]; | 
+17063 array [1, 2], [0]++, static, ref:  [0:2,1:2];  [0:3,1:2];  [0:4,1:2]; | 
+17104 array [1, 2], ["s"] ??=, A::$p, :  [0:1,1:2,s:8];  [0:1,1:2,s:8];  [0:1,1:2,s:8]; | 
+17145 array [1, 2], unset ["k"]["n"], static, typed ref: !Cannot assign array to property H::$z of type string|int|null  [0:1,1:2];  [0:1,1:2];  [0:1,1:2]; | 
+17186 array [1, 2], isset [0], A::$p, ref once: =true [0:1,1:2]; =true [0:1,1:2]; =true [0:1,1:2]; | 
+17227 array [1, 2], ["n"]["m"] ??, parent, : =1 [0:1,1:2]; =1 [0:1,1:2]; =1 [0:1,1:2]; | 
+17268 array [1, 2], foreach &, A::$p, other class:  [0:1,1:1];  [0:2,1:2];  [0:3,1:3]; | 
+17309 array [1, 2], ->x =, $c, : Error Attempt to assign property "x" on array [0:1,1:2]; Error Attempt to assign property "x" on array [0:1,1:2]; Error Attempt to assign property "x" on array [0:1,1:2]; | 
+17350 array [1, 2], ->x .=, static, : Error Attempt to assign property "x" on array [0:1,1:2]; Error Attempt to assign property "x" on array [0:1,1:2]; Error Attempt to assign property "x" on array [0:1,1:2]; | 
+17391 array [1, 2], closure, $o, : [Undefined variable $o] Error Class name must be a valid object or a string [0:1,1:2]; [Undefined variable $o] Error Class name must be a valid object or a string [0:1,1:2]; [Undefined variable $o] Error Class name must be a valid object or a string [0:1,1:2]; | 
+17432 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], --@, static, ref once: TypeError Cannot decrement array [k:[n:1],s:'q',3:3]; TypeError Cannot decrement array [k:[n:1],s:'q',3:3]; TypeError Cannot decrement array [k:[n:1],s:'q',3:3]; | 
+17473 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], += 1.5, A::$p, ref: TypeError Cannot assign null to reference held by property A427::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to reference held by property A427::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to reference held by property A427::$p of type array [k:[n:1],s:'q',3:3]; | 
+17514 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], *= 3, static, other class: TypeError Cannot assign null to reference held by property A428::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to reference held by property A428::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to reference held by property A428::$p of type array [k:[n:1],s:'q',3:3]; | 
+17555 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], |= 4, A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Cannot assign null to reference held by property A429::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to reference held by property A429::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to reference held by property A429::$p of type array [k:[n:1],s:'q',3:3]; | 
+17596 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], %= 4, child, : TypeError Unsupported operand types: array % int [k:[n:1],s:'q',3:3]; TypeError Unsupported operand types: array % int [k:[n:1],s:'q',3:3]; TypeError Unsupported operand types: array % int [k:[n:1],s:'q',3:3]; | 
+17637 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], += [..], self, :  [k:[n:1],s:'q',3:3,5:5];  [k:[n:1],s:'q',3:3,5:5];  [k:[n:1],s:'q',3:3,5:5]; | 
+17678 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], .= object, $$n, : [Array to string conversion] ~t TypeError Cannot assign string to property A432::$p of type array [k:[n:1],s:'q',3:3]; [Array to string conversion] ~t TypeError Cannot assign string to property A432::$p of type array [k:[n:1],s:'q',3:3]; [Array to string conversion] ~t TypeError Cannot assign string to property A432::$p of type array [k:[n:1],s:'q',3:3]; | 
+17719 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], = int, static, ref: TypeError Cannot assign int to property A433::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign int to property A433::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign int to property A433::$p of type array [k:[n:1],s:'q',3:3]; | 
+17760 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], = null, A::$p, : TypeError Cannot assign null to property A434::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to property A434::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign null to property A434::$p of type array [k:[n:1],s:'q',3:3]; | 
+17801 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], = float, static, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Cannot assign float to property A435::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign float to property A435::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign float to property A435::$p of type array [k:[n:1],s:'q',3:3]; | 
+17842 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], = true, A::$p, ref once: TypeError Cannot assign true to property A436::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign true to property A436::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign true to property A436::$p of type array [k:[n:1],s:'q',3:3]; | 
+17883 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], = undefined, parent, : [Undefined variable $undefined] TypeError Cannot assign null to property A437::$p of type array [k:[n:1],s:'q',3:3]; [Undefined variable $undefined] TypeError Cannot assign null to property A437::$p of type array [k:[n:1],s:'q',3:3]; [Undefined variable $undefined] TypeError Cannot assign null to property A437::$p of type array [k:[n:1],s:'q',3:3]; | 
+17924 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], & =, A::$p, other class: TypeError Cannot assign int to reference held by property A438::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign int to reference held by property A438::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign int to reference held by property A438::$p of type array [k:[n:1],s:'q',3:3]; | 
+17965 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], byref, $c, :  [k:[n:1],s:'q',3:3];  [k:[n:1],s:'q',3:3];  [k:[n:1],s:'q',3:3]; | 
+18006 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], byval, static, : ='[k:[n:1],s:'q',3:3]' [k:[n:1],s:'q',3:3]; ='[k:[n:1],s:'q',3:3]' [k:[n:1],s:'q',3:3]; ='[k:[n:1],s:'q',3:3]' [k:[n:1],s:'q',3:3]; | 
+18047 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], isset, $o, : =true [k:[n:1],s:'q',3:3]; =true [k:[n:1],s:'q',3:3]; =true [k:[n:1],s:'q',3:3]; | 
+18088 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], unset, static, ref once: Error Attempt to unset static property A442::$p [k:[n:1],s:'q',3:3]; Error Attempt to unset static property A442::$p [k:[n:1],s:'q',3:3]; Error Attempt to unset static property A442::$p [k:[n:1],s:'q',3:3]; | 
+18129 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], [1] .=, A::$p, ref: [Undefined array key 1]  [k:[n:1],s:'q',3:3,1:'z'];  [k:[n:1],s:'q',3:3,1:'zz'];  [k:[n:1],s:'q',3:3,1:'zzz']; | 
+18170 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], ["k"]["n"] =, static, other class:  [k:[n:1],s:'q',3:3];  [k:[n:2],s:'q',3:3];  [k:[n:3],s:'q',3:3]; | 
+18211 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], unset [0], A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null  [k:[n:1],s:'q',3:3];  [k:[n:1],s:'q',3:3];  [k:[n:1],s:'q',3:3]; | 
+18252 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], & [0], child, : =1 [k:[n:1],s:'q',3:3,0:1]; =2 [k:[n:1],s:'q',3:3,0:2]; =3 [k:[n:1],s:'q',3:3,0:3]; | 
+18293 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], [0] read, self, : [Undefined array key 0] =null [k:[n:1],s:'q',3:3]; [Undefined array key 0] =null [k:[n:1],s:'q',3:3]; [Undefined array key 0] =null [k:[n:1],s:'q',3:3]; | 
+18334 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], list, $$n, : TypeError Cannot assign int to property A448::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign int to property A448::$p of type array [k:[n:1],s:'q',3:3]; TypeError Cannot assign int to property A448::$p of type array [k:[n:1],s:'q',3:3]; | 
+18375 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], foreach, static, ref: ='0[n:1]'q'3' [k:[n:1],s:'q',3:3]; ='0[n:1]'q'3' [k:[n:1],s:'q',3:3]; ='0[n:1]'q'3' [k:[n:1],s:'q',3:3]; | 
+18416 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], ->l[] =, A::$p, : Error Attempt to modify property "l" on array [k:[n:1],s:'q',3:3]; Error Attempt to modify property "l" on array [k:[n:1],s:'q',3:3]; Error Attempt to modify property "l" on array [k:[n:1],s:'q',3:3]; | 
+18457 array ['k' => ['n' => 1], 's' => 'q', 3 => 3], unset ->x, static, typed ref: !Cannot assign array to property H::$z of type string|int|null  [k:[n:1],s:'q',3:3];  [k:[n:1],s:'q',3:3];  [k:[n:1],s:'q',3:3]; | 
+18498 ?array null, @++, A::$p, ref once: TypeError Cannot assign int to reference held by property A452::$p of type ?array null; TypeError Cannot assign int to reference held by property A452::$p of type ?array null; TypeError Cannot assign int to reference held by property A452::$p of type ?array null; | 
+18539 ?array null, @--, parent, : [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; | 
+18580 ?array null, -= $i, A::$p, other class: TypeError Cannot assign int to reference held by property A454::$p of type ?array null; TypeError Cannot assign int to reference held by property A454::$p of type ?array null; TypeError Cannot assign int to reference held by property A454::$p of type ?array null; | 
+18621 ?array null, .= "x", $c, : TypeError Cannot assign string to property A455::$p of type ?array null; TypeError Cannot assign string to property A455::$p of type ?array null; TypeError Cannot assign string to property A455::$p of type ?array null; | 
+18662 ?array null, /= 2, static, : TypeError Cannot assign int to property A456::$p of type ?array null; TypeError Cannot assign int to property A456::$p of type ?array null; TypeError Cannot assign int to property A456::$p of type ?array null; | 
+18703 ?array null, <<= 1, $o, : TypeError Cannot assign int to property A457::$p of type ?array null; TypeError Cannot assign int to property A457::$p of type ?array null; TypeError Cannot assign int to property A457::$p of type ?array null; | 
+18744 ?array null, += "2", static, ref once: TypeError Cannot assign int to reference held by property A458::$p of type ?array null; TypeError Cannot assign int to reference held by property A458::$p of type ?array null; TypeError Cannot assign int to reference held by property A458::$p of type ?array null; | 
+18785 ?array null, += undefined, A::$p, ref: [Undefined variable $undefined] TypeError Cannot assign int to reference held by property A459::$p of type ?array null; [Undefined variable $undefined] TypeError Cannot assign int to reference held by property A459::$p of type ?array null; [Undefined variable $undefined] TypeError Cannot assign int to reference held by property A459::$p of type ?array null; | 
+18826 ?array null, = "7", static, other class: TypeError Cannot assign string to property A460::$p of type ?array null; TypeError Cannot assign string to property A460::$p of type ?array null; TypeError Cannot assign string to property A460::$p of type ?array null; | 
+18867 ?array null, = array, A::$p, typed ref: TypeError Cannot assign array to reference held by property A461::$p of type ?array and property H::$z of type string|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign array to reference held by property A461::$p of type ?array and property H::$z of type string|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign array to reference held by property A461::$p of type ?array and property H::$z of type string|int|null, as this would result in an inconsistent type conversion null; | 
+18908 ?array null, = object, child, : ~o1 TypeError Cannot assign V to property A462::$p of type ?array null; ~o2 TypeError Cannot assign V to property A462::$p of type ?array null; ~o3 TypeError Cannot assign V to property A462::$p of type ?array null; | 
+18949 ?array null, = itself, self, :  null;  null;  null; | 
+18990 ?array null, = &, $$n, : TypeError Cannot assign int to property A464::$p of type ?array null; TypeError Cannot assign int to property A464::$p of type ?array null; TypeError Cannot assign int to property A464::$p of type ?array null; | 
+19031 ?array null, & "x", static, ref: TypeError Cannot assign string to reference held by property A465::$p of type ?array null; TypeError Cannot assign string to reference held by property A465::$p of type ?array null; TypeError Cannot assign string to reference held by property A465::$p of type ?array null; | 
+19072 ?array null, set "y", A::$p, : TypeError Cannot assign string to reference held by property A466::$p of type ?array null; TypeError Cannot assign string to reference held by property A466::$p of type ?array null; TypeError Cannot assign string to reference held by property A466::$p of type ?array null; | 
+19113 ?array null, read, static, typed ref: =null null; =null null; =null null; | 
+19154 ?array null, ??, A::$p, ref once: ='none' null; ='none' null; ='none' null; | 
+19195 ?array null, [] =, parent, :  [0:1];  [0:1,1:2];  [0:1,1:2,2:3]; | 
+19236 ?array null, [0]++, A::$p, other class: [Undefined array key 0]  [0:1];  [0:2];  [0:3]; | 
+19277 ?array null, ["k"][] =, $c, :  [k:[0:1]];  [k:[0:1,1:2]];  [k:[0:1,1:2,2:3]]; | 
+19318 ?array null, unset ["k"]["n"], static, :  null;  null;  null; | 
+19359 ?array null, byref [0], $o, :  [0:null];  [0:null];  [0:null]; | 
+19400 ?array null, ["n"]["m"] ??, static, ref once: =1 null; =1 null; =1 null; | 
+19441 ?array null, foreach &, A::$p, ref: [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; | 
+19482 ?array null, ->x =, static, other class: Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+19523 ?array null, ->x .=, A::$p, typed ref: Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+19564 ?array null, closure, child, : TypeError Cannot assign int to property A478::$p of type ?array null; TypeError Cannot assign int to property A478::$p of type ?array null; TypeError Cannot assign int to property A478::$p of type ?array null; | 
+19605 ?array [1], --@, self, : TypeError Cannot decrement array [0:1]; TypeError Cannot decrement array [0:1]; TypeError Cannot decrement array [0:1]; | 
+19646 ?array [1], += 1, $$n, : TypeError Unsupported operand types: array + int [0:1]; TypeError Unsupported operand types: array + int [0:1]; TypeError Unsupported operand types: array + int [0:1]; | 
+19687 ?array [1], *= 3, static, ref: TypeError Cannot assign null to reference held by property A481::$p of type ?array [0:1]; TypeError Cannot assign null to reference held by property A481::$p of type ?array [0:1]; TypeError Cannot assign null to reference held by property A481::$p of type ?array [0:1]; | 
+19728 ?array [1], |= 4, A::$p, : TypeError Unsupported operand types: array | int [0:1]; TypeError Unsupported operand types: array | int [0:1]; TypeError Unsupported operand types: array | int [0:1]; | 
+19769 ?array [1], %= 4, static, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Cannot assign null to reference held by property A483::$p of type ?array [0:1]; TypeError Cannot assign null to reference held by property A483::$p of type ?array [0:1]; TypeError Cannot assign null to reference held by property A483::$p of type ?array [0:1]; | 
+19810 ?array [1], += [..], A::$p, ref once:  [0:1,5:5];  [0:1,5:5];  [0:1,5:5]; | 
+19851 ?array [1], .= object, parent, : [Array to string conversion] ~t TypeError Cannot assign string to property A485::$p of type ?array [0:1]; [Array to string conversion] ~t TypeError Cannot assign string to property A485::$p of type ?array [0:1]; [Array to string conversion] ~t TypeError Cannot assign string to property A485::$p of type ?array [0:1]; | 
+19892 ?array [1], = int, A::$p, other class: TypeError Cannot assign int to property A486::$p of type ?array [0:1]; TypeError Cannot assign int to property A486::$p of type ?array [0:1]; TypeError Cannot assign int to property A486::$p of type ?array [0:1]; | 
+19933 ?array [1], = string, $c, : TypeError Cannot assign string to property A487::$p of type ?array [0:1]; TypeError Cannot assign string to property A487::$p of type ?array [0:1]; TypeError Cannot assign string to property A487::$p of type ?array [0:1]; | 
+19974 ?array [1], = float, static, : TypeError Cannot assign float to property A488::$p of type ?array [0:1]; TypeError Cannot assign float to property A488::$p of type ?array [0:1]; TypeError Cannot assign float to property A488::$p of type ?array [0:1]; | 
+20015 ?array [1], = child, $o, : ~w1 TypeError Cannot assign W to property A489::$p of type ?array [0:1]; ~w2 TypeError Cannot assign W to property A489::$p of type ?array [0:1]; ~w3 TypeError Cannot assign W to property A489::$p of type ?array [0:1]; | 
+20056 ?array [1], = undefined, static, ref once: [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; | 
+20097 ?array [1], & =, A::$p, ref: TypeError Cannot assign int to reference held by property A491::$p of type ?array [0:1]; TypeError Cannot assign int to reference held by property A491::$p of type ?array [0:1]; TypeError Cannot assign int to reference held by property A491::$p of type ?array [0:1]; | 
+20138 ?array [1], byref, static, other class:  [0:1];  [0:1];  [0:1]; | 
+20179 ?array [1], byval, A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null ='[0:1]' [0:1]; ='[0:1]' [0:1]; ='[0:1]' [0:1]; | 
+20220 ?array [1], isset, child, : =true [0:1]; =true [0:1]; =true [0:1]; | 
+20261 ?array [1], unset, self, : Error Attempt to unset static property BA495::$p [0:1]; Error Attempt to unset static property BA495::$p [0:1]; Error Attempt to unset static property BA495::$p [0:1]; | 
+20302 ?array [1], ["k"] =, $$n, : =1 [0:1,k:1]; =2 [0:1,k:2]; =3 [0:1,k:3]; | 
+20343 ?array [1], ["k"]["n"] =, static, ref:  [0:1,k:[n:1]];  [0:1,k:[n:2]];  [0:1,k:[n:3]]; | 
+20384 ?array [1], unset [0], A::$p, :  [];  [];  []; | 
+20425 ?array [1], & [0], static, typed ref: !Cannot assign array to property H::$z of type string|int|null =1 [0:1]; =2 [0:2]; =3 [0:3]; | 
+20466 ?array [1], [0] read, A::$p, ref once: =1 [0:1]; =1 [0:1]; =1 [0:1]; | 
+20507 ?array [1], list, parent, : TypeError Cannot assign int to property A501::$p of type ?array [0:1]; TypeError Cannot assign int to property A501::$p of type ?array [0:1]; TypeError Cannot assign int to property A501::$p of type ?array [0:1]; | 
+20548 ?array [1], foreach, A::$p, other class: ='01' [0:1]; ='01' [0:1]; ='01' [0:1]; | 
+20589 ?array [1], ->x++, $c, : Error Attempt to increment/decrement property "x" on array [0:1]; Error Attempt to increment/decrement property "x" on array [0:1]; Error Attempt to increment/decrement property "x" on array [0:1]; | 
+20630 ?array [1], unset ->x, static, :  [0:1];  [0:1];  [0:1]; | 
+20671 ?array [1], global &, $o, : TypeError Cannot assign int to property A505::$p of type ?array [0:1]; TypeError Cannot assign int to property A505::$p of type ?array [0:1]; TypeError Cannot assign int to property A505::$p of type ?array [0:1]; | 
+20712 mixed null, @--, static, ref once: [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; | 
+20753 mixed null, -= $i, A::$p, ref:  -1;  -3;  -6; | 
+20794 mixed null, .= "x", static, other class: TypeError Cannot assign string to reference held by property A508::$p of type mixed and property C508::$z of type array|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign string to reference held by property A508::$p of type mixed and property C508::$z of type array|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign string to reference held by property A508::$p of type mixed and property C508::$z of type array|int|null, as this would result in an inconsistent type conversion null; | 
+20835 mixed null, /= 2, A::$p, typed ref:  0;  0;  0; | 
+20876 mixed null, <<= 1, child, :  0;  0;  0; | 
+20917 mixed null, += "2", self, :  2;  4;  6; | 
+20958 mixed null, ??=, $$n, : =6 6; =6 6; =6 6; | 
+20999 mixed null, = "7", static, ref: ='7' '7'; ='7' '7'; ='7' '7'; | 
+21040 mixed null, = array, A::$p, :  [0:1];  [0:2];  [0:3]; | 
+21081 mixed null, = object, static, typed ref: ~o1 TypeError Cannot assign V to reference held by property A515::$p of type mixed and property H::$z of type string|int|null, as this would result in an inconsistent type conversion null; ~o2 TypeError Cannot assign V to reference held by property A515::$p of type mixed and property H::$z of type string|int|null, as this would result in an inconsistent type conversion null; ~o3 TypeError Cannot assign V to reference held by property A515::$p of type mixed and property H::$z of type string|int|null, as this would result in an inconsistent type conversion null; | 
+21122 mixed null, = itself, A::$p, ref once:  null;  null;  null; | 
+21163 mixed null, = &, parent, :  5;  5;  5; | 
+21204 mixed null, & "x", A::$p, other class: TypeError Cannot assign string to reference held by property A518::$p of type mixed and property C518::$z of type array|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign string to reference held by property A518::$p of type mixed and property C518::$z of type array|int|null, as this would result in an inconsistent type conversion null; TypeError Cannot assign string to reference held by property A518::$p of type mixed and property C518::$z of type array|int|null, as this would result in an inconsistent type conversion null; | 
+21245 mixed null, set, $c, :  1;  2;  3; | 
+21286 mixed null, read, static, : =null null; =null null; =null null; | 
+21327 mixed null, empty, $o, : =true null; =true null; =true null; | 
+21368 mixed null, [] =, static, ref once:  [0:1];  [0:1,1:2];  [0:1,1:2,2:3]; | 
+21409 mixed null, [0]++, A::$p, ref: [Undefined array key 0]  [0:1];  [0:2];  [0:3]; | 
+21450 mixed null, ["k"][] =, static, other class:  [k:[0:1]];  [k:[0:1,1:2]];  [k:[0:1,1:2,2:3]]; | 
+21491 mixed null, unset ["k"]["n"], A::$p, typed ref:  null;  null;  null; | 
+21532 mixed null, byref [0], child, :  [0:null];  [0:null];  [0:null]; | 
+21573 mixed null, ["n"]["m"] ??, self, : =1 null; =1 null; =1 null; | 
+21614 mixed null, foreach as, $$n, :  2;  3;  4; | 
+21655 mixed null, ->x =, static, ref: Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+21696 mixed null, ->x .=, A::$p, : Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+21737 mixed null, closure, static, typed ref: =null 1; =1 2; =2 3; | 
+21778 mixed 7, --@, A::$p, ref once: =6 6; =5 5; =4 4; | 
+21819 mixed 7, += 1, parent, :  8;  9;  10; | 
+21860 mixed 7, *= 3, A::$p, other class: =21 21; =63 63; =189 189; | 
+21901 mixed 7, .= $i, $c, : ='71' '71'; ='712' '712'; ='7123' '7123'; | 
+21942 mixed 7, %= 4, static, : =3 3; =3 3; =3 3; | 
+21983 mixed 7, **= 2, $o, :  49;  2401;  5764801; | 
+22024 mixed 7, .= object, static, ref once: ~t  '7St'; ~t  '7StSt'; ~t  '7StStSt'; | 
+22065 mixed 7, = int, A::$p, ref:  1;  2;  3; | 
+22106 mixed 7, = string, static, other class: TypeError Cannot assign string to reference held by property A540::$p of type mixed and property C540::$z of type array|int|null, as this would result in an inconsistent type conversion 7; TypeError Cannot assign string to reference held by property A540::$p of type mixed and property C540::$z of type array|int|null, as this would result in an inconsistent type conversion 7; TypeError Cannot assign string to reference held by property A540::$p of type mixed and property C540::$z of type array|int|null, as this would result in an inconsistent type conversion 7; | 
+22147 mixed 7, = float, A::$p, typed ref: TypeError Cannot assign float to reference held by property A541::$p of type mixed and property H::$z of type string|int|null, as this would result in an inconsistent type conversion 7; TypeError Cannot assign float to reference held by property A541::$p of type mixed and property H::$z of type string|int|null, as this would result in an inconsistent type conversion 7; TypeError Cannot assign float to reference held by property A541::$p of type mixed and property H::$z of type string|int|null, as this would result in an inconsistent type conversion 7; | 
+22188 mixed 7, = child, child, : =Ww11[1] Ww11[1]; ~w1 =Ww21[1] Ww21[1]; ~w2 =Ww31[1] Ww31[1]; | ~w3 
+22229 mixed 7, = undefined, self, : [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; | 
+22270 mixed 7, = & string, $$n, :  'q5';  'q5';  'q5'; | 
+22311 mixed 7, byref, static, ref:  14;  21;  28; | 
+22352 mixed 7, byval, A::$p, : ='7' 7; ='7' 7; ='7' 7; | 
+22393 mixed 7, isset, static, typed ref: =true 7; =true 7; =true 7; | 
+22434 mixed 7, unset, A::$p, ref once: Error Attempt to unset static property A548::$p 7; Error Attempt to unset static property A548::$p 7; Error Attempt to unset static property A548::$p 7; | 
+22475 mixed 7, ["k"] =, parent, : Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; | 
+22516 mixed 7, ["k"]["n"] =, A::$p, other class: Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; | 
+22557 mixed 7, ["s"] ??=, $c, : Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; | 
+22598 mixed 7, & [0], static, : Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; Error Cannot use a scalar value as an array 7; | 
+22639 mixed 7, isset [0], $o, : =false 7; =false 7; =false 7; | 
+22680 mixed 7, list, static, ref once: =1 1; =1 2; =1 3; | 
+22721 mixed 7, foreach, A::$p, ref: [foreach() argument must be of type array|object, int given] =0 7; [foreach() argument must be of type array|object, int given] =0 7; [foreach() argument must be of type array|object, int given] =0 7; | 
+22762 mixed 7, ->x++, static, other class: Error Attempt to increment/decrement property "x" on int 7; Error Attempt to increment/decrement property "x" on int 7; Error Attempt to increment/decrement property "x" on int 7; | 
+22803 mixed 7, unset ->x, A::$p, typed ref:  7;  7;  7; | 
+22844 mixed 7, global &, child, :  4;  4;  4; | 
+22885 mixed [3], @--, self, : TypeError Cannot decrement array [0:3]; TypeError Cannot decrement array [0:3]; TypeError Cannot decrement array [0:3]; | 
+22926 mixed [3], += 1.5, $$n, : TypeError Unsupported operand types: array + float 0; =f1.5 f1.5; =f3 f3; | 
+22967 mixed [3], .= "x", static, ref: [Array to string conversion]  'Arrayx';  'Arrayxx';  'Arrayxxx'; | 
+23008 mixed [3], /= 2, A::$p, : TypeError Unsupported operand types: array / int 0;  0;  0; | 
+23049 mixed [3], <<= 1, static, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Unsupported operand types: array << int 0;  0;  0; | 
+23090 mixed [3], += "2", A::$p, ref once: TypeError Unsupported operand types: array + string 0;  2;  4; | 
+23131 mixed [3], ??=, parent, : =[0:3] [0:3]; =[0:3] [0:3]; =[0:3] [0:3]; | 
+23172 mixed [3], = "7", A::$p, other class: TypeError Cannot assign string to reference held by property A566::$p of type mixed and property C566::$z of type array|int|null, as this would result in an inconsistent type conversion [0:3]; TypeError Cannot assign string to reference held by property A566::$p of type mixed and property C566::$z of type array|int|null, as this would result in an inconsistent type conversion [0:3]; TypeError Cannot assign string to reference held by property A566::$p of type mixed and property C566::$z of type array|int|null, as this would result in an inconsistent type conversion [0:3]; | 
+23213 mixed [3], = null, $c, :  null;  null;  null; | 
+23254 mixed [3], = object, static, :  Vo11[1]; ~o1  Vo21[1]; ~o2  Vo31[1]; | ~o3 
+23295 mixed [3], = true, $o, :  true;  true;  true; | 
+23336 mixed [3], = &, static, ref once:  5;  5;  5; | 
+23377 mixed [3], & "x", A::$p, ref: ='x' 'x'; ='x' 'x'; ='x' 'x'; | 
+23418 mixed [3], set, static, other class:  1;  2;  3; | 
+23459 mixed [3], read, A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null =[0:3] [0:3]; =[0:3] [0:3]; =[0:3] [0:3]; | 
+23500 mixed [3], empty, child, : =false [0:3]; =false [0:3]; =false [0:3]; | 
+23541 mixed [3], [] =, self, :  [0:3,1:1];  [0:3,1:1,2:2];  [0:3,1:1,2:2,3:3]; | 
+23582 mixed [3], [1] .=, $$n, : [Undefined array key 1]  [0:3,1:'z'];  [0:3,1:'zz'];  [0:3,1:'zzz']; | 
+23623 mixed [3], ["k"][] =, static, ref:  [0:3,k:[0:1]];  [0:3,k:[0:1,1:2]];  [0:3,k:[0:1,1:2,2:3]]; | 
+23664 mixed [3], unset ["k"]["n"], A::$p, :  [0:3];  [0:3];  [0:3]; | 
+23705 mixed [3], byref [0], static, typed ref: !Cannot assign array to property H::$z of type string|int|null  [0:10];  [0:17];  [0:24]; | 
+23746 mixed [3], ["n"]["m"] ??, A::$p, ref once: =1 [0:3]; =1 [0:3]; =1 [0:3]; | 
+23787 mixed [3], foreach as, parent, :  2;  3;  4; | 
+23828 mixed [3], ->x =, A::$p, other class: Error Attempt to assign property "x" on array [0:3]; Error Attempt to assign property "x" on array [0:3]; Error Attempt to assign property "x" on array [0:3]; | 
+23869 mixed [3], ->l[] =, $c, : Error Attempt to modify property "l" on array [0:3]; Error Attempt to modify property "l" on array [0:3]; Error Attempt to modify property "l" on array [0:3]; | 
+23910 mixed [3], closure, static, : TypeError Cannot increment array [0:3]; TypeError Cannot increment array [0:3]; TypeError Cannot increment array [0:3]; | 
+23951 int|string 1, @++, $o, :  2;  3;  4; | 
+23992 int|string 1, += 1, static, ref once:  2;  3;  4; | 
+24033 int|string 1, *= 3, A::$p, ref: =3 3; =9 9; =27 27; | 
+24074 int|string 1, .= $i, static, other class: TypeError Cannot assign string to reference held by property A588::$p of type string|int and property C588::$z of type array|int|null, as this would result in an inconsistent type conversion 1; TypeError Cannot assign string to reference held by property A588::$p of type string|int and property C588::$z of type array|int|null, as this would result in an inconsistent type conversion 1; TypeError Cannot assign string to reference held by property A588::$p of type string|int and property C588::$z of type array|int|null, as this would result in an inconsistent type conversion 1; | 
+24115 int|string 1, %= 4, A::$p, typed ref: =1 1; =1 1; =1 1; | 
+24156 int|string 1, **= 2, child, :  1;  1;  1; | 
+24197 int|string 1, .= object, self, : ~t  '1St'; ~t  '1StSt'; ~t  '1StStSt'; | 
+24238 int|string 1, += undefined, $$n, : [Undefined variable $undefined]  1; [Undefined variable $undefined]  1; [Undefined variable $undefined]  1; | 
+24279 int|string 1, = string, static, ref:  's1';  's2';  's3'; | 
+24320 int|string 1, = float, A::$p, :  2;  2;  2; | 
+24361 int|string 1, = child, static, typed ref: ~w1 ='Sw1' 'Sw1'; ~w2 ='Sw2' 'Sw2'; ~w3 ='Sw3' 'Sw3'; | 
+24402 int|string 1, = undefined, A::$p, ref once: [Undefined variable $undefined] TypeError Cannot assign null to property A596::$p of type string|int 1; [Undefined variable $undefined] TypeError Cannot assign null to property A596::$p of type string|int 1; [Undefined variable $undefined] TypeError Cannot assign null to property A596::$p of type string|int 1; | 
+24443 int|string 1, = & string, parent, :  'q5';  'q5';  'q5'; | 
+24484 int|string 1, byref, A::$p, other class:  8;  15;  22; | 
+24525 int|string 1, set "y", $c, :  'y';  'y';  'y'; | 
+24566 int|string 1, isset, static, : =true 1; =true 1; =true 1; | 
+24607 int|string 1, ??, $o, : =1 1; =1 1; =1 1; | 
+24648 int|string 1, ["k"] =, static, ref once: Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; | 
+24689 int|string 1, ["k"]["n"] =, A::$p, ref: Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; | 
+24730 int|string 1, ["s"] ??=, static, other class: Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; | 
+24771 int|string 1, & [0], A::$p, typed ref: Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; Error Cannot use a scalar value as an array 1; | 
+24812 int|string 1, isset [0], child, : =false 1; =false 1; =false 1; | 
+24853 int|string 1, list, self, : =1 1; =1 2; =1 3; | 
+24894 int|string 1, foreach &, $$n, : [foreach() argument must be of type array|object, int given]  1; [foreach() argument must be of type array|object, int given]  1; [foreach() argument must be of type array|object, int given]  1; | 
+24935 int|string 1, ->x++, static, ref: Error Attempt to increment/decrement property "x" on int 1; Error Attempt to increment/decrement property "x" on int 1; Error Attempt to increment/decrement property "x" on int 1; | 
+24976 int|string 1, unset ->x, A::$p, :  1;  1;  1; | 
+25017 int|string 1, global &, static, typed ref:  4;  4;  4; | 
+25058 int|string 'z', @--, A::$p, ref once: [Decrement on non-numeric string has no effect and is deprecated] ='z' 'z'; [Decrement on non-numeric string has no effect and is deprecated] ='z' 'z'; [Decrement on non-numeric string has no effect and is deprecated] ='z' 'z'; | 
+25099 int|string 'z', += 1.5, parent, : TypeError Unsupported operand types: string + float 0; [Implicit conversion from float 1.5 to int loses precision] =1 1; [Implicit conversion from float 2.5 to int loses precision] =2 2; | 
+25140 int|string 'z', .= "x", A::$p, other class: !Cannot assign string to property C614::$z of type array|int|null  'zx';  'zxx';  'zxxx'; | 
+25181 int|string 'z', |= 4, $c, : TypeError Unsupported operand types: string | int 0;  4;  4; | 
+25222 int|string 'z', <<= 1, static, : TypeError Unsupported operand types: string << int 0;  0;  0; | 
+25263 int|string 'z', += [..], $o, : TypeError Unsupported operand types: string + array 0; TypeError Unsupported operand types: int + array 0; TypeError Unsupported operand types: int + array 0; | 
+25304 int|string 'z', ??=, static, ref once: ='z' 'z'; ='z' 'z'; ='z' 'z'; | 
+25345 int|string 'z', = "7", A::$p, ref: ='7' '7'; ='7' '7'; ='7' '7'; | 
+25386 int|string 'z', = null, static, other class: !Cannot assign string to property C620::$z of type array|int|null TypeError Cannot assign null to property A620::$p of type string|int 'z'; TypeError Cannot assign null to property A620::$p of type string|int 'z'; TypeError Cannot assign null to property A620::$p of type string|int 'z'; | 
+25427 int|string 'z', = object, A::$p, typed ref: ~o1  'So1'; ~o2  'So2'; ~o3  'So3'; | 
+25468 int|string 'z', = true, child, :  1;  1;  1; | 
+25509 int|string 'z', = &, self, :  5;  5;  5; | 
+25550 int|string 'z', & =, $$n, : =1 1; =2 2; =3 3; | 
+25591 int|string 'z', set, static, ref:  1;  2;  3; | 
+25632 int|string 'z', read, A::$p, : ='z' 'z'; ='z' 'z'; ='z' 'z'; | 
+25673 int|string 'z', empty, static, typed ref: =false 'z'; =false 'z'; =false 'z'; | 
+25714 int|string 'z', [] =, A::$p, ref once: Error [] operator not supported for strings 'z'; Error [] operator not supported for strings 'z'; Error [] operator not supported for strings 'z'; | 
+25755 int|string 'z', [1] .=, parent, : Error Cannot use assign-op operators with string offsets 'z'; Error Cannot use assign-op operators with string offsets 'z'; Error Cannot use assign-op operators with string offsets 'z'; | 
+25796 int|string 'z', ["k"][] =, A::$p, other class: !Cannot assign string to property C630::$z of type array|int|null TypeError Cannot access offset of type string on string 'z'; TypeError Cannot access offset of type string on string 'z'; TypeError Cannot access offset of type string on string 'z'; | 
+25837 int|string 'z', unset [0], $c, : Error Cannot unset string offsets 'z'; Error Cannot unset string offsets 'z'; Error Cannot unset string offsets 'z'; | 
+25878 int|string 'z', byref [0], static, : Error Cannot create references to/from string offsets 'z'; Error Cannot create references to/from string offsets 'z'; Error Cannot create references to/from string offsets 'z'; | 
+25919 int|string 'z', [0] read, $o, : ='z' 'z'; ='z' 'z'; ='z' 'z'; | 
+25960 int|string 'z', foreach as, static, ref once:  2;  3;  4; | 
+26001 int|string 'z', ->x =, A::$p, ref: Error Attempt to assign property "x" on string 'z'; Error Attempt to assign property "x" on string 'z'; Error Attempt to assign property "x" on string 'z'; | 
+26042 int|string 'z', ->l[] =, static, other class: !Cannot assign string to property C636::$z of type array|int|null Error Attempt to modify property "l" on string 'z'; Error Attempt to modify property "l" on string 'z'; Error Attempt to modify property "l" on string 'z'; | 
+26083 int|string 'z', closure, A::$p, typed ref: [Increment on non-numeric string is deprecated, use str_increment() instead] ='z' 'aa'; [Increment on non-numeric string is deprecated, use str_increment() instead] ='aa' 'ab'; [Increment on non-numeric string is deprecated, use str_increment() instead] ='ab' 'ac'; | 
+26124 ?V null, @++, child, : TypeError Cannot assign int to property A638::$p of type ?V null; TypeError Cannot assign int to property A638::$p of type ?V null; TypeError Cannot assign int to property A638::$p of type ?V null; | 
+26165 ?V null, += 1, self, : TypeError Cannot assign int to property A639::$p of type ?V null; TypeError Cannot assign int to property A639::$p of type ?V null; TypeError Cannot assign int to property A639::$p of type ?V null; | 
+26206 ?V null, -= $i, $$n, : TypeError Cannot assign int to property A640::$p of type ?V null; TypeError Cannot assign int to property A640::$p of type ?V null; TypeError Cannot assign int to property A640::$p of type ?V null; | 
+26247 ?V null, .= $i, static, ref: TypeError Cannot assign string to reference held by property A641::$p of type ?V null; TypeError Cannot assign string to reference held by property A641::$p of type ?V null; TypeError Cannot assign string to reference held by property A641::$p of type ?V null; | 
+26288 ?V null, %= 4, A::$p, : TypeError Cannot assign int to property A642::$p of type ?V null; TypeError Cannot assign int to property A642::$p of type ?V null; TypeError Cannot assign int to property A642::$p of type ?V null; | 
+26329 ?V null, **= 2, static, typed ref: TypeError Cannot assign int to reference held by property A643::$p of type ?V null; TypeError Cannot assign int to reference held by property A643::$p of type ?V null; TypeError Cannot assign int to reference held by property A643::$p of type ?V null; | 
+26370 ?V null, .= object, A::$p, ref once: ~t TypeError Cannot assign string to reference held by property A644::$p of type ?V null; ~t TypeError Cannot assign string to reference held by property A644::$p of type ?V null; ~t TypeError Cannot assign string to reference held by property A644::$p of type ?V null; | 
+26411 ?V null, += undefined, parent, : [Undefined variable $undefined] TypeError Cannot assign int to property A645::$p of type ?V null; [Undefined variable $undefined] TypeError Cannot assign int to property A645::$p of type ?V null; [Undefined variable $undefined] TypeError Cannot assign int to property A645::$p of type ?V null; | 
+26452 ?V null, = string, A::$p, other class: TypeError Cannot assign string to property A646::$p of type ?V null; TypeError Cannot assign string to property A646::$p of type ?V null; TypeError Cannot assign string to property A646::$p of type ?V null; | 
+26493 ?V null, = array, $c, : TypeError Cannot assign array to property A647::$p of type ?V null; TypeError Cannot assign array to property A647::$p of type ?V null; TypeError Cannot assign array to property A647::$p of type ?V null; | 
+26534 ?V null, = child, static, : =Ww11[1] Ww11[1]; ~w1 =Ww21[1] Ww21[1]; ~w2 =Ww31[1] Ww31[1]; | ~w3 
+26575 ?V null, = itself, $o, :  null;  null;  null; | 
+26616 ?V null, = & string, static, ref once: TypeError Cannot assign string to property A650::$p of type ?V null; TypeError Cannot assign string to property A650::$p of type ?V null; TypeError Cannot assign string to property A650::$p of type ?V null; | 
+26657 ?V null, byref, A::$p, ref:  null;  null;  null; | 
+26698 ?V null, set "y", static, other class: TypeError Cannot assign string to reference held by property A652::$p of type ?V null; TypeError Cannot assign string to reference held by property A652::$p of type ?V null; TypeError Cannot assign string to reference held by property A652::$p of type ?V null; | 
+26739 ?V null, isset, A::$p, typed ref: =false null; =false null; =false null; | 
+26780 ?V null, ??, child, : ='none' null; ='none' null; ='none' null; | 
+26821 ?V null, ["k"] =, self, : TypeError Cannot auto-initialize an array inside property A655::$p of type ?V null; TypeError Cannot auto-initialize an array inside property A655::$p of type ?V null; TypeError Cannot auto-initialize an array inside property A655::$p of type ?V null; | 
+26862 ?V null, [0]++, $$n, : [Undefined array key 0]  [0:1];  [0:2];  [0:3]; | 
+26903 ?V null, ["s"] ??=, static, ref: TypeError Cannot auto-initialize an array inside property A657::$p of type ?V null; TypeError Cannot auto-initialize an array inside property A657::$p of type ?V null; TypeError Cannot auto-initialize an array inside property A657::$p of type ?V null; | 
+26944 ?V null, & [0], A::$p, : TypeError Cannot auto-initialize an array inside property A658::$p of type ?V null; TypeError Cannot auto-initialize an array inside property A658::$p of type ?V null; TypeError Cannot auto-initialize an array inside property A658::$p of type ?V null; | 
+26985 ?V null, isset [0], static, typed ref: =false null; =false null; =false null; | 
+27026 ?V null, list, A::$p, ref once: TypeError Cannot assign int to property A660::$p of type ?V null; TypeError Cannot assign int to property A660::$p of type ?V null; TypeError Cannot assign int to property A660::$p of type ?V null; | 
+27067 ?V null, foreach &, parent, : [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; [foreach() argument must be of type array|object, null given]  null; | 
+27108 ?V null, ->x++, A::$p, other class: Error Attempt to increment/decrement property "x" on null null; Error Attempt to increment/decrement property "x" on null null; Error Attempt to increment/decrement property "x" on null null; | 
+27149 ?V null, ->x .=, $c, : Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; Error Attempt to assign property "x" on null null; | 
+27190 ?V null, global &, static, : TypeError Cannot assign int to property A664::$p of type ?V null; TypeError Cannot assign int to property A664::$p of type ?V null; TypeError Cannot assign int to property A664::$p of type ?V null; | 
+27231 ?V new V, --@, $o, : TypeError Cannot decrement V Vi1[1]; TypeError Cannot decrement V Vi1[1]; TypeError Cannot decrement V Vi1[1]; | ~i 
+27272 ?V new V, += 1.5, static, ref once: TypeError Cannot assign null to reference held by property A666::$p of type ?V Vi1[1]; TypeError Cannot assign null to reference held by property A666::$p of type ?V Vi1[1]; TypeError Cannot assign null to reference held by property A666::$p of type ?V Vi1[1]; | ~i 
+27313 ?V new V, .= "x", A::$p, ref: TypeError Cannot assign string to reference held by property A667::$p of type ?V Vi1[1]; TypeError Cannot assign string to reference held by property A667::$p of type ?V Vi1[1]; TypeError Cannot assign string to reference held by property A667::$p of type ?V Vi1[1]; | ~i 
+27354 ?V new V, |= 4, static, other class: !Cannot assign V to property C668::$z of type array|int|null TypeError Cannot assign null to reference held by property A668::$p of type ?V Vi1[1]; TypeError Cannot assign null to reference held by property A668::$p of type ?V Vi1[1]; TypeError Cannot assign null to reference held by property A668::$p of type ?V Vi1[1]; | ~i 
+27395 ?V new V, <<= 1, A::$p, typed ref: !Reference with value of type V held by property A669::$p of type ?V is not compatible with property H::$z of type string|int|null TypeError Cannot assign null to reference held by property A669::$p of type ?V Vi1[1]; TypeError Cannot assign null to reference held by property A669::$p of type ?V Vi1[1]; TypeError Cannot assign null to reference held by property A669::$p of type ?V Vi1[1]; | ~i 
+27436 ?V new V, += [..], child, : TypeError Unsupported operand types: V + array Vi1[1]; TypeError Unsupported operand types: V + array Vi1[1]; TypeError Unsupported operand types: V + array Vi1[1]; | ~i 
+27477 ?V new V, ??=, self, : =Vi1[1] Vi1[1]; =Vi1[1] Vi1[1]; =Vi1[1] Vi1[1]; | ~i 
+27518 ?V new V, = int, $$n, : TypeError Cannot assign int to property A672::$p of type ?V Vi1[1]; TypeError Cannot assign int to property A672::$p of type ?V Vi1[1]; TypeError Cannot assign int to property A672::$p of type ?V Vi1[1]; | ~i 
+27559 ?V new V, = null, static, ref: ~i  null;  null;  null; | 
+27600 ?V new V, = object, A::$p, : ~i  Vo11[1]; ~o1  Vo21[1]; ~o2  Vo31[1]; | ~o3 
+27641 ?V new V, = true, static, typed ref: !Reference with value of type V held by property A675::$p of type ?V is not compatible with property H::$z of type string|int|null TypeError Cannot assign true to property A675::$p of type ?V Vi1[1]; TypeError Cannot assign true to property A675::$p of type ?V Vi1[1]; TypeError Cannot assign true to property A675::$p of type ?V Vi1[1]; | ~i 
+27682 ?V new V, = &, A::$p, ref once: TypeError Cannot assign int to property A676::$p of type ?V Vi1[1]; TypeError Cannot assign int to property A676::$p of type ?V Vi1[1]; TypeError Cannot assign int to property A676::$p of type ?V Vi1[1]; | ~i 
+27723 ?V new V, & =, parent, : TypeError Cannot assign int to reference held by property A677::$p of type ?V Vi1[1]; TypeError Cannot assign int to reference held by property A677::$p of type ?V Vi1[1]; TypeError Cannot assign int to reference held by property A677::$p of type ?V Vi1[1]; | ~i 
+27764 ?V new V, set, A::$p, other class: !Cannot assign V to property C678::$z of type array|int|null TypeError Cannot assign int to reference held by property A678::$p of type ?V Vi1[1]; TypeError Cannot assign int to reference held by property A678::$p of type ?V Vi1[1]; TypeError Cannot assign int to reference held by property A678::$p of type ?V Vi1[1]; | ~i 
+27805 ?V new V, byval, $c, : ='Vi1[1]' Vi1[1]; ='Vi1[1]' Vi1[1]; ='Vi1[1]' Vi1[1]; | ~i 
+27846 ?V new V, empty, static, : =false Vi1[1]; =false Vi1[1]; =false Vi1[1]; | ~i 
+27887 ?V new V, unset, $o, : Error Attempt to unset static property BA681::$p Vi1[1]; Error Attempt to unset static property BA681::$p Vi1[1]; Error Attempt to unset static property BA681::$p Vi1[1]; | ~i 
+27928 ?V new V, [1] .=, static, ref once: Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+27969 ?V new V, ["k"][] =, A::$p, ref: Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+28010 ?V new V, unset [0], static, other class: !Cannot assign V to property C684::$z of type array|int|null Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+28051 ?V new V, byref [0], A::$p, typed ref: !Reference with value of type V held by property A685::$p of type ?V is not compatible with property H::$z of type string|int|null Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+28092 ?V new V, [0] read, child, : Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+28133 ?V new V, foreach as, self, : TypeError Cannot assign int to property A687::$p of type ?V Vi1[1]; TypeError Cannot assign int to property A687::$p of type ?V Vi1[1]; TypeError Cannot assign int to property A687::$p of type ?V Vi1[1]; | ~i 
+28174 ?V new V, foreach, $$n, : ='01[0:1]'i'' Vi1[1]; ='01[0:1]'i'' Vi1[1]; ='01[0:1]'i'' Vi1[1]; | ~i 
+28215 ?V new V, ->l[] =, static, ref:  Vi1[1,1];  Vi1[1,1,2];  Vi1[1,1,2,3]; | ~i 
+28256 ?V new V, closure, A::$p, : TypeError Cannot increment V Vi1[1]; TypeError Cannot increment V Vi1[1]; TypeError Cannot increment V Vi1[1]; | ~i 
+28297 V|array new V, @++, static, typed ref: !Reference with value of type V held by property A691::$p of type V|array is not compatible with property H::$z of type string|int|null TypeError Cannot increment V Vi1[1]; TypeError Cannot increment V Vi1[1]; TypeError Cannot increment V Vi1[1]; | ~i 
+28338 V|array new V, += 1, A::$p, ref once: TypeError Cannot assign null to reference held by property A692::$p of type V|array Vi1[1]; TypeError Cannot assign null to reference held by property A692::$p of type V|array Vi1[1]; TypeError Cannot assign null to reference held by property A692::$p of type V|array Vi1[1]; | ~i 
+28379 V|array new V, -= $i, parent, : TypeError Unsupported operand types: V - int Vi1[1]; TypeError Unsupported operand types: V - int Vi1[1]; TypeError Unsupported operand types: V - int Vi1[1]; | ~i 
+28420 V|array new V, .= $i, A::$p, other class: !Cannot assign V to property C694::$z of type array|int|null TypeError Cannot assign string to reference held by property A694::$p of type V|array Vi1[1]; TypeError Cannot assign string to reference held by property A694::$p of type V|array Vi1[1]; TypeError Cannot assign string to reference held by property A694::$p of type V|array Vi1[1]; | ~i 
+28461 V|array new V, /= 2, $c, : TypeError Unsupported operand types: V / int Vi1[1]; TypeError Unsupported operand types: V / int Vi1[1]; TypeError Unsupported operand types: V / int Vi1[1]; | ~i 
+28502 V|array new V, **= 2, static, : TypeError Unsupported operand types: V ** int Vi1[1]; TypeError Unsupported operand types: V ** int Vi1[1]; TypeError Unsupported operand types: V ** int Vi1[1]; | ~i 
+28543 V|array new V, += "2", $o, : TypeError Unsupported operand types: V + string Vi1[1]; TypeError Unsupported operand types: V + string Vi1[1]; TypeError Unsupported operand types: V + string Vi1[1]; | ~i 
+28584 V|array new V, += undefined, static, ref once: [Undefined variable $undefined] TypeError Cannot assign null to reference held by property A698::$p of type V|array Vi1[1]; [Undefined variable $undefined] TypeError Cannot assign null to reference held by property A698::$p of type V|array Vi1[1]; [Undefined variable $undefined] TypeError Cannot assign null to reference held by property A698::$p of type V|array Vi1[1]; | ~i 
+28625 V|array new V, = string, A::$p, ref: TypeError Cannot assign string to property A699::$p of type V|array Vi1[1]; TypeError Cannot assign string to property A699::$p of type V|array Vi1[1]; TypeError Cannot assign string to property A699::$p of type V|array Vi1[1]; | ~i 
+28666 V|array new V, = array, static, other class: !Cannot assign V to property C700::$z of type array|int|null ~i  [0:1];  [0:2];  [0:3]; | 
+28707 V|array new V, = child, A::$p, typed ref: !Reference with value of type V held by property A701::$p of type V|array is not compatible with property H::$z of type string|int|null ~i =Ww11[1] Ww11[1]; ~w1 =Ww21[1] Ww21[1]; ~w2 =Ww31[1] Ww31[1]; | ~w3 
+28748 V|array new V, = itself, child, :  Vi1[1];  Vi1[1];  Vi1[1]; | ~i 
+28789 V|array new V, = & string, self, : TypeError Cannot assign string to property A703::$p of type V|array Vi1[1]; TypeError Cannot assign string to property A703::$p of type V|array Vi1[1]; TypeError Cannot assign string to property A703::$p of type V|array Vi1[1]; | ~i 
+28830 V|array new V, & "x", $$n, : TypeError Cannot assign string to reference held by property A704::$p of type V|array Vi1[1]; TypeError Cannot assign string to reference held by property A704::$p of type V|array Vi1[1]; TypeError Cannot assign string to reference held by property A704::$p of type V|array Vi1[1]; | ~i 
+28871 V|array new V, set "y", static, ref: TypeError Cannot assign string to reference held by property A705::$p of type V|array Vi1[1]; TypeError Cannot assign string to reference held by property A705::$p of type V|array Vi1[1]; TypeError Cannot assign string to reference held by property A705::$p of type V|array Vi1[1]; | ~i 
+28912 V|array new V, isset, A::$p, : =true Vi1[1]; =true Vi1[1]; =true Vi1[1]; | ~i 
+28953 V|array new V, ??, static, typed ref: !Reference with value of type V held by property A707::$p of type V|array is not compatible with property H::$z of type string|int|null =Vi1[1] Vi1[1]; =Vi1[1] Vi1[1]; =Vi1[1] Vi1[1]; | ~i 
+28994 V|array new V, ["k"] =, A::$p, ref once: Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+29035 V|array new V, [0]++, parent, : Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+29076 V|array new V, ["s"] ??=, A::$p, other class: !Cannot assign V to property C710::$z of type array|int|null Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+29117 V|array new V, unset ["k"]["n"], $c, : Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+29158 V|array new V, isset [0], static, : Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+29199 V|array new V, ["n"]["m"] ??, $o, : Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; Error Cannot use object of type V as array Vi1[1]; | ~i 
+29240 V|array new V, foreach &, static, ref once: TypeError Cannot assign int to reference held by property V::$l of type array Vi1[1]; TypeError Cannot assign int to reference held by property V::$l of type array Vi2[1]; TypeError Cannot assign int to reference held by property V::$l of type array Vi3[1]; | ~i 
+29281 V|array new V, ->x++, A::$p, ref:  Vi2[1];  Vi3[1];  Vi4[1]; | ~i 
+29322 V|array new V, ->x .=, static, other class: !Cannot assign V to property C716::$z of type array|int|null ='1y' Vi"1y"[1]; ='1yy' Vi"1yy"[1]; ='1yyy' Vi"1yyy"[1]; | ~i 
+29363 V|array new V, global &, A::$p, typed ref: !Reference with value of type V held by property A717::$p of type V|array is not compatible with property H::$z of type string|int|null TypeError Cannot assign int to property A717::$p of type V|array Vi1[1]; TypeError Cannot assign int to property A717::$p of type V|array Vi1[1]; TypeError Cannot assign int to property A717::$p of type V|array Vi1[1]; | ~i 
+29404 V|array [1], --@, child, : TypeError Cannot decrement array [0:1]; TypeError Cannot decrement array [0:1]; TypeError Cannot decrement array [0:1]; | 
+29445 V|array [1], += 1.5, self, : TypeError Unsupported operand types: array + float [0:1]; TypeError Unsupported operand types: array + float [0:1]; TypeError Unsupported operand types: array + float [0:1]; | 
+29486 V|array [1], *= 3, $$n, : TypeError Unsupported operand types: array * int [0:1]; TypeError Unsupported operand types: array * int [0:1]; TypeError Unsupported operand types: array * int [0:1]; | 
+29527 V|array [1], |= 4, static, ref: TypeError Cannot assign null to reference held by property A721::$p of type V|array [0:1]; TypeError Cannot assign null to reference held by property A721::$p of type V|array [0:1]; TypeError Cannot assign null to reference held by property A721::$p of type V|array [0:1]; | 
+29568 V|array [1], <<= 1, A::$p, : TypeError Unsupported operand types: array << int [0:1]; TypeError Unsupported operand types: array << int [0:1]; TypeError Unsupported operand types: array << int [0:1]; | 
+29609 V|array [1], += [..], static, typed ref: !Cannot assign array to property H::$z of type string|int|null  [0:1,5:5];  [0:1,5:5];  [0:1,5:5]; | 
+29650 V|array [1], ??=, A::$p, ref once: =[0:1] [0:1]; =[0:1] [0:1]; =[0:1] [0:1]; | 
+29691 V|array [1], = int, parent, : TypeError Cannot assign int to property A725::$p of type V|array [0:1]; TypeError Cannot assign int to property A725::$p of type V|array [0:1]; TypeError Cannot assign int to property A725::$p of type V|array [0:1]; | 
+29732 V|array [1], = null, A::$p, other class: TypeError Cannot assign null to property A726::$p of type V|array [0:1]; TypeError Cannot assign null to property A726::$p of type V|array [0:1]; TypeError Cannot assign null to property A726::$p of type V|array [0:1]; | 
+29773 V|array [1], = float, $c, : TypeError Cannot assign float to property A727::$p of type V|array [0:1]; TypeError Cannot assign float to property A727::$p of type V|array [0:1]; TypeError Cannot assign float to property A727::$p of type V|array [0:1]; | 
+29814 V|array [1], = true, static, : TypeError Cannot assign true to property A728::$p of type V|array [0:1]; TypeError Cannot assign true to property A728::$p of type V|array [0:1]; TypeError Cannot assign true to property A728::$p of type V|array [0:1]; | 
+29855 V|array [1], = undefined, $o, : [Undefined variable $undefined] TypeError Cannot assign null to property A729::$p of type V|array [0:1]; [Undefined variable $undefined] TypeError Cannot assign null to property A729::$p of type V|array [0:1]; [Undefined variable $undefined] TypeError Cannot assign null to property A729::$p of type V|array [0:1]; | 
+29896 V|array [1], & =, static, ref once: TypeError Cannot assign int to reference held by property A730::$p of type V|array [0:1]; TypeError Cannot assign int to reference held by property A730::$p of type V|array [0:1]; TypeError Cannot assign int to reference held by property A730::$p of type V|array [0:1]; | 
+29937 V|array [1], set, A::$p, ref: TypeError Cannot assign int to reference held by property A731::$p of type V|array [0:1]; TypeError Cannot assign int to reference held by property A731::$p of type V|array [0:1]; TypeError Cannot assign int to reference held by property A731::$p of type V|array [0:1]; | 
+29978 V|array [1], byval, static, other class: ='[0:1]' [0:1]; ='[0:1]' [0:1]; ='[0:1]' [0:1]; | 
+30019 V|array [1], empty, A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null =false [0:1]; =false [0:1]; =false [0:1]; | 
+30060 V|array [1], unset, child, : Error Attempt to unset static property BA734::$p [0:1]; Error Attempt to unset static property BA734::$p [0:1]; Error Attempt to unset static property BA734::$p [0:1]; | 
+30101 V|array [1], [1] .=, self, : [Undefined array key 1]  [0:1,1:'z'];  [0:1,1:'zz'];  [0:1,1:'zzz']; | 
+30142 V|array [1], ["k"]["n"] =, $$n, :  [0:1,k:[n:1]];  [0:1,k:[n:2]];  [0:1,k:[n:3]]; | 
+30183 V|array [1], unset [0], static, ref:  [];  [];  []; | 
+30224 V|array [1], byref [0], A::$p, :  [0:8];  [0:15];  [0:22]; | 
+30265 V|array [1], [0] read, static, typed ref: !Cannot assign array to property H::$z of type string|int|null =1 [0:1]; =1 [0:1]; =1 [0:1]; | 
+30306 V|array [1], foreach as, A::$p, ref once: TypeError Cannot assign int to property A740::$p of type V|array [0:1]; TypeError Cannot assign int to property A740::$p of type V|array [0:1]; TypeError Cannot assign int to property A740::$p of type V|array [0:1]; | 
+30347 V|array [1], foreach, parent, : ='01' [0:1]; ='01' [0:1]; ='01' [0:1]; | 
+30388 V|array [1], ->l[] =, A::$p, other class: Error Attempt to modify property "l" on array [0:1]; Error Attempt to modify property "l" on array [0:1]; Error Attempt to modify property "l" on array [0:1]; | 
+30429 V|array [1], unset ->x, $c, :  [0:1];  [0:1];  [0:1]; | 
+30470 iterable [1], @++, static, : TypeError Cannot increment array [0:1]; TypeError Cannot increment array [0:1]; TypeError Cannot increment array [0:1]; | 
+30511 iterable [1], @--, $o, : TypeError Cannot decrement array [0:1]; TypeError Cannot decrement array [0:1]; TypeError Cannot decrement array [0:1]; | 
+30552 iterable [1], -= $i, static, ref once: TypeError Cannot assign null to reference held by property A746::$p of type Traversable|array [0:1]; TypeError Cannot assign null to reference held by property A746::$p of type Traversable|array [0:1]; TypeError Cannot assign null to reference held by property A746::$p of type Traversable|array [0:1]; | 
+30593 iterable [1], .= $i, A::$p, ref: [Array to string conversion] TypeError Cannot assign string to reference held by property A747::$p of type Traversable|array [0:1]; [Array to string conversion] TypeError Cannot assign string to reference held by property A747::$p of type Traversable|array [0:1]; [Array to string conversion] TypeError Cannot assign string to reference held by property A747::$p of type Traversable|array [0:1]; | 
+30634 iterable [1], /= 2, static, other class: TypeError Cannot assign null to reference held by property A748::$p of type Traversable|array [0:1]; TypeError Cannot assign null to reference held by property A748::$p of type Traversable|array [0:1]; TypeError Cannot assign null to reference held by property A748::$p of type Traversable|array [0:1]; | 
+30675 iterable [1], **= 2, A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null TypeError Cannot assign null to reference held by property A749::$p of type Traversable|array [0:1]; TypeError Cannot assign null to reference held by property A749::$p of type Traversable|array [0:1]; TypeError Cannot assign null to reference held by property A749::$p of type Traversable|array [0:1]; | 
+30716 iterable [1], += "2", child, : TypeError Unsupported operand types: array + string [0:1]; TypeError Unsupported operand types: array + string [0:1]; TypeError Unsupported operand types: array + string [0:1]; | 
+30757 iterable [1], += undefined, self, : [Undefined variable $undefined] TypeError Unsupported operand types: array + null [0:1]; [Undefined variable $undefined] TypeError Unsupported operand types: array + null [0:1]; [Undefined variable $undefined] TypeError Unsupported operand types: array + null [0:1]; | 
+30798 iterable [1], = "7", $$n, : TypeError Cannot assign string to property A752::$p of type Traversable|array [0:1]; TypeError Cannot assign string to property A752::$p of type Traversable|array [0:1]; TypeError Cannot assign string to property A752::$p of type Traversable|array [0:1]; | 
+30839 iterable [1], = array, static, ref:  [0:1];  [0:2];  [0:3]; | 
+30880 iterable [1], = child, A::$p, : ~w1 TypeError Cannot assign W to property A754::$p of type Traversable|array [0:1]; ~w2 TypeError Cannot assign W to property A754::$p of type Traversable|array [0:1]; ~w3 TypeError Cannot assign W to property A754::$p of type Traversable|array [0:1]; | 
+30921 iterable [1], = itself, static, typed ref: !Cannot assign array to property H::$z of type string|int|null  [0:1];  [0:1];  [0:1]; | 
+30962 iterable [1], = & string, A::$p, ref once: TypeError Cannot assign string to property A756::$p of type Traversable|array [0:1]; TypeError Cannot assign string to property A756::$p of type Traversable|array [0:1]; TypeError Cannot assign string to property A756::$p of type Traversable|array [0:1]; | 
+31003 iterable [1], & "x", parent, : TypeError Cannot assign string to reference held by property A757::$p of type Traversable|array [0:1]; TypeError Cannot assign string to reference held by property A757::$p of type Traversable|array [0:1]; TypeError Cannot assign string to reference held by property A757::$p of type Traversable|array [0:1]; | 
+31044 iterable [1], set "y", A::$p, other class: TypeError Cannot assign string to reference held by property A758::$p of type Traversable|array [0:1]; TypeError Cannot assign string to reference held by property A758::$p of type Traversable|array [0:1]; TypeError Cannot assign string to reference held by property A758::$p of type Traversable|array [0:1]; | 
+31085 iterable [1], read, $c, : =[0:1] [0:1]; =[0:1] [0:1]; =[0:1] [0:1]; | 
+31126 iterable [1], ??, static, : =[0:1] [0:1]; =[0:1] [0:1]; =[0:1] [0:1]; | 
+31167 iterable [1], [] =, $o, :  [0:1,1:1];  [0:1,1:1,2:2];  [0:1,1:1,2:2,3:3]; | 
+31208 iterable [1], [0]++, static, ref once:  [0:2];  [0:3];  [0:4]; | 
+31249 iterable [1], ["s"] ??=, A::$p, ref:  [0:1,s:8];  [0:1,s:8];  [0:1,s:8]; | 
+31290 iterable [1], unset ["k"]["n"], static, other class:  [0:1];  [0:1];  [0:1]; | 
+31331 iterable [1], isset [0], A::$p, typed ref: !Cannot assign array to property H::$z of type string|int|null =true [0:1]; =true [0:1]; =true [0:1]; | 
+31372 iterable [1], ["n"]["m"] ??, child, : =1 [0:1]; =1 [0:1]; =1 [0:1]; | 
+31413 iterable [1], foreach &, self, :  [0:1];  [0:2];  [0:3]; | 
+31454 iterable [1], ->x =, $$n, : Error Attempt to assign property "x" on array [0:1]; Error Attempt to assign property "x" on array [0:1]; Error Attempt to assign property "x" on array [0:1]; | 
+31495 iterable [1], ->x .=, static, ref: Error Attempt to assign property "x" on array [0:1]; Error Attempt to assign property "x" on array [0:1]; Error Attempt to assign property "x" on array [0:1]; | 
+31536 iterable [1], global &, A::$p, : TypeError Cannot assign int to property A770::$p of type Traversable|array [0:1]; TypeError Cannot assign int to property A770::$p of type Traversable|array [0:1]; TypeError Cannot assign int to property A770::$p of type Traversable|array [0:1]; | 
+31577 false|int false, --@, static, typed ref: !Reference with value of type bool held by property A771::$p of type int|false is not compatible with property H::$z of type string|int|null [Decrement on type bool has no effect, this will change in the next major version of PHP] =false false; [Decrement on type bool has no effect, this will change in the next major version of PHP] =false false; [Decrement on type bool has no effect, this will change in the next major version of PHP] =false false; | 
+31618 false|int false, += 1.5, A::$p, ref once: [Implicit conversion from float 1.5 to int loses precision] =1 1; [Implicit conversion from float 2.5 to int loses precision] =2 2; [Implicit conversion from float 3.5 to int loses precision] =3 3; | 
+31659 false|int false, *= 3, parent, : =0 0; =0 0; =0 0; | 
+31700 false|int false, |= 4, A::$p, other class: !Reference with value of type bool held by property A774::$p of type int|false is not compatible with property C774::$z of type array|int|null  4;  4;  4; | 
+31741 false|int false, %= 4, $c, : =0 0; =0 0; =0 0; | 
+31782 false|int false, += [..], static, : TypeError Unsupported operand types: bool + array 0; TypeError Unsupported operand types: int + array 0; TypeError Unsupported operand types: int + array 0; | 
+31823 false|int false, .= object, $o, : ~t TypeError Cannot assign string to property A777::$p of type int|false false; ~t TypeError Cannot assign string to property A777::$p of type int|false false; ~t TypeError Cannot assign string to property A777::$p of type int|false false; | 
+31864 false|int false, = int, static, ref once:  1;  2;  3; | 
+31905 false|int false, = null, A::$p, ref: TypeError Cannot assign null to property A779::$p of type int|false false; TypeError Cannot assign null to property A779::$p of type int|false false; TypeError Cannot assign null to property A779::$p of type int|false false; | 
+31946 false|int false, = float, static, other class: !Reference with value of type bool held by property A780::$p of type int|false is not compatible with property C780::$z of type array|int|null  2;  2;  2; | 
+31987 false|int false, = true, A::$p, typed ref: !Reference with value of type bool held by property A781::$p of type int|false is not compatible with property H::$z of type string|int|null  1;  1;  1; | 
+32028 false|int false, = undefined, child, : [Undefined variable $undefined] TypeError Cannot assign null to property A782::$p of type int|false false; [Undefined variable $undefined] TypeError Cannot assign null to property A782::$p of type int|false false; [Undefined variable $undefined] TypeError Cannot assign null to property A782::$p of type int|false false; | 
+32069 false|int false, & =, self, : =1 1; =2 2; =3 3; | 
+32110 false|int false, byref, $$n, :  false;  false;  false; | 
+32151 false|int false, byval, static, ref: ='false' false; ='false' false; ='false' false; | 
+32192 false|int false, empty, A::$p, : =true false; =true false; =true false; | 
+32233 false|int false, unset, static, typed ref: !Reference with value of type bool held by property A787::$p of type int|false is not compatible with property H::$z of type string|int|null Error Attempt to unset static property A787::$p false; Error Attempt to unset static property A787::$p false; Error Attempt to unset static property A787::$p false; | 
+32274 false|int false, [1] .=, A::$p, ref once: [Automatic conversion of false to array is deprecated] [Undefined array key 1]  [1:'z'];  [1:'zz'];  [1:'zzz']; | 
+32315 false|int false, ["k"]["n"] =, parent, : TypeError Cannot auto-initialize an array inside property A789::$p of type int|false false; TypeError Cannot auto-initialize an array inside property A789::$p of type int|false false; TypeError Cannot auto-initialize an array inside property A789::$p of type int|false false; | 
+32356 false|int false, unset [0], A::$p, other class: !Reference with value of type bool held by property A790::$p of type int|false is not compatible with property C790::$z of type array|int|null [Automatic conversion of false to array is deprecated]  false; [Automatic conversion of false to array is deprecated]  false; [Automatic conversion of false to array is deprecated]  false; | 
+32397 false|int false, & [0], $c, : TypeError Cannot auto-initialize an array inside property A791::$p of type int|false false; TypeError Cannot auto-initialize an array inside property A791::$p of type int|false false; TypeError Cannot auto-initialize an array inside property A791::$p of type int|false false; | 
+32438 false|int false, [0] read, static, : [Trying to access array offset on false] =null false; [Trying to access array offset on false] =null false; [Trying to access array offset on false] =null false; | 
+32479 false|int false, list, $o, : =1 1; =1 2; =1 3; | 
+32520 false|int false, foreach, static, ref once: [foreach() argument must be of type array|object, false given] =0 false; [foreach() argument must be of type array|object, false given] =0 false; [foreach() argument must be of type array|object, false given] =0 false; | 
+32561 false|int false, ->l[] =, A::$p, ref: Error Attempt to modify property "l" on false false; Error Attempt to modify property "l" on false false; Error Attempt to modify property "l" on false false; | 
+32602 false|int false, unset ->x, static, other class: !Reference with value of type bool held by property A796::$p of type int|false is not compatible with property C796::$z of type array|int|null  false;  false;  false; | 
+32643 false|int 3, @++, A::$p, typed ref:  4;  5;  6; | 
+32684 false|int 3, @--, child, : =3 2; =2 1; =1 0; | 
+32725 false|int 3, -= $i, self, :  2;  0;  -3; | 
+32766 false|int 3, .= "x", $$n, : TypeError Cannot assign string to property A800::$p of type int|false 3; TypeError Cannot assign string to property A800::$p of type int|false 3; TypeError Cannot assign string to property A800::$p of type int|false 3; | 
+32807 false|int 3, /= 2, static, ref: [Implicit conversion from float 1.5 to int loses precision]  1; [Implicit conversion from float 0.5 to int loses precision]  0;  0; | 
+32848 false|int 3, **= 2, A::$p, :  9;  81;  6561; | 
+32889 false|int 3, += "2", static, typed ref:  5;  7;  9; | 
+32930 false|int 3, += undefined, A::$p, ref once: [Undefined variable $undefined]  3; [Undefined variable $undefined]  3; [Undefined variable $undefined]  3; | 
+32971 false|int 3, = "7", parent, : =7 7; =7 7; =7 7; | 
+33012 false|int 3, = array, A::$p, other class: TypeError Cannot assign array to property A806::$p of type int|false 3; TypeError Cannot assign array to property A806::$p of type int|false 3; TypeError Cannot assign array to property A806::$p of type int|false 3; | 
+33053 false|int 3, = object, $c, : ~o1 TypeError Cannot assign V to property A807::$p of type int|false 3; ~o2 TypeError Cannot assign V to property A807::$p of type int|false 3; ~o3 TypeError Cannot assign V to property A807::$p of type int|false 3; | 
+33094 false|int 3, = itself, static, :  3;  3;  3; | 
+33135 false|int 3, = &, $o, :  5;  5;  5; | 
+33176 false|int 3, & "x", static, ref once: TypeError Cannot assign string to reference held by property A810::$p of type int|false 3; TypeError Cannot assign string to reference held by property A810::$p of type int|false 3; TypeError Cannot assign string to reference held by property A810::$p of type int|false 3; | 
+33217 false|int 3, set "y", A::$p, ref: TypeError Cannot assign string to reference held by property A811::$p of type int|false 3; TypeError Cannot assign string to reference held by property A811::$p of type int|false 3; TypeError Cannot assign string to reference held by property A811::$p of type int|false 3; | 
+33258 false|int 3, read, static, other class: =3 3; =3 3; =3 3; | 
+33299 false|int 3, ??, A::$p, typed ref: =3 3; =3 3; =3 3; | 
+33340 false|int 3, [] =, child, : Error Cannot use a scalar value as an array 3; Error Cannot use a scalar value as an array 3; Error Cannot use a scalar value as an array 3; | 
+33381 false|int 3, [0]++, self, : Error Cannot use a scalar value as an array 3; Error Cannot use a scalar value as an array 3; Error Cannot use a scalar value as an array 3; | 
+33422 false|int 3, ["k"][] =, $$n, : Error Cannot use a scalar value as an array 3; Error Cannot use a scalar value as an array 3; Error Cannot use a scalar value as an array 3; | 
+33463 false|int 3, unset ["k"]["n"], static, ref: Error Cannot unset offset in a non-array variable 3; Error Cannot unset offset in a non-array variable 3; Error Cannot unset offset in a non-array variable 3; | 
+33504 false|int 3, isset [0], A::$p, : =false 3; =false 3; =false 3; | 
+33545 false|int 3, ["n"]["m"] ??, static, typed ref: =1 3; =1 3; =1 3; | 
+33586 false|int 3, foreach &, A::$p, ref once: [foreach() argument must be of type array|object, int given]  3; [foreach() argument must be of type array|object, int given]  3; [foreach() argument must be of type array|object, int given]  3; | 
+33627 false|int 3, ->x =, parent, : Error Attempt to assign property "x" on int 3; Error Attempt to assign property "x" on int 3; Error Attempt to assign property "x" on int 3; | 
+33668 false|int 3, ->x .=, A::$p, other class: Error Attempt to assign property "x" on int 3; Error Attempt to assign property "x" on int 3; Error Attempt to assign property "x" on int 3; | 
+33709 false|int 3, closure, $c, : [Undefined variable $c] Error Class name must be a valid object or a string 3; [Undefined variable $c] Error Class name must be a valid object or a string 3; [Undefined variable $c] Error Class name must be a valid object or a string 3; | 
+33750 self undef, --@, static, : Error Typed static property A824::$p must not be accessed before initialization (Typed static property A824::$p must not be accessed before initialization); Error Typed static property A824::$p must not be accessed before initialization (Typed static property A824::$p must not be accessed before initialization); Error Typed static property A824::$p must not be accessed before initialization (Typed static property A824::$p must not be accessed before initialization); | 
+33791 self undef, += 1, $o, : Error Typed static property A825::$p must not be accessed before initialization (Typed static property A825::$p must not be accessed before initialization); Error Typed static property A825::$p must not be accessed before initialization (Typed static property A825::$p must not be accessed before initialization); Error Typed static property A825::$p must not be accessed before initialization (Typed static property A825::$p must not be accessed before initialization); | 
+33832 self undef, *= 3, static, ref once: !Cannot access uninitialized non-nullable property A826::$p by reference Error Typed static property A826::$p must not be accessed before initialization (Typed static property A826::$p must not be accessed before initialization); Error Typed static property A826::$p must not be accessed before initialization (Typed static property A826::$p must not be accessed before initialization); Error Typed static property A826::$p must not be accessed before initialization (Typed static property A826::$p must not be accessed before initialization); | 
+33873 self undef, |= 4, A::$p, ref: !Cannot access uninitialized non-nullable property A827::$p by reference Error Typed static property A827::$p must not be accessed before initialization (Typed static property A827::$p must not be accessed before initialization); Error Typed static property A827::$p must not be accessed before initialization (Typed static property A827::$p must not be accessed before initialization); Error Typed static property A827::$p must not be accessed before initialization (Typed static property A827::$p must not be accessed before initialization); | 
+33914 self undef, %= 4, static, other class: !Cannot access uninitialized non-nullable property A828::$p by reference Error Typed static property A828::$p must not be accessed before initialization (Typed static property A828::$p must not be accessed before initialization); Error Typed static property A828::$p must not be accessed before initialization (Typed static property A828::$p must not be accessed before initialization); Error Typed static property A828::$p must not be accessed before initialization (Typed static property A828::$p must not be accessed before initialization); | 
+33955 self undef, += [..], A::$p, typed ref: !Cannot access uninitialized non-nullable property A829::$p by reference Error Typed static property A829::$p must not be accessed before initialization (Typed static property A829::$p must not be accessed before initialization); Error Typed static property A829::$p must not be accessed before initialization (Typed static property A829::$p must not be accessed before initialization); Error Typed static property A829::$p must not be accessed before initialization (Typed static property A829::$p must not be accessed before initialization); | 
+33996 self undef, .= object, child, : ~t Error Typed static property A830::$p must not be accessed before initialization (Typed static property A830::$p must not be accessed before initialization); ~t Error Typed static property A830::$p must not be accessed before initialization (Typed static property A830::$p must not be accessed before initialization); ~t Error Typed static property A830::$p must not be accessed before initialization (Typed static property A830::$p must not be accessed before initialization); | 
+34037 self undef, = int, self, : TypeError Cannot assign int to property A831::$p of type A831 (Typed static property A831::$p must not be accessed before initialization); TypeError Cannot assign int to property A831::$p of type A831 (Typed static property A831::$p must not be accessed before initialization); TypeError Cannot assign int to property A831::$p of type A831 (Typed static property A831::$p must not be accessed before initialization); | 
+34078 self undef, = string, $$n, : TypeError Cannot assign string to property A832::$p of type A832 (Typed static property A832::$p must not be accessed before initialization); TypeError Cannot assign string to property A832::$p of type A832 (Typed static property A832::$p must not be accessed before initialization); TypeError Cannot assign string to property A832::$p of type A832 (Typed static property A832::$p must not be accessed before initialization); | 
+34119 self undef, = float, static, ref: !Cannot access uninitialized non-nullable property A833::$p by reference TypeError Cannot assign float to property A833::$p of type A833 (Typed static property A833::$p must not be accessed before initialization); TypeError Cannot assign float to property A833::$p of type A833 (Typed static property A833::$p must not be accessed before initialization); TypeError Cannot assign float to property A833::$p of type A833 (Typed static property A833::$p must not be accessed before initialization); | 
+34160 self undef, = true, A::$p, : TypeError Cannot assign true to property A834::$p of type A834 (Typed static property A834::$p must not be accessed before initialization); TypeError Cannot assign true to property A834::$p of type A834 (Typed static property A834::$p must not be accessed before initialization); TypeError Cannot assign true to property A834::$p of type A834 (Typed static property A834::$p must not be accessed before initialization); | 
+34201 self undef, = undefined, static, typed ref: !Cannot access uninitialized non-nullable property A835::$p by reference [Undefined variable $undefined] TypeError Cannot assign null to property A835::$p of type A835 (Typed static property A835::$p must not be accessed before initialization); [Undefined variable $undefined] TypeError Cannot assign null to property A835::$p of type A835 (Typed static property A835::$p must not be accessed before initialization); [Undefined variable $undefined] TypeError Cannot assign null to property A835::$p of type A835 (Typed static property A835::$p must not be accessed before initialization); | 
+34242 self undef, & =, A::$p, ref once: !Cannot access uninitialized non-nullable property A836::$p by reference Error Cannot access uninitialized non-nullable property A836::$p by reference (Typed static property A836::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A836::$p by reference (Typed static property A836::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A836::$p by reference (Typed static property A836::$p must not be accessed before initialization); | 
+34283 self undef, byref, parent, : Error Cannot access uninitialized non-nullable property A837::$p by reference (Typed static property A837::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A837::$p by reference (Typed static property A837::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A837::$p by reference (Typed static property A837::$p must not be accessed before initialization); | 
+34324 self undef, byval, A::$p, other class: !Cannot access uninitialized non-nullable property A838::$p by reference Error Typed static property A838::$p must not be accessed before initialization (Typed static property A838::$p must not be accessed before initialization); Error Typed static property A838::$p must not be accessed before initialization (Typed static property A838::$p must not be accessed before initialization); Error Typed static property A838::$p must not be accessed before initialization (Typed static property A838::$p must not be accessed before initialization); | 
+34365 self undef, isset, $c, : =false (Typed static property A839::$p must not be accessed before initialization); =false (Typed static property A839::$p must not be accessed before initialization); =false (Typed static property A839::$p must not be accessed before initialization); | 
+34406 self undef, unset, static, : Error Attempt to unset static property BA840::$p (Typed static property A840::$p must not be accessed before initialization); Error Attempt to unset static property BA840::$p (Typed static property A840::$p must not be accessed before initialization); Error Attempt to unset static property BA840::$p (Typed static property A840::$p must not be accessed before initialization); | 
+34447 self undef, ["k"] =, $o, : TypeError Cannot auto-initialize an array inside property A841::$p of type A841 (Typed static property A841::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A841::$p of type A841 (Typed static property A841::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A841::$p of type A841 (Typed static property A841::$p must not be accessed before initialization); | 
+34488 self undef, ["k"]["n"] =, static, ref once: !Cannot access uninitialized non-nullable property A842::$p by reference TypeError Cannot auto-initialize an array inside property A842::$p of type A842 (Typed static property A842::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A842::$p of type A842 (Typed static property A842::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A842::$p of type A842 (Typed static property A842::$p must not be accessed before initialization); | 
+34529 self undef, unset [0], A::$p, ref: !Cannot access uninitialized non-nullable property A843::$p by reference  (Typed static property A843::$p must not be accessed before initialization);  (Typed static property A843::$p must not be accessed before initialization);  (Typed static property A843::$p must not be accessed before initialization); | 
+34570 self undef, & [0], static, other class: !Cannot access uninitialized non-nullable property A844::$p by reference TypeError Cannot auto-initialize an array inside property A844::$p of type A844 (Typed static property A844::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A844::$p of type A844 (Typed static property A844::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A844::$p of type A844 (Typed static property A844::$p must not be accessed before initialization); | 
+34611 self undef, [0] read, A::$p, typed ref: !Cannot access uninitialized non-nullable property A845::$p by reference Error Typed static property A845::$p must not be accessed before initialization (Typed static property A845::$p must not be accessed before initialization); Error Typed static property A845::$p must not be accessed before initialization (Typed static property A845::$p must not be accessed before initialization); Error Typed static property A845::$p must not be accessed before initialization (Typed static property A845::$p must not be accessed before initialization); | 
+34652 self undef, list, child, : TypeError Cannot assign int to property A846::$p of type A846 (Typed static property A846::$p must not be accessed before initialization); TypeError Cannot assign int to property A846::$p of type A846 (Typed static property A846::$p must not be accessed before initialization); TypeError Cannot assign int to property A846::$p of type A846 (Typed static property A846::$p must not be accessed before initialization); | 
+34693 self undef, foreach, self, : Error Typed static property A847::$p must not be accessed before initialization (Typed static property A847::$p must not be accessed before initialization); Error Typed static property A847::$p must not be accessed before initialization (Typed static property A847::$p must not be accessed before initialization); Error Typed static property A847::$p must not be accessed before initialization (Typed static property A847::$p must not be accessed before initialization); | 
+34734 self undef, ->x++, $$n, : Error Typed static property A848::$p must not be accessed before initialization (Typed static property A848::$p must not be accessed before initialization); Error Typed static property A848::$p must not be accessed before initialization (Typed static property A848::$p must not be accessed before initialization); Error Typed static property A848::$p must not be accessed before initialization (Typed static property A848::$p must not be accessed before initialization); | 
+34775 self undef, unset ->x, static, ref: !Cannot access uninitialized non-nullable property A849::$p by reference  (Typed static property A849::$p must not be accessed before initialization);  (Typed static property A849::$p must not be accessed before initialization);  (Typed static property A849::$p must not be accessed before initialization); | 
+34816 int  undef, @++, A::$p, : Error Typed static property A850::$p must not be accessed before initialization (Typed static property A850::$p must not be accessed before initialization); Error Typed static property A850::$p must not be accessed before initialization (Typed static property A850::$p must not be accessed before initialization); Error Typed static property A850::$p must not be accessed before initialization (Typed static property A850::$p must not be accessed before initialization); | 
+34857 int  undef, @--, static, typed ref: !Cannot access uninitialized non-nullable property A851::$p by reference Error Typed static property A851::$p must not be accessed before initialization (Typed static property A851::$p must not be accessed before initialization); Error Typed static property A851::$p must not be accessed before initialization (Typed static property A851::$p must not be accessed before initialization); Error Typed static property A851::$p must not be accessed before initialization (Typed static property A851::$p must not be accessed before initialization); | 
+34898 int  undef, -= $i, A::$p, ref once: !Cannot access uninitialized non-nullable property A852::$p by reference Error Typed static property A852::$p must not be accessed before initialization (Typed static property A852::$p must not be accessed before initialization); Error Typed static property A852::$p must not be accessed before initialization (Typed static property A852::$p must not be accessed before initialization); Error Typed static property A852::$p must not be accessed before initialization (Typed static property A852::$p must not be accessed before initialization); | 
+34939 int  undef, .= "x", parent, : Error Typed static property A853::$p must not be accessed before initialization (Typed static property A853::$p must not be accessed before initialization); Error Typed static property A853::$p must not be accessed before initialization (Typed static property A853::$p must not be accessed before initialization); Error Typed static property A853::$p must not be accessed before initialization (Typed static property A853::$p must not be accessed before initialization); | 
+34980 int  undef, /= 2, A::$p, other class: !Cannot access uninitialized non-nullable property A854::$p by reference Error Typed static property A854::$p must not be accessed before initialization (Typed static property A854::$p must not be accessed before initialization); Error Typed static property A854::$p must not be accessed before initialization (Typed static property A854::$p must not be accessed before initialization); Error Typed static property A854::$p must not be accessed before initialization (Typed static property A854::$p must not be accessed before initialization); | 
+35021 int  undef, <<= 1, $c, : Error Typed static property A855::$p must not be accessed before initialization (Typed static property A855::$p must not be accessed before initialization); Error Typed static property A855::$p must not be accessed before initialization (Typed static property A855::$p must not be accessed before initialization); Error Typed static property A855::$p must not be accessed before initialization (Typed static property A855::$p must not be accessed before initialization); | 
+35062 int  undef, += "2", static, : Error Typed static property A856::$p must not be accessed before initialization (Typed static property A856::$p must not be accessed before initialization); Error Typed static property A856::$p must not be accessed before initialization (Typed static property A856::$p must not be accessed before initialization); Error Typed static property A856::$p must not be accessed before initialization (Typed static property A856::$p must not be accessed before initialization); | 
+35103 int  undef, ??=, $o, : =6 6; =6 6; =6 6; | 
+35144 int  undef, = "7", static, ref once: !Cannot access uninitialized non-nullable property A858::$p by reference =7 7; =7 7; =7 7; | 
+35185 int  undef, = array, A::$p, ref: !Cannot access uninitialized non-nullable property A859::$p by reference TypeError Cannot assign array to property A859::$p of type int (Typed static property A859::$p must not be accessed before initialization); TypeError Cannot assign array to property A859::$p of type int (Typed static property A859::$p must not be accessed before initialization); TypeError Cannot assign array to property A859::$p of type int (Typed static property A859::$p must not be accessed before initialization); | 
+35226 int  undef, = object, static, other class: !Cannot access uninitialized non-nullable property A860::$p by reference ~o1 TypeError Cannot assign V to property A860::$p of type int (Typed static property A860::$p must not be accessed before initialization); ~o2 TypeError Cannot assign V to property A860::$p of type int (Typed static property A860::$p must not be accessed before initialization); ~o3 TypeError Cannot assign V to property A860::$p of type int (Typed static property A860::$p must not be accessed before initialization); | 
+35267 int  undef, = itself, A::$p, typed ref: !Cannot access uninitialized non-nullable property A861::$p by reference Error Typed static property A861::$p must not be accessed before initialization (Typed static property A861::$p must not be accessed before initialization); Error Typed static property A861::$p must not be accessed before initialization (Typed static property A861::$p must not be accessed before initialization); Error Typed static property A861::$p must not be accessed before initialization (Typed static property A861::$p must not be accessed before initialization); | 
+35308 int  undef, = &, child, :  5;  5;  5; | 
+35349 int  undef, & "x", self, : Error Cannot access uninitialized non-nullable property A863::$p by reference (Typed static property A863::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A863::$p by reference (Typed static property A863::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A863::$p by reference (Typed static property A863::$p must not be accessed before initialization); | 
+35390 int  undef, set, $$n, : Error Cannot access uninitialized non-nullable property A864::$p by reference (Typed static property A864::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A864::$p by reference (Typed static property A864::$p must not be accessed before initialization); Error Cannot access uninitialized non-nullable property A864::$p by reference (Typed static property A864::$p must not be accessed before initialization); | 
+35431 int  undef, read, static, ref: !Cannot access uninitialized non-nullable property A865::$p by reference Error Typed static property A865::$p must not be accessed before initialization (Typed static property A865::$p must not be accessed before initialization); Error Typed static property A865::$p must not be accessed before initialization (Typed static property A865::$p must not be accessed before initialization); Error Typed static property A865::$p must not be accessed before initialization (Typed static property A865::$p must not be accessed before initialization); | 
+35472 int  undef, ??, A::$p, : ='none' (Typed static property A866::$p must not be accessed before initialization); ='none' (Typed static property A866::$p must not be accessed before initialization); ='none' (Typed static property A866::$p must not be accessed before initialization); | 
+35513 int  undef, [] =, static, typed ref: !Cannot access uninitialized non-nullable property A867::$p by reference TypeError Cannot auto-initialize an array inside property A867::$p of type int (Typed static property A867::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A867::$p of type int (Typed static property A867::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A867::$p of type int (Typed static property A867::$p must not be accessed before initialization); | 
+35554 int  undef, [0]++, A::$p, ref once: !Cannot access uninitialized non-nullable property A868::$p by reference Error Typed static property A868::$p must not be accessed before initialization (Typed static property A868::$p must not be accessed before initialization); Error Typed static property A868::$p must not be accessed before initialization (Typed static property A868::$p must not be accessed before initialization); Error Typed static property A868::$p must not be accessed before initialization (Typed static property A868::$p must not be accessed before initialization); | 
+35595 int  undef, ["k"][] =, parent, : TypeError Cannot auto-initialize an array inside property A869::$p of type int (Typed static property A869::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A869::$p of type int (Typed static property A869::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A869::$p of type int (Typed static property A869::$p must not be accessed before initialization); | 
+35636 int  undef, unset ["k"]["n"], A::$p, other class: !Cannot access uninitialized non-nullable property A870::$p by reference  (Typed static property A870::$p must not be accessed before initialization);  (Typed static property A870::$p must not be accessed before initialization);  (Typed static property A870::$p must not be accessed before initialization); | 
+35677 int  undef, byref [0], $c, : TypeError Cannot auto-initialize an array inside property A871::$p of type int (Typed static property A871::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A871::$p of type int (Typed static property A871::$p must not be accessed before initialization); TypeError Cannot auto-initialize an array inside property A871::$p of type int (Typed static property A871::$p must not be accessed before initialization); | 
+35718 int  undef, ["n"]["m"] ??, static, : =1 (Typed static property A872::$p must not be accessed before initialization); =1 (Typed static property A872::$p must not be accessed before initialization); =1 (Typed static property A872::$p must not be accessed before initialization); | 
+35759 int  undef, foreach as, $o, :  2;  3;  4; | 
+35800 int  undef, ->x =, static, ref once: !Cannot access uninitialized non-nullable property A874::$p by reference Error Attempt to assign property "x" on null (Typed static property A874::$p must not be accessed before initialization); Error Attempt to assign property "x" on null (Typed static property A874::$p must not be accessed before initialization); Error Attempt to assign property "x" on null (Typed static property A874::$p must not be accessed before initialization); | 
+35841 int  undef, ->x .=, A::$p, ref: !Cannot access uninitialized non-nullable property A875::$p by reference Error Typed static property A875::$p must not be accessed before initialization (Typed static property A875::$p must not be accessed before initialization); Error Typed static property A875::$p must not be accessed before initialization (Typed static property A875::$p must not be accessed before initialization); Error Typed static property A875::$p must not be accessed before initialization (Typed static property A875::$p must not be accessed before initialization); | 
+35882 int  undef, closure, static, other class: !Cannot access uninitialized non-nullable property A876::$p by reference Error Typed static property A876::$p must not be accessed before initialization (Typed static property A876::$p must not be accessed before initialization); Error Typed static property A876::$p must not be accessed before initialization (Typed static property A876::$p must not be accessed before initialization); Error Typed static property A876::$p must not be accessed before initialization (Typed static property A876::$p must not be accessed before initialization); | 
+35923 ?array  undef, --@, A::$p, typed ref: [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; [Decrement on type null has no effect, this will change in the next major version of PHP] =null null; | 
+35964 ?array  undef, += 1, child, : Error Typed static property A878::$p must not be accessed before initialization (Typed static property A878::$p must not be accessed before initialization); Error Typed static property A878::$p must not be accessed before initialization (Typed static property A878::$p must not be accessed before initialization); Error Typed static property A878::$p must not be accessed before initialization (Typed static property A878::$p must not be accessed before initialization); | 
+36005 ?array  undef, *= 3, self, : Error Typed static property A879::$p must not be accessed before initialization (Typed static property A879::$p must not be accessed before initialization); Error Typed static property A879::$p must not be accessed before initialization (Typed static property A879::$p must not be accessed before initialization); Error Typed static property A879::$p must not be accessed before initialization (Typed static property A879::$p must not be accessed before initialization); | 
+36046 ?array  undef, .= $i, $$n, : Error Typed static property A880::$p must not be accessed before initialization (Typed static property A880::$p must not be accessed before initialization); Error Typed static property A880::$p must not be accessed before initialization (Typed static property A880::$p must not be accessed before initialization); Error Typed static property A880::$p must not be accessed before initialization (Typed static property A880::$p must not be accessed before initialization); | 
+36087 ?array  undef, %= 4, static, ref: TypeError Cannot assign int to reference held by property A881::$p of type ?array null; TypeError Cannot assign int to reference held by property A881::$p of type ?array null; TypeError Cannot assign int to reference held by property A881::$p of type ?array null; | 
+36128 ?array  undef, += [..], A::$p, : Error Typed static property A882::$p must not be accessed before initialization (Typed static property A882::$p must not be accessed before initialization); Error Typed static property A882::$p must not be accessed before initialization (Typed static property A882::$p must not be accessed before initialization); Error Typed static property A882::$p must not be accessed before initialization (Typed static property A882::$p must not be accessed before initialization); | 
+36169 ?array  undef, .= object, static, typed ref: ~t TypeError Cannot assign string to reference held by property A883::$p of type ?array null; ~t TypeError Cannot assign string to reference held by property A883::$p of type ?array null; ~t TypeError Cannot assign string to reference held by property A883::$p of type ?array null; | 
+36210 ?array  undef, = int, A::$p, ref once: TypeError Cannot assign int to property A884::$p of type ?array null; TypeError Cannot assign int to property A884::$p of type ?array null; TypeError Cannot assign int to property A884::$p of type ?array null; | 
+36251 ?array  undef, = string, parent, : TypeError Cannot assign string to property A885::$p of type ?array (Typed static property A885::$p must not be accessed before initialization); TypeError Cannot assign string to property A885::$p of type ?array (Typed static property A885::$p must not be accessed before initialization); TypeError Cannot assign string to property A885::$p of type ?array (Typed static property A885::$p must not be accessed before initialization); | 
+36292 ?array  undef, = float, A::$p, other class: TypeError Cannot assign float to property A886::$p of type ?array null; TypeError Cannot assign float to property A886::$p of type ?array null; TypeError Cannot assign float to property A886::$p of type ?array null; | 
+36333 ?array  undef, = child, $c, : ~w1 TypeError Cannot assign W to property A887::$p of type ?array (Typed static property A887::$p must not be accessed before initialization); ~w2 TypeError Cannot assign W to property A887::$p of type ?array (Typed static property A887::$p must not be accessed before initialization); ~w3 TypeError Cannot assign W to property A887::$p of type ?array (Typed static property A887::$p must not be accessed before initialization); | 
+36374 ?array  undef, = undefined, static, : [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; [Undefined variable $undefined]  null; | 
+36415 ?array  undef, = & string, $o, : TypeError Cannot assign string to property A889::$p of type ?array (Typed static property A889::$p must not be accessed before initialization); TypeError Cannot assign string to property A889::$p of type ?array (Typed static property A889::$p must not be accessed before initialization); TypeError Cannot assign string to property A889::$p of type ?array (Typed static property A889::$p must not be accessed before initialization); | 
+36456 ?array  undef, byref, static, ref once:  null;  null;  null; | 
+36497 ?array  undef, byval, A::$p, ref: ='null' null; ='null' null; ='null' null; | 
+36538 ?array  undef, isset, static, other class: =false null; =false null; =false null; | 
+36579 ?array  undef, unset, A::$p, typed ref: Error Attempt to unset static property A893::$p null; Error Attempt to unset static property A893::$p null; Error Attempt to unset static property A893::$p null; | 
+36620 ?array  undef, ["k"] =, child, : =1 [k:1]; =2 [k:2]; =3 [k:3]; | 
+36661 ?array  undef, ["k"]["n"] =, self, :  [k:[n:1]];  [k:[n:2]];  [k:[n:3]]; | 
+36702 ?array  undef, ["s"] ??=, $$n, :  [s:8];  [s:8];  [s:8]; | 
+36743 ?array  undef, & [0], static, ref: =1 [0:1]; =2 [0:2]; =3 [0:3]; | 
+36784 ?array  undef, [0] read, A::$p, : Error Typed static property A898::$p must not be accessed before initialization (Typed static property A898::$p must not be accessed before initialization); Error Typed static property A898::$p must not be accessed before initialization (Typed static property A898::$p must not be accessed before initialization); Error Typed static property A898::$p must not be accessed before initialization (Typed static property A898::$p must not be accessed before initialization); | 
+36825 ?array  undef, list, static, typed ref: TypeError Cannot assign int to property A899::$p of type ?array null; TypeError Cannot assign int to property A899::$p of type ?array null; TypeError Cannot assign int to property A899::$p of type ?array null; | 
+36866 ?array  undef, foreach, A::$p, ref once: [foreach() argument must be of type array|object, null given] =0 null; [foreach() argument must be of type array|object, null given] =0 null; [foreach() argument must be of type array|object, null given] =0 null; | 
+36907 ?array  undef, ->x++, parent, : Error Typed static property A901::$p must not be accessed before initialization (Typed static property A901::$p must not be accessed before initialization); Error Typed static property A901::$p must not be accessed before initialization (Typed static property A901::$p must not be accessed before initialization); Error Typed static property A901::$p must not be accessed before initialization (Typed static property A901::$p must not be accessed before initialization); | 
+36948 ?array  undef, unset ->x, A::$p, other class:  null;  null;  null; | 
+36989 ?array  undef, global &, $c, : TypeError Cannot assign int to property A903::$p of type ?array (Typed static property A903::$p must not be accessed before initialization); TypeError Cannot assign int to property A903::$p of type ?array (Typed static property A903::$p must not be accessed before initialization); TypeError Cannot assign int to property A903::$p of type ?array (Typed static property A903::$p must not be accessed before initialization); | 
+36992 combinations

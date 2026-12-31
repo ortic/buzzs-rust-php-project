@@ -487,8 +487,15 @@ impl ObjectData {
     /// Copies the flags of all undefined slots from `from` (object clone,
     /// `zend_objects_clone_members` copying each slot's property flags).
     pub fn copy_unset_flags(&self, from: &ObjectData) {
-        for idx in 0..self.slots.len().min(from.slots.len()) {
-            self.set_slot_unset(idx, from.slots.prop_flags(idx) & PROP_UNSET != 0);
+        let n = self.slots.len().min(from.slots.len());
+        // (Nearly always no slot of either has the flag.)
+        let any = (0..n).fold(0, |f, i| {
+            f | self.slots.prop_flags(i) | from.slots.prop_flags(i)
+        });
+        if any & PROP_UNSET != 0 {
+            for idx in 0..n {
+                self.set_slot_unset(idx, from.slots.prop_flags(idx) & PROP_UNSET != 0);
+            }
         }
         if let Some(e) = from.extra() {
             let kept = e.kept_uninit.borrow();
@@ -2940,6 +2947,29 @@ pub fn clone_dynamic(d: &ObjectData) -> Option<ZArray> {
         return src.clone();
     }
     dup_dynamic(src.as_ref())
+}
+
+/// `(array)` of an object with the standard handlers whose class declares no
+/// property and which has dynamic ones: their table, shared
+/// ([`shared_property_table`]). `None` for any other object.
+#[must_use]
+pub(crate) fn own_property_table(o: &Obj) -> Option<ZArray> {
+    let d = data(o);
+    let plain = d.class.props.is_empty()
+        && d.class.hooks.is_none()
+        && d.flags.get()
+            & (oflags::PROP_ORDER
+                | oflags::STALE_PROPS
+                | oflags::INLINE_NATIVE
+                | oflags::EXTRA
+                | oflags::TAIL_STATE)
+            == 0
+        && d.not_lazy();
+    if plain {
+        shared_property_table(d, false)
+    } else {
+        None
+    }
 }
 
 /// `zend_proptable_to_symtable(zobj->properties, false)` for an object of a

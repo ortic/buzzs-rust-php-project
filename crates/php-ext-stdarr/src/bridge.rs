@@ -110,6 +110,21 @@ impl VmCallback {
 }
 
 impl ArrayCallback<Vm> for VmCallback {
+    fn borrows(&mut self, vm: &mut Vm) -> RtResult<bool> {
+        if matches!(self.state, CallbackState::Unresolved) {
+            self.resolve(vm)?;
+        }
+        Ok(matches!(&self.state, CallbackState::Builtin(_, b) if Vm::reads_one_argument(b)))
+    }
+
+    fn call_borrowed(&mut self, vm: &mut Vm, arg: &Value) -> Option<RtResult<Value>> {
+        let CallbackState::Builtin(_, b) = &self.state else {
+            return None;
+        };
+        let r = vm.call_bare_builtin_borrowed(b, arg)?;
+        Some(r.map_err(|t| vm.runtime_error_from(t)))
+    }
+
     fn call(&mut self, vm: &mut Vm, mut args: Vec<Value>) -> RtResult<Value> {
         self.call_slice(vm, &mut args)
     }

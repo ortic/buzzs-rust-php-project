@@ -1,0 +1,172 @@
+GlobIterator *.zz
+a.zz:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+b.zz:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+3
+DirectoryIterator glob://*.zz
+0:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+1:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+2:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+FilesystemIterator glob://*.zz
+a.zz:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+b.zz:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+RecursiveDirectoryIterator glob://*.zz
+a.zz:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+b.zz:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+5 
+GlobIterator ./*.zz
+./a.zz: . | a.zz | a.zz | ./a.zz | false | true | 4 | ./a.zz | ./a.zz | .
+./b.zz: . | b.zz | b.zz | ./b.zz | false | true | 4 | ./b.zz | ./b.zz | .
+./sub.zz: . | sub.zz | sub.zz | ./sub.zz | true | false | 0 | ./sub.zz | ./sub.zz | .
+ 
+3
+DirectoryIterator glob://./*.zz
+0: . | a.zz | a.zz | ./a.zz | false | true | 4 | a.zz | ./a.zz | .
+1: . | b.zz | b.zz | ./b.zz | false | true | 4 | b.zz | ./b.zz | .
+2: . | sub.zz | sub.zz | ./sub.zz | true | false | 0 | sub.zz | ./sub.zz | .
+ 
+FilesystemIterator glob://./*.zz
+./a.zz: . | a.zz | a.zz | ./a.zz | false | true | 4 | ./a.zz | ./a.zz | .
+./b.zz: . | b.zz | b.zz | ./b.zz | false | true | 4 | ./b.zz | ./b.zz | .
+./sub.zz: . | sub.zz | sub.zz | ./sub.zz | true | false | 0 | ./sub.zz | ./sub.zz | .
+ 
+RecursiveDirectoryIterator glob://./*.zz
+./a.zz: . | a.zz | a.zz | ./a.zz | false | true | 4 | ./a.zz | ./a.zz | .
+./b.zz: . | b.zz | b.zz | ./b.zz | false | true | 4 | ./b.zz | ./b.zz | .
+./sub.zz: . | sub.zz | sub.zz | ./sub.zz | true | false | 0 | ./sub.zz | ./sub.zz | .
+ 
+5 
+GlobIterator D/*.zz
+D/a.zz: D | a.zz | a.zz | D/a.zz | false | true | 4 | D/a.zz | D/a.zz | D
+D/b.zz: D | b.zz | b.zz | D/b.zz | false | true | 4 | D/b.zz | D/b.zz | D
+D/sub.zz: D | sub.zz | sub.zz | D/sub.zz | true | false | 0 | D/sub.zz | D/sub.zz | D
+ 
+3
+DirectoryIterator glob://D/*.zz
+0: D | a.zz | a.zz | D/a.zz | false | true | 4 | a.zz | D/a.zz | D
+1: D | b.zz | b.zz | D/b.zz | false | true | 4 | b.zz | D/b.zz | D
+2: D | sub.zz | sub.zz | D/sub.zz | true | false | 0 | sub.zz | D/sub.zz | D
+ 
+FilesystemIterator glob://D/*.zz
+D/a.zz: D | a.zz | a.zz | D/a.zz | false | true | 4 | D/a.zz | D/a.zz | D
+D/b.zz: D | b.zz | b.zz | D/b.zz | false | true | 4 | D/b.zz | D/b.zz | D
+D/sub.zz: D | sub.zz | sub.zz | D/sub.zz | true | false | 0 | D/sub.zz | D/sub.zz | D
+ 
+RecursiveDirectoryIterator glob://D/*.zz
+D/a.zz: D | a.zz | a.zz | D/a.zz | false | true | 4 | D/a.zz | D/a.zz | D
+D/b.zz: D | b.zz | b.zz | D/b.zz | false | true | 4 | D/b.zz | D/b.zz | D
+D/sub.zz: D | sub.zz | sub.zz | D/sub.zz | true | false | 0 | D/sub.zz | D/sub.zz | D
+ 
+5 
+GlobIterator sub.zz/*.zz
+sub.zz/c.zz: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | sub.zz/c.zz | sub.zz/c.zz | sub.zz
+ 
+1
+DirectoryIterator glob://sub.zz/*.zz
+0: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | c.zz | sub.zz/c.zz | sub.zz
+ 
+FilesystemIterator glob://sub.zz/*.zz
+sub.zz/c.zz: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | sub.zz/c.zz | sub.zz/c.zz | sub.zz
+ 
+RecursiveDirectoryIterator glob://sub.zz/*.zz
+sub.zz/c.zz: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | sub.zz/c.zz | sub.zz/c.zz | sub.zz
+ 
+1 
+GlobIterator glob://*.zz
+a.zz:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+b.zz:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+3
+DirectoryIterator glob://*.zz
+0:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+1:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+2:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+FilesystemIterator glob://*.zz
+a.zz:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+b.zz:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+RecursiveDirectoryIterator glob://*.zz
+a.zz:  | a.zz | a.zz | a.zz | false | true | 4 | a.zz | a.zz | .
+b.zz:  | b.zz | b.zz | b.zz | false | true | 4 | b.zz | b.zz | .
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+5 
+GlobIterator glob://D/sub.zz/*
+D/sub.zz/c.zz: D/sub.zz | c.zz | c.zz | D/sub.zz/c.zz | false | true | 11 | D/sub.zz/c.zz | D/sub.zz/c.zz | D/sub.zz
+ 
+1
+DirectoryIterator glob://D/sub.zz/*
+0: D/sub.zz | c.zz | c.zz | D/sub.zz/c.zz | false | true | 11 | c.zz | D/sub.zz/c.zz | D/sub.zz
+ 
+FilesystemIterator glob://D/sub.zz/*
+D/sub.zz/c.zz: D/sub.zz | c.zz | c.zz | D/sub.zz/c.zz | false | true | 11 | D/sub.zz/c.zz | D/sub.zz/c.zz | D/sub.zz
+ 
+RecursiveDirectoryIterator glob://D/sub.zz/*
+D/sub.zz/c.zz: D/sub.zz | c.zz | c.zz | D/sub.zz/c.zz | false | true | 11 | D/sub.zz/c.zz | D/sub.zz/c.zz | D/sub.zz
+ 
+1 
+GlobIterator none*
+
+ 
+0
+DirectoryIterator glob://none*
+
+ 
+FilesystemIterator glob://none*
+
+ 
+RecursiveDirectoryIterator glob://none*
+
+ 
+0 
+GlobIterator sub.zz
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+1
+DirectoryIterator glob://sub.zz
+0:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+FilesystemIterator glob://sub.zz
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+RecursiveDirectoryIterator glob://sub.zz
+sub.zz:  | sub.zz | sub.zz | sub.zz | true | false | 0 | sub.zz | sub.zz | .
+ 
+3 
+GlobIterator */*.zz
+sub.zz/c.zz: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | sub.zz/c.zz | sub.zz/c.zz | sub.zz
+ 
+1
+DirectoryIterator glob://*/*.zz
+0: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | c.zz | sub.zz/c.zz | sub.zz
+ 
+FilesystemIterator glob://*/*.zz
+sub.zz/c.zz: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | sub.zz/c.zz | sub.zz/c.zz | sub.zz
+ 
+RecursiveDirectoryIterator glob://*/*.zz
+sub.zz/c.zz: sub.zz | c.zz | c.zz | sub.zz/c.zz | false | true | 11 | sub.zz/c.zz | sub.zz/c.zz | sub.zz
+ 
+1 
+GlobIterator {a,b}.zz
+
+ 
+0
+DirectoryIterator glob://{a,b}.zz
+
+ 
+FilesystemIterator glob://{a,b}.zz
+
+ 
+RecursiveDirectoryIterator glob://{a,b}.zz
+
+ 
+0 

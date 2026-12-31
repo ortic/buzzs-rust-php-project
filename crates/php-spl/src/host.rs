@@ -414,6 +414,13 @@ pub trait ObjectIterator {
         QuickStep::No
     }
 
+    /// `next()` and `valid()` when they need no host, for an iterator
+    /// whose element takes one ([`ObjectIterator::quick_fetch`] declines
+    /// it). After [`QuickStep::No`] nothing has moved.
+    fn quick_next(&mut self) -> QuickStep {
+        QuickStep::No
+    }
+
     /// [`ObjectIterator::quick_rewind`] of an iterator under `depth`
     /// others whose own step this one is part of.
     fn quick_rewind_at(&mut self, _depth: u32) -> bool {
@@ -681,6 +688,45 @@ impl ObjectIterator for MethodIterator {
             crate::iterators::own_next(host, obj, st).map(|()| Value::Null)
         })
         .map(|_| ())
+    }
+}
+
+/// Whether a step on the state alone is worth trying: after some that
+/// needed a host, one after the other (a generator, a filter with an
+/// `accept()` in PHP), the next ones go to the methods at once.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct QuickHint {
+    misses: u8,
+    rest: u8,
+}
+
+impl QuickHint {
+    /// How many steps in a row have to need a host.
+    const MISSES: u8 = 4;
+
+    /// Whether to try the step.
+    #[inline]
+    pub fn try_it(&mut self) -> bool {
+        if self.rest == 0 {
+            return true;
+        }
+        self.rest -= 1;
+        false
+    }
+
+    /// A step that was tried needed no host.
+    #[inline]
+    pub fn hit(&mut self) {
+        self.misses = 0;
+    }
+
+    /// One that was tried did need it.
+    pub fn missed(&mut self) {
+        if self.misses < Self::MISSES {
+            self.misses += 1;
+        } else {
+            self.rest = u8::MAX;
+        }
     }
 }
 

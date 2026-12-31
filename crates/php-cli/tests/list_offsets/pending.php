@@ -1,0 +1,14 @@
+<?php
+// $list[...] whose offset or value is an undefined variable, with an error
+// handler that throws: the op goes on, but no method is called any more.
+set_error_handler(function ($n, $m) { throw new Exception($m); });
+class L extends SplQueue { } class M extends SplQueue { function offsetGet($i): mixed { echo 'get '; return parent::offsetGet($i); } function offsetExists($i): bool { echo 'has '; return parent::offsetExists($i); } function offsetUnset($i): void { echo 'unset '; parent::offsetUnset($i); } function offsetSet($i, $v): void { echo 'set '; parent::offsetSet($i, $v); } function count(): int { echo 'count '; return parent::count(); } }
+$o = new stdClass; $f = fopen('php://memory', 'r');
+$mk = ['list' => fn() => new SplDoublyLinkedList, 'stack' => fn() => new SplStack, 'child' => fn() => new L, 'own' => fn() => new M];
+$ops = [
+ '[] = $u' => function ($l) { $l[] = $u; }, '[$u] = 1' => function ($l) { $l[$u] = 1; }, '[0] = $u' => function ($l) { $l[0] = $u; }, '[$u] = $u2' => function ($l) { $l[$u] = $u2; }, 'r = [$u]' => function ($l) { $r = $l[$u]; echo json_encode($r); }, 'r = [] = $u' => function ($l) { $r = $l[] = $u; echo json_encode($r); },
+ 'isset [$u]' => function ($l) { echo json_encode(isset($l[$u])); }, 'empty [$u]' => function ($l) { echo json_encode(empty($l[$u])); }, 'unset [$u]' => function ($l) { unset($l[$u]); }, '[$u] ?? 5' => function ($l) { echo json_encode($l[$u] ?? 5); }, '[$u] .= 1' => function ($l) { $l[$u] .= 1; }, '[$u]++' => function ($l) { $l[$u]++; }, '[0] .= $u' => function ($l) { $l[0] .= $u; }, '[0] = "a$u"' => function ($l) { $l[0] = "a$u"; },
+ '[$a["x"]] = 1' => function ($l) { $a = []; $l[$a['x']] = 1; }, '[] = $a["x"]' => function ($l) { $a = []; $l[] = $a['x']; }, 'count' => function ($l) { $a = []; echo count($l, $a['x']); }, '[$f] = 1' => function ($l) use ($f) { $l[$f] = 1; }, '[1.5]' => function ($l) { echo json_encode($l[1.5]); }, '[1.5] = 2' => function ($l) { $l[1.5] = 2; }, '["1x"]' => function ($l) { echo json_encode($l['1x']); }, '[1] = [$u]' => function ($l) { $l[1] = [$u]; },
+ '[$u][0] = 1' => function ($l) { $l[$u][0] = 1; }, '[$u]->x = 1' => function ($l) { $l[$u]->x = 1; }, '= &$u' => function ($l) { $l[] = &$new; }, 'list()' => function ($l) { [$x, $y] = $l; echo json_encode([$x, $y]); }, '[$u] = f()' => function ($l) { $l[$u] = strlen('abc'); }, 'foreach' => function ($l) { foreach ($l as $k => $v) { echo $v; $z = $u; } }, 'ob' => function ($l) use ($o) { $l[$o] = $u; }, 'ob2' => function ($l) use ($o) { $l[$o] = 5; echo json_encode($l[$o]); unset($l[$o][$u]); },
+];
+foreach ($mk as $m => $new) foreach ($ops as $k => $op) { echo "$m $k: "; for ($i = 0; $i < 3; $i++) { $l = $new(); try { for ($j = 1; $j < 4; $j++) $l[] = $j; $op($l); } catch (Throwable $e) { do echo $e::class, ' ', $e->getMessage(), ' '; while ($e = $e->getPrevious()); } echo count($l); foreach ($l as $v) echo ',', json_encode($v); echo '; '; } echo "\n"; }

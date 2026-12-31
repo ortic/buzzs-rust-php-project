@@ -1,0 +1,211 @@
+[2,3,1,"g",3,2]
+[2,3,1,"g",3,2]
+[2,3,1,"g",3,2]
+[2,"hidden",3,1,2]
+["b","none","b"]
+["d","more","d"]
+["std","none","std"]
+get v isset more get more get v [null,"none",null]
+<Attempt to read property "v" on int> <Attempt to read property "v" on int> [null,"none",null]
+<Attempt to read property "v" on null> [null,"none",null]
+[1,["y"],2,"raw of y","raw of y"]
+un: Typed property Node::$un must not be accessed before initialization
+["un ??","unset","unset"]
+hidden: Cannot access private property Node::$hidden
+["hidden ??","none","none"]
+<Undefined property: Node::$none> <Undefined property: Node::$none> ["none",null,null]
+<Undefined property: Node::$v> [null,"none"]
+["x","x","x"]
+["x","x"]
+[5,"two","none",true,false]
+[5,"two","none",true,false]
+["again","two","none",true,false]
+get a get self get a get self isset zz get zz isset a [1,1,"u","u","none",true]
+init init ["ghost","proxy"]
+["ghost","proxy"]
+~Last ["v"]
+~Last ["changed"]
+~Last ["v","changed"]
+~Last ~Last [["v",{"p":"changed"}]]
+~Last ["from the destructor","before"]
+~Last ~Last ["v","none"]
+~Last ["v"]
+~Last ["changed"]
+~Last ["v","changed"]
+~Last ~Last [["v",{"p":"changed"}]]
+~Last ["from the destructor","before"]
+~Last ~Last ["v","none"]
+~Last ["v"]
+[[1]]
+["written"]
+["written"]
+["written","written",null]
+<Attempt to read property "v" on null> [null,null,"none"]
+<Attempt to read property "v" on string> [null,"none"]
+["new"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["added","added",false,"added"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["got x","got x",false,"got x"]
+["got x","got x",false,"got x"]
+["got x","got x",false,"got x"]
+isset x isset x isset x isset x ["none","none",false,"none"]
+isset x isset x isset x isset x ["none","none",false,"none"]
+isset x isset x isset x isset x ["none","none",false,"none"]
+["stored","stored",false,"stored"]
+["stored","stored",false,"stored"]
+["stored","stored",false,"stored"]
+init ["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["none","none",false,"none"]
+["Both","dx","dx","none","dx","dx"]
+["Both","dx","dx","none","dx","dx"]
+<Creation of dynamic property Both::$x is deprecated> ["Both","set","set","none","dx","set"]
+[{"log":"isset x,get x,isset x,get x,isset n,isset x,get x,isset x,get x,isset x,get x,isset n,isset x,get x,isset n,","x":"set"},0]
+<Creation of dynamic property MakesNot::$x is deprecated> <Creation of dynamic property MakesNot::$n is deprecated> <Creation of dynamic property MakesNot::$x is deprecated> ["MakesNot","none","made","none","none","made"]
+<Creation of dynamic property MakesNot::$x is deprecated> ["MakesNot","made","made","made","none","made"]
+<Creation of dynamic property MakesNot::$x is deprecated> ["MakesNot","set","set","made","none","set"]
+[{"x":"set","n":"made"},0]
+["Again","none","none","inner","none","none"]
+["Again","none","none","inner","none","none"]
+<Creation of dynamic property Again::$x is deprecated> ["Again","set","set","none","none","set"]
+[{"deep":29,"x":"set"},0]
+["isset x"]
+["isset x"]
+<Creation of dynamic property Fails::$x is deprecated> ["isset n"]
+[{"x":"set"},0]
+["get x"]
+["get x"]
+<Creation of dynamic property FailsLater::$x is deprecated> ["get n"]
+[{"x":"set"},0]
+["ByRef",[1],[1],[1],[1],[1]]
+["ByRef",[1],[1],[1],[1],[1]]
+<Creation of dynamic property ByRef::$x is deprecated> ["ByRef","set","set",[1],[1],"set"]
+[{"x":"set"},0]
+["Hidden","dx","dx","none","dx","dx"]
+["Hidden","dx","dx","none","dx","dx"]
+["Cannot access private property Hidden::$x"]
+["Hidden","dx","dx","none","dx","dx"]
+[{"log":"isset x,get x,isset x,get x,isset n,isset x,get x,isset x,get x,isset x,get x,isset n,isset x,get x,isset x,get x,isset x,get x,isset n,isset x,get x,"},"private"]
+["HiddenChild","dx","dx","none","dx","dx"]
+["HiddenChild","dx","dx","none","dx","dx"]
+<Creation of dynamic property HiddenChild::$x is deprecated> ["HiddenChild","set","set","none","dx","set"]
+[{"log":"isset x,get x,isset x,get x,isset n,isset x,get x,isset x,get x,isset x,get x,isset n,isset x,get x,isset n,","x":"set"},"private"]
+isset x isset x isset n isset x isset x ["Unset_",5,5,5,5,5]
+isset x isset x isset n isset x isset x ["Unset_",5,5,5,5,5]
+isset n isset x ["Unset_","set","set",5,5,"set"]
+[{"x":"set"},0]
+isset x isset x isset n isset x isset x ["Stat","none","none","none","none","none"]
+isset x isset x isset n isset x isset x ["Stat","none","none","none","none","none"]
+<Accessing static property Stat::$x as non static> <Creation of dynamic property Stat::$x is deprecated> isset n isset x ["Stat","set","set","none","none","set"]
+[{"x":"set"},0]
+~Drops ["dropped"]
+~Drops ["dropped"]
+~Drops ["dropped"]
+~Drops ["dropped"]
+<Creation of dynamic property Seen::$dy is deprecated> <Creation of dynamic property Seen::$none is deprecated> Seen
+10 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+10 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+<Creation of dynamic property SeenChild::$dy is deprecated> <Creation of dynamic property SeenChild::$none is deprecated> SeenChild
+10 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+10 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 10 10 01 10 01 01 
+<Creation of dynamic property SeenAsks::$dy is deprecated> SeenAsks
+[pro][pro][pri][pri][prinul][prinul][pun][pun][st][st][own][own][more][more][none][none][x y][x y][][]10 11 01 11 11 11 01 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[st][st][own][own][more][more][none][none][x y][x y][][]10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[pri][pri][prinul][prinul][st][st][own][own][more][more][none][none][x y][x y][][]10 11 01 11 11 11 10 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+<Creation of dynamic property Seen::$dy is deprecated> <Creation of dynamic property Seen::$none is deprecated> Seen
+10 11 01 11 11 11 01 01 01 01 01 01 01 10 01 10 01 01 01 10 01 01 
+10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 10 01 01 01 10 01 01 
+10 11 01 11 11 11 10 01 01 01 01 01 01 10 01 10 01 01 01 10 01 01 
+<Creation of dynamic property Seen::$dy is deprecated> <Creation of dynamic property Seen::$none is deprecated> Seen
+01 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+<Creation of dynamic property SeenChild::$dy is deprecated> <Creation of dynamic property SeenChild::$none is deprecated> SeenChild
+01 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 10 10 01 10 01 01 
+<Creation of dynamic property SeenAsks::$dy is deprecated> SeenAsks
+[a][a][pro][pro][pri][pri][prinul][prinul][pun][pun][st][st][own][own][more][more][none][none][x y][x y][][]01 11 01 11 11 11 01 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[a][a][pri][pri][st][st][own][own][more][more][none][none][x y][x y][][]01 11 01 11 11 11 10 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[a][a][pri][pri][prinul][prinul][st][st][own][own][more][more][none][none][x y][x y][][]01 11 01 11 11 11 10 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+ArrayObject
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+stdClass
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+[true,true,true,false,true,false,false,false,true,false,true]
+[none][pri][false,false,true,true,true]
+~a ~a ~a [true,true,false]
+~a yes
+~a ["gone","before"]
+[true,true,true,false,true,false,false,false,true,false,true]
+[none][pri][false,false,true,true,true]
+~a ~a ~a [true,true,false]
+~a yes
+~a ["gone","before"]
+[false,false,true,false,true,false,false,false,true,false,true]
+[none][pri][false,false,true,true,true]
+~a ~a ~a [true,true,false]
+~a yes
+~a ["gone","before"]
+<Accessing static property Hides::$ps as non static> <Creation of dynamic property Hides::$ps is deprecated> <Accessing static property Hides::$qs as non static> <Creation of dynamic property Hides::$qs is deprecated> <Creation of dynamic property Hides::$dy is deprecated> <Accessing static property HidesChild::$ps as non static> <Creation of dynamic property HidesChild::$ps is deprecated> <Accessing static property HidesChild::$qs as non static> <Creation of dynamic property HidesChild::$qs is deprecated> <Creation of dynamic property HidesChild::$dy is deprecated> ["ps",false,true]
+["qs",false,true]
+["dy",true,false]
+[false,true,false,true,false]
+Cannot access private property Hides::$ps Cannot access protected property Hides::$qs Cannot access private property Hides::$ps {"ps":"dyn","qs":"dyn","dy":"dyncc"}
+["ps",true,true]
+[isset qs]["qs",true,true]
+["dy",true,true]
+[isset qs][true,false,true,true,false]
+Cannot access protected property HidesChild::$qs {"ps":"dyncc","qs":"dyn","dy":"dyncc"}
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["u",true,false,"isset u,10000,in 0,isset u,10000,in 0,get u,in 0,"]
+["t",true,false,"isset t,isset u,10000,in 0,11000,in 0,isset t,isset u,10000,in 0,11000,in 0,get t,in 0,"]
+["w",false,true,""]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+[isset p]~[true,"other"]
+[isset p][get p]~[false,"other"]
+[isset none]~[true,"other"]
+[isset none][get none]~[false,"other"]
+["isset p","before"]
+["isset none","before"]
+<Accessing static property Hides::$ps as non static> <Creation of dynamic property Hides::$ps is deprecated> <Accessing static property Hides::$qs as non static> <Creation of dynamic property Hides::$qs is deprecated> <Creation of dynamic property Hides::$dy is deprecated> <Accessing static property HidesChild::$ps as non static> <Creation of dynamic property HidesChild::$ps is deprecated> <Accessing static property HidesChild::$qs as non static> <Creation of dynamic property HidesChild::$qs is deprecated> <Creation of dynamic property HidesChild::$dy is deprecated> ["ps",false,true]
+["qs",false,true]
+["dy",true,false]
+[false,true,false,true,false]
+Cannot access private property Hides::$ps Cannot access protected property Hides::$qs Cannot access private property Hides::$ps {"ps":"dyn","qs":"dyn","dy":"dyncc"}
+["ps",true,true]
+[isset qs]["qs",true,true]
+["dy",true,true]
+[isset qs][true,false,true,true,false]
+Cannot access protected property HidesChild::$qs {"ps":"dyncc","qs":"dyn","dy":"dyncc"}
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["u",true,false,"isset u,10000,in 0,isset u,10000,in 0,get u,in 0,"]
+["t",true,false,"isset t,isset u,10000,in 0,11000,in 0,isset t,isset u,10000,in 0,11000,in 0,get t,in 0,"]
+["w",false,true,""]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+[isset p]~[true,"other"]
+[isset p][get p]~[false,"other"]
+[isset none]~[true,"other"]
+[isset none][get none]~[false,"other"]
+["isset p","before"]
+["isset none","before"]

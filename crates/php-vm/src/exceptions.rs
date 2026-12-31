@@ -94,12 +94,10 @@ fn base_slot(o: &Obj, name: &str) -> Option<usize> {
         _ => usize::MAX,
     };
     if let Some(p) = cls.props.get(at) {
-        if p.name.as_bytes() == name.as_bytes()
-            && matches!(
-                p.class.as_bytes(),
-                b"Exception" | b"Error" | b"ErrorException"
-            )
-        {
+        // (Not redeclared: the property there is the one of the base class,
+        // whose names are those above.)
+        if matches!(p.class.as_bytes(), b"Exception" | b"Error") {
+            debug_assert_eq!(p.name.as_bytes(), name.as_bytes());
             return Some(p.slot as usize);
         }
     }

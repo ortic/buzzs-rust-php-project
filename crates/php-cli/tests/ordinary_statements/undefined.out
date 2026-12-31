@@ -1,0 +1,135 @@
+goes on, new: <Undefined variable $no>{"p":null}
+goes on, old: <Undefined variable $no>{"p":null}
+goes on, reference: <Undefined variable $no>{"p":null}null
+goes on, result: <Undefined variable $no>{"p":null}
+goes on, declared: <Undefined variable $no>null
+goes on, typed: <Undefined variable $no>1 TypeError Cannot assign null to property A::$t of type int
+goes on, nullable: <Undefined variable $no>null
+goes on, typed, referenced: <Undefined variable $no>1 TypeError Cannot assign null to property A::$t of type int
+goes on, its reference: <Undefined variable $no>1 TypeError Cannot assign null to reference held by property A::$t of type int
+goes on, nullable, referenced: <Undefined variable $no>null
+goes on, private: <Undefined variable $no>"d" Error Cannot access private property A::$p
+goes on, private(set): <Undefined variable $no>1 Error Cannot modify private(set) property A::$w from global scope
+goes on, $this: <Undefined variable $no>null
+goes on, $this, added: <Undefined variable $no>"none"6
+goes on, $this, array: "d" TypeError Cannot access offset of type string on string
+goes on, by name: <Undefined variable $no>{"p":null}
+goes on, by name, old: <Undefined variable $no>{"p":null}
+goes on, by number: <Undefined variable $no>{"7":null}
+goes on, by object: <Undefined variable $no>toString {"p":null}
+goes on, undefined name: <Undefined variable $no>{"":1}
+goes on, undefined name, magic: <Undefined variable $no>set  int(1)
+{"u":"u"}
+goes on, both undefined: <Undefined variable $nor><Undefined variable $no>{"":null}
+goes on, not allowed: <Undefined variable $no><Creation of dynamic property Plain::$p is deprecated>{"s":"s","f":false,"p":null}
+goes on, __set: <Undefined variable $no>set p NULL
+{"u":"u"}
+goes on, __set, declared: <Undefined variable $no>{"u":null}
+goes on, __set, unset: <Undefined variable $no>set u NULL
+[]
+goes on, in __set: <Undefined variable $no><Creation of dynamic property Guarded::$p is deprecated>{"p":null}
+goes on, hook: <Undefined variable $no>hook NULL
+null
+goes on, no set hook: <Undefined variable $no>"virtual" Error Cannot write to get-only virtual property Hooked::$r
+goes on, readonly: <Undefined variable $no>1 Error Cannot modify readonly property Once::$r
+goes on, static: <Undefined variable $no>null
+goes on, static typed: <Undefined variable $no>1 TypeError Cannot assign null to property A::$i of type int
+goes on, static, result: <Undefined variable $no>null
+goes on, static, by name: <Undefined variable $no>null
+goes on, static, none: "s" Error Access to undeclared static property A::$none
+goes on, array: <Undefined variable $no>{"k":null}
+goes on, array, old: <Undefined variable $no>{"k":null}
+goes on, array, appended: <Undefined variable $no>[null]
+goes on, variable: <Undefined variable $no>null
+goes on, variable, result: <Undefined variable $no>[null,null]
+goes on, variable, referenced: <Undefined variable $no>null
+goes on, variable by name: <Undefined variable $no>null
+goes on, two levels: <Undefined variable $no>{"b":null}
+goes on, in a list: <Undefined variable $no>{"b":null}
+goes on, of a call: <Undefined variable $no>{"b":null}
+goes on, array in a property: <Undefined variable $no>{"a":{"0":1,"x":null}}
+goes on, of an int: <Undefined variable $no>5 Error Attempt to assign property "p" on int
+goes on, of null: <Undefined variable $no>null Error Attempt to assign property "p" on null
+goes on, of nothing: <Undefined variable $no>"none" Error Attempt to assign property "p" on null
+goes on, of a closure: <Undefined variable $no>closure Error Cannot create dynamic property Closure::$p
+goes on, of an ArrayObject: <Undefined variable $no>{"0":1,"p":null}
+goes on, of a DateInterval: <Undefined variable $no>0
+goes on, op=: <Undefined variable $no>{"p":1}
+goes on, op=, refused: <Undefined variable $no>{"s":"s","f":false} TypeError Cannot assign string to property Plain::$f of type false
+goes on, ??=: <Undefined variable $no>{"p":null}
+goes on, literal: <Undefined variable $no>[1,null]
+goes on, lazy: <Undefined variable $no>init null
+goes on, lazy, made: init d<Undefined variable $no>null
+goes on, destructor: <Undefined variable $no>~D {"p":null}
+goes on, destructor that throws: <Undefined variable $no>~D {"p":null} LogicException D
+goes on, destructor, declared: <Undefined variable $no>~D null LogicException D
+goes on, destructor, static: <Undefined variable $no>~D null LogicException D
+goes on, destructor, variable: <Undefined variable $no>~D null LogicException D
+goes on, destructor, reference: <Undefined variable $no>~D null
+throws, new: <Undefined variable $no>{"p":null} Exception E
+throws, old: <Undefined variable $no>{"p":null} Exception E
+throws, reference: <Undefined variable $no>{"p":null}null Exception E
+throws, result: <Undefined variable $no>{"p":null}r Exception E
+throws, declared: <Undefined variable $no>null Exception E
+throws, typed: <Undefined variable $no>1 Exception E
+throws, nullable: <Undefined variable $no>null Exception E
+throws, typed, referenced: <Undefined variable $no>1 Exception E
+throws, its reference: <Undefined variable $no>1 TypeError Cannot assign null to reference held by property A::$t of type int <- Exception E
+throws, nullable, referenced: <Undefined variable $no>null Exception E
+throws, private: <Undefined variable $no>"d" Error Cannot access private property A::$p <- Exception E
+throws, private(set): <Undefined variable $no>1 Error Cannot modify private(set) property A::$w from global scope <- Exception E
+throws, $this: <Undefined variable $no>null Exception E
+throws, $this, added: <Undefined variable $no>"none"6 Exception E
+throws, $this, array: "d" TypeError Cannot access offset of type string on string
+throws, by name: <Undefined variable $no>{"p":null} Exception E
+throws, by name, old: <Undefined variable $no>{"p":null} Exception E
+throws, by number: <Undefined variable $no>{"7":null} Exception E
+throws, by object: <Undefined variable $no>[] Exception E
+throws, undefined name: <Undefined variable $no>{"":1} Exception E
+throws, undefined name, magic: <Undefined variable $no>{"u":"u"} Exception E
+throws, both undefined: <Undefined variable $nor>{"":null} Exception E
+throws, not allowed: <Undefined variable $no>{"s":"s","f":false,"p":null} Exception E
+throws, __set: <Undefined variable $no>{"u":"u"} Exception E
+throws, __set, declared: <Undefined variable $no>{"u":null} Exception E
+throws, __set, unset: <Undefined variable $no>[] Exception E
+throws, in __set: <Undefined variable $no>{"p":null} Exception E
+throws, hook: <Undefined variable $no>"h" Exception E
+throws, no set hook: <Undefined variable $no>"virtual" Error Cannot write to get-only virtual property Hooked::$r <- Exception E
+throws, readonly: <Undefined variable $no>1 Error Cannot modify readonly property Once::$r <- Exception E
+throws, static: <Undefined variable $no>null Exception E
+throws, static typed: <Undefined variable $no>1 Exception E
+throws, static, result: <Undefined variable $no>nullr Exception E
+throws, static, by name: <Undefined variable $no>null Exception E
+throws, static, none: "s" Error Access to undeclared static property A::$none
+throws, array: <Undefined variable $no>{"k":null} Exception E
+throws, array, old: <Undefined variable $no>{"k":null} Exception E
+throws, array, appended: <Undefined variable $no>[null] Exception E
+throws, variable: <Undefined variable $no>null Exception E
+throws, variable, result: <Undefined variable $no>[null,2] Exception E
+throws, variable, referenced: <Undefined variable $no>null Exception E
+throws, variable by name: <Undefined variable $no>null Exception E
+throws, two levels: <Undefined variable $no>{"b":null} Exception E
+throws, in a list: <Undefined variable $no>{"b":null} Exception E
+throws, of a call: <Undefined variable $no>{"b":null} Exception E
+throws, array in a property: <Undefined variable $no>{"a":{"0":1,"x":null}} Exception E
+throws, of an int: <Undefined variable $no>5 Error Attempt to assign property "p" on int <- Exception E
+throws, of null: <Undefined variable $no>null Error Attempt to assign property "p" on null <- Exception E
+throws, of nothing: <Undefined variable $no>"none" Error Attempt to assign property "p" on null <- Exception E
+throws, of a closure: <Undefined variable $no>closure Error Cannot create dynamic property Closure::$p <- Exception E
+throws, of an ArrayObject: <Undefined variable $no>{"0":1,"p":null} Exception E
+throws, of a DateInterval: <Undefined variable $no>0 Exception E
+throws, op=: <Undefined variable $no>{"p":1} Exception E
+throws, op=, refused: <Undefined variable $no>{"s":"s","f":false} Exception E
+throws, ??=: <Undefined variable $no>{"p":null} Exception E
+throws, literal: <Undefined variable $no>1 Exception E
+throws, lazy: <Undefined variable $no>init "d" Exception E
+throws, lazy, made: init d<Undefined variable $no>null Exception E
+throws, destructor: <Undefined variable $no>~D {"p":null} Exception E
+throws, destructor that throws: <Undefined variable $no>~D {"p":null} LogicException D <- Exception E
+throws, destructor, declared: <Undefined variable $no>~D null LogicException D <- Exception E
+throws, destructor, static: <Undefined variable $no>~D null LogicException D <- Exception E
+throws, destructor, variable: <Undefined variable $no>~D null LogicException D <- Exception E
+throws, destructor, reference: <Undefined variable $no>~D null Exception E
+
+Deprecated: Creation of dynamic property Plain::$p is deprecated on line 130
+Undefined variable $no {"s":"s","f":false,"p":null}

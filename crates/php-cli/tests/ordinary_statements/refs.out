@@ -1,0 +1,50 @@
+a[1 gone]bc[2 gone]566<Undefined variable $undef>NULL
+X
+vsetset11set2{"0":1,"n":"13"}none1
+int(7)
+Cannot assign string to reference held by property T::$i of type int
+<Creation of dynamic property T::$ref2 is deprecated>thrown3
+[2,4,6,18]["c","c","c","last"]["c","c","c","last"]
+{"0":"a","1":"b","2":"","3":"","4":"c","5":"5","6":"1.5","7":"1","8":"s","k":"v"}{"a":"r","3":"t"}["a","x"] r trim(): Argument #1 ($string) must be of type string, array given[1,2]{"0":"a!","k":"b!"}
+[5 gone]7[1,2,2,3,8,8,9,null]Cannot assign string to reference held by property T::$i of type int1Cannot re-assign $this1
+2global11{"w":1,"p":[2]}
+Cannot re-assign $thisCannot call extract() dynamicallybool(false)
+int(1)
+int(3)
+int(1)
+int(1)
+string(1) "1"
+string(1) "1"
+float(1.5)
+int(2)
+int(0)
+string(1) "b"
+string(1) "9"
+string(1) "x"
+NULL
+NULL
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+}
+array(2) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(3)
+}
+int(-9223372036854775808)
+int(9223372036854775807)
+int(1)
+float(NAN)
+float(NAN)
+int(1)
+int(5)
+int(5)
+int(-5)
+int(3)
+int(4)
+int(2)
+min(): Argument #1 ($value) must contain at least one element
