@@ -3621,6 +3621,11 @@ impl Vm {
         if let Some(n) = self.clone_plain(&o) {
             return Ok(Value::Object(n));
         }
+        self.clone_with_code(o)
+    }
+
+    /// [`Self::clone_value`] of an object that [`Self::clone_plain`] left.
+    pub(crate) fn clone_with_code(&mut self, o: Obj) -> VmResult<Value> {
         // Lazy objects initialize first; proxies clone the real instance.
         if let Some(v) = crate::reflection::lazy::clone_lazy(self, &o)? {
             return Ok(v);
@@ -3754,7 +3759,7 @@ impl Vm {
     /// properties, no materialized property table and no reference in a
     /// slot (dynamic properties are copied). `None` when any applies;
     /// nothing was changed.
-    fn clone_plain(&mut self, o: &Obj) -> Option<Obj> {
+    pub(crate) fn clone_plain(&mut self, o: &Obj) -> Option<Obj> {
         let n = clone_plain_raw(o)?;
         self.clear_reinit(&n);
         Some(n)

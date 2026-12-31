@@ -15570,6 +15570,18 @@ unsafe fn zend_clone_handler<const T1: u8>(
     unsafe {
         (*ex).opline = opline.cast();
         let p = operand::<T1>(ex, opline, (*opline).op1);
+        // An object whose copy runs no code, borrowed where it is.
+        if T1 == IS_CV {
+            if let Some(n) = (*zval_deref(p)).as_object().and_then(|o| vm.clone_plain(o)) {
+                let result = ex_var(ex, (*opline).result);
+                ptr::write(result, Value::Object(n));
+                if let Err(t) = poll_oom(vm) {
+                    zval_ptr_dtor_nogc(ptr::replace(result, Value::UNDEF));
+                    return Err(t);
+                }
+                return next(opline);
+            }
+        }
         let v = if T1 == IS_CV && (*p).is_undef() {
             zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
             Value::Null
@@ -15585,7 +15597,11 @@ unsafe fn zend_clone_handler<const T1: u8>(
             free_op::<T1>(p);
             return Err(vm.throw_error("TypeError", &msg));
         }
-        let r = vm.clone_value(v);
+        let r = match v.into_owned() {
+            // (Asked above.)
+            php_runtime::Owned::Object(o) if T1 == IS_CV => vm.clone_with_code(o),
+            v => vm.clone_value(v.into()),
+        };
         free_op::<T1>(p);
         let result = ex_var(ex, (*opline).result);
         ptr::write(result, r?);
