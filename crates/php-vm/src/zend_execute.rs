@@ -13224,6 +13224,28 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
     }
 }
 
+/// `isset_object_finish` of [`zend_isset_isempty_prop_handler`]: `FREE_OP1()`,
+/// the destructor of a temporary's object run before the answer is used.
+///
+/// # Safety
+/// `opline` is the running op, saved in the live frame `ex`.
+#[inline(always)]
+unsafe fn isset_prop_done<const T1: u8, const SB: u8>(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    r: bool,
+) -> Body {
+    // SAFETY: the caller's.
+    unsafe {
+        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+            free_op::<T1>(ex_var(ex, (*opline).op1));
+            poll_destructors(vm)?;
+        }
+        smart_branch::<SB>(ex, opline, r)
+    }
+}
+
 /// `ZEND_ISSET_ISEMPTY_PROP_OBJ` (`EMPTY`): `has_property` (`__isset`,
 /// for `empty()` the value), `false` on a non-object; branched on or stored.
 #[inline(always)]
@@ -13245,7 +13267,7 @@ unsafe fn zend_isset_isempty_prop_handler<
         // (`CACHED_PTR(cache_slot) == zobj->ce`), set: `isset` its value
         // not `null`, `empty` it not true. Unset (`__isset`) and the rest
         // the slow path.
-        if T2 == IS_CONST && (T1 == IS_UNUSED || T1 == IS_CV) {
+        if T2 == IS_CONST && T1 != IS_CONST {
             if let Some(o) = prop_container(ex, opline, T1) {
                 let pair = prop_cache_pair(ex, opline);
                 let data = crate::object::data_unchecked(o);
@@ -13260,7 +13282,7 @@ unsafe fn zend_isset_isempty_prop_handler<
                 if let Some(s) = slot {
                     if is_dyn_word(s) {
                         if let Some(r) = prop_cache_isset_dyn(vm, opline, o, pair, s, EMPTY) {
-                            return smart_branch::<SB>(ex, opline, r);
+                            return isset_prop_done::<T1, SB>(vm, ex, opline, r);
                         }
                     } else if let Some(p) = data.slots.slot_for_read(s) {
                         let t = (*p).ty();
@@ -13275,7 +13297,7 @@ unsafe fn zend_isset_isempty_prop_handler<
                             } else {
                                 t != ty::NULL
                             };
-                            return smart_branch::<SB>(ex, opline, r);
+                            return isset_prop_done::<T1, SB>(vm, ex, opline, r);
                         }
                     }
                 }
@@ -13310,8 +13332,13 @@ unsafe fn isset_isempty_prop_slow(
         if (t1 | t2) & (IS_TMP_VAR | IS_VAR) == 0 {
             let o = prop_container(ex, opline, t1);
             if let (Some(o), php_runtime::Kind::Str(name)) = (o, (*np).kind()) {
-                if let Some(r) = Vm::has_plain_property(crate::object::data(o), name, empty) {
-                    return Ok(r);
+                match vm.has_plain_property(crate::object::data(o), name, empty) {
+                    crate::props::Has::Answer(r) => return Ok(r),
+                    crate::props::Has::Magic => {
+                        let r = vm.has_by_magic(o, name, empty);
+                        return poll_after_free(vm, true, r);
+                    }
+                    crate::props::Has::Unknown => {}
                 }
             }
         }
@@ -33660,6 +33687,21 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
                         Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, true, 2>))
                     }
                     (true, _) => Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, true, 0>)),
+                }
+            } else if matches!(opline.op1_type, IS_TMP_VAR | IS_VAR) && opline.op2_type == IS_CONST
+            {
+                macro_rules! of_tmp {
+                    ($empty:tt, $sb:tt) => {
+                        Some(hc!(IssetIsemptyProp<IS_TMP_VAR, IS_CONST, $empty, $sb>))
+                    };
+                }
+                match (empty, sb) {
+                    (false, IS_SMART_BRANCH_JMPZ) => of_tmp!(false, 1),
+                    (false, IS_SMART_BRANCH_JMPNZ) => of_tmp!(false, 2),
+                    (false, _) => of_tmp!(false, 0),
+                    (true, IS_SMART_BRANCH_JMPZ) => of_tmp!(true, 1),
+                    (true, IS_SMART_BRANCH_JMPNZ) => of_tmp!(true, 2),
+                    (true, _) => of_tmp!(true, 0),
                 }
             } else if matches!(opline.op1_type, IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV)
                 && matches!(opline.op2_type, IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV)

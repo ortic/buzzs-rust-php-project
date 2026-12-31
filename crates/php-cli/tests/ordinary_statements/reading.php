@@ -151,3 +151,53 @@ foreach (['Both', 'MakesNot', 'Again', 'Fails', 'FailsLater', 'ByRef', 'Hidden',
     show(get_object_vars($o), $o instanceof Hidden ? $o->own() : 0);
 }
 for ($i = 0; $i < 2; $i++) { Drops::$kept = new Drops; show(Drops::$kept->x ?? 'none'); show((new Drops)->x ?? 'none'); }
+// isset() and empty() by name and of an object in a temporary.
+class Seen
+{
+    public $a = 'a'; public $z = 0; public $nul = null; public $s0 = '0'; public $e = []; public $f = 0.0;
+    protected $pro = 'pro'; private $pri = 'pri'; private $prinul = null; public readonly int $ro; public int $un; protected ?int $pun;
+    public $hk { get => null; } public private(set) int $as = 1; public static $st = 1; public ?Seen $in = null;
+    function __construct($in = null) { $this->in = $in; }
+    function all($o) { $r = ''; foreach (NAMES as $n) { $r .= (int) isset($o->$n) . (int) empty($o->$n) . ' '; } return $r; }
+    function gone() { unset($this->a, $this->pri); return $this; }
+}
+class SeenChild extends Seen { private $own = 1; public $more = 1; function child($o) { $r = ''; foreach (NAMES as $n) { $r .= (int) isset($o->$n) . (int) empty($o->$n) . ' '; } return $r; } }
+class SeenAsks extends Seen { function __isset($n) { echo "[$n]"; return $n === 'pri' || $n === 'none'; } function __get($n) { return $n === 'pri' ? 0 : 1; } }
+class SeenGoes extends Seen { function __destruct() { echo '~', $this->a, ' '; $this->a = null; } }
+class SeenThrows extends Seen { function __destruct() { throw new Exception('gone'); } }
+const NAMES = ['a', 'z', 'nul', 's0', 'e', 'f', 'pro', 'pri', 'prinul', 'ro', 'un', 'pun', 'hk', 'as', 'st', 'in', 'own', 'more', 'none', 'dy', 'x y', ''];
+function outside($o) { $r = ''; foreach (NAMES as $n) { $r .= (int) isset($o->$n) . (int) empty($o->$n) . ' '; } return $r; }
+foreach ([new Seen, new SeenChild, new SeenAsks, new Seen(new Seen), (new Seen)->gone(), (new SeenChild)->gone(), (new SeenAsks)->gone(), new ArrayObject(['a' => 1], 2), (object) ['a' => 1, 'dy' => 0]] as $o) {
+    $o->dy = 'dynamic'; $x = null;
+    if (!$o instanceof SeenAsks && !$o instanceof ArrayObject) { $o->none = &$x; }
+    echo get_class($o), "\n", outside($o), "\n", (new Seen)->all($o), "\n", (new SeenChild)->child($o), "\n";
+}
+$o = new Seen(new Seen(new SeenChild));
+$fn = fn($v) => $v;
+for ($i = 0; $i < 3; $i++) {
+    show(isset($o->in->a), isset($o->in->in->more), empty($o->in->z), isset($o->in->pri), empty($o->in->pri), isset($o->in->hk), isset($o->in->nul), isset($o->in->none), empty($o->in->dy), isset($o->in->in->in->a), empty($o->in->in->in->a));
+    show(isset($fn(5)->a), isset($fn(null)->a), empty($fn('text')->a), isset($fn(new SeenAsks)->none), empty($fn(new SeenAsks)->pri));
+    show(isset((new SeenGoes)->a), empty((new SeenGoes)->z), isset((new SeenGoes)->none));
+    if (isset((new SeenGoes)->a)) { echo "yes\n"; }
+    if (!empty((new SeenGoes)->z)) { echo "no\n"; }
+    try { $r = 'before'; $r = isset((new SeenThrows)->a); } catch (Exception $e) { show($e->getMessage(), $r); }
+    if ($i == 1) { unset($o->in->a); $o->in->in->more = null; }
+}
+// What `__isset()` is asked, and with what guard.
+class Guard
+{
+    private $p = 'p'; private $u; protected ?int $t; public int $w; public $log = '';
+    function __construct() { unset($this->u); }
+    function __isset($n) { $this->log .= "isset $n,"; $r = ''; foreach (['p', 'u', 't', 'w', $n] as $m) { $r .= (int) isset($this->$m); } $this->log .= "$r,"; return asked($this, $n); }
+    function __get($n) { $this->log .= "get $n,"; return asked($this, $n) ? 1 : 0; }
+}
+class LetsGo { private $p = 1; function __isset($n) { global $gone, $name; $gone = null; $name = 'other'; echo "[isset $n]"; return true; } function __get($n) { echo "[get $n]"; return $n; } function __destruct() { echo '~'; } }
+class AskThrows { private $p = 1; function __isset($n) { throw new Exception("isset $n"); } }
+function asked($o, $n) { $r = isset($o->$n); $o->log .= 'in ' . (int) $r . ','; return !$r; }
+for ($i = 0; $i < 2; $i++) {
+    $o = new Guard;
+    foreach (['p', 'u', 't', 'w', 'none', 'p', 'none'] as $n) { $o->log = ''; show($n, isset($o->$n), empty($o->$n), $o->log); }
+    foreach (['p', 'none'] as $n) { $gone = new LetsGo; $name = $n; show(isset($gone->$name), $name); $gone = new LetsGo; $name = $n; show(empty($gone->$name), $name); }
+    $o = new AskThrows; $r = 'before';
+    foreach (['p', 'none'] as $n) { try { $r = isset($o->$n); } catch (Exception $e) { show($e->getMessage(), $r); } }
+}

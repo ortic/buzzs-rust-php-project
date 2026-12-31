@@ -112,3 +112,80 @@ isset x isset x isset n isset x isset x ["Stat","none","none","none","none","non
 ~Drops ["dropped"]
 ~Drops ["dropped"]
 ~Drops ["dropped"]
+<Creation of dynamic property Seen::$dy is deprecated> <Creation of dynamic property Seen::$none is deprecated> Seen
+10 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+10 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+<Creation of dynamic property SeenChild::$dy is deprecated> <Creation of dynamic property SeenChild::$none is deprecated> SeenChild
+10 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+10 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 10 10 01 10 01 01 
+<Creation of dynamic property SeenAsks::$dy is deprecated> SeenAsks
+[pro][pro][pri][pri][prinul][prinul][pun][pun][st][st][own][own][more][more][none][none][x y][x y][][]10 11 01 11 11 11 01 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[st][st][own][own][more][more][none][none][x y][x y][][]10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[pri][pri][prinul][prinul][st][st][own][own][more][more][none][none][x y][x y][][]10 11 01 11 11 11 10 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+<Creation of dynamic property Seen::$dy is deprecated> <Creation of dynamic property Seen::$none is deprecated> Seen
+10 11 01 11 11 11 01 01 01 01 01 01 01 10 01 10 01 01 01 10 01 01 
+10 11 01 11 11 11 10 10 01 01 01 01 01 10 01 10 01 01 01 10 01 01 
+10 11 01 11 11 11 10 01 01 01 01 01 01 10 01 10 01 01 01 10 01 01 
+<Creation of dynamic property Seen::$dy is deprecated> <Creation of dynamic property Seen::$none is deprecated> Seen
+01 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 01 01 10 01 01 
+<Creation of dynamic property SeenChild::$dy is deprecated> <Creation of dynamic property SeenChild::$none is deprecated> SeenChild
+01 11 01 11 11 11 01 01 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 01 10 01 10 01 01 
+01 11 01 11 11 11 10 01 01 01 01 01 01 10 01 01 10 10 01 10 01 01 
+<Creation of dynamic property SeenAsks::$dy is deprecated> SeenAsks
+[a][a][pro][pro][pri][pri][prinul][prinul][pun][pun][st][st][own][own][more][more][none][none][x y][x y][][]01 11 01 11 11 11 01 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[a][a][pri][pri][st][st][own][own][more][more][none][none][x y][x y][][]01 11 01 11 11 11 10 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+[a][a][pri][pri][prinul][prinul][st][st][own][own][more][more][none][none][x y][x y][][]01 11 01 11 11 11 10 11 01 01 01 01 01 10 01 01 01 01 10 10 01 01 
+ArrayObject
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+stdClass
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+10 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 10 01 01 
+[true,true,true,false,true,false,false,false,true,false,true]
+[none][pri][false,false,true,true,true]
+~a ~a ~a [true,true,false]
+~a yes
+~a ["gone","before"]
+[true,true,true,false,true,false,false,false,true,false,true]
+[none][pri][false,false,true,true,true]
+~a ~a ~a [true,true,false]
+~a yes
+~a ["gone","before"]
+[false,false,true,false,true,false,false,false,true,false,true]
+[none][pri][false,false,true,true,true]
+~a ~a ~a [true,true,false]
+~a yes
+~a ["gone","before"]
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["u",true,false,"isset u,10000,in 0,isset u,10000,in 0,get u,in 0,"]
+["t",true,false,"isset t,isset u,10000,in 0,11000,in 0,isset t,isset u,10000,in 0,11000,in 0,get t,in 0,"]
+["w",false,true,""]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+[isset p]~[true,"other"]
+[isset p][get p]~[false,"other"]
+[isset none]~[true,"other"]
+[isset none][get none]~[false,"other"]
+["isset p","before"]
+["isset none","before"]
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["u",true,false,"isset u,10000,in 0,isset u,10000,in 0,get u,in 0,"]
+["t",true,false,"isset t,isset u,10000,in 0,11000,in 0,isset t,isset u,10000,in 0,11000,in 0,get t,in 0,"]
+["w",false,true,""]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
+["none",true,false,"isset none,isset u,10000,in 0,11000,in 0,isset none,isset u,10000,in 0,11000,in 0,get none,in 0,"]
+[isset p]~[true,"other"]
+[isset p][get p]~[false,"other"]
+[isset none]~[true,"other"]
+[isset none][get none]~[false,"other"]
+["isset p","before"]
+["isset none","before"]

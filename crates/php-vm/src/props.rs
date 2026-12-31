@@ -108,6 +108,27 @@ fn defaults_last(cls: &Class, defaults: &[Value]) -> bool {
             })
 }
 
+/// What [`Vm::has_plain_property`] says of a property.
+pub(crate) enum Has {
+    /// The answer of `isset()`, or of `empty()`.
+    Answer(bool),
+    /// `__isset()` is to be asked ([`Vm::has_by_magic`]).
+    Magic,
+    /// The general path's: a hook, or a conversion that may run code.
+    Unknown,
+}
+
+impl Has {
+    /// The answer for a property that isn't there.
+    fn missing(cls: &Class, empty: bool) -> Has {
+        if cls.magic.isset.is_none() {
+            Has::Answer(empty)
+        } else {
+            Has::Magic
+        }
+    }
+}
+
 impl Vm {
     /// Whether an object is an instance of the (lower-case) class name.
     pub(crate) fn instance_of(&self, o: &Obj, lc: &[u8]) -> bool {
@@ -582,17 +603,17 @@ impl Vm {
         Some(pi.slot as usize)
     }
 
-    /// `zend_std_has_property` of an object without handlers of its own,
-    /// for a public or dynamic property (one lookup in the class, then one
-    /// in the object's table): the answer of `isset()`, or of `empty()`.
-    /// `None`, for the general path, when the answer may take a scope, a
-    /// hook, `__isset()` or a conversion that runs code.
-    pub(crate) fn has_plain_property(data: &ObjectData, name: &ZStr, empty: bool) -> Option<bool> {
-        fn answer(v: &Value, empty: bool) -> Option<bool> {
-            Some(match v.kind() {
-                Kind::Undef => return None,
+    /// `zend_std_has_property` of an object without handlers of its own (one
+    /// lookup in the class, then one in the object's table): the answer of
+    /// `isset()`, or of `empty()`.
+    pub(crate) fn has_plain_property(&self, data: &ObjectData, name: &ZStr, empty: bool) -> Has {
+        fn answer(v: &Value, empty: bool) -> Has {
+            Has::Answer(match v.kind() {
+                Kind::Undef => return Has::Unknown,
                 // (Read where it is: a handle would make a possible root.)
-                Kind::Reference(r) => return answer(&*r.try_borrow()?, empty),
+                Kind::Reference(r) => {
+                    return r.try_borrow().map_or(Has::Unknown, |v| answer(&v, empty));
+                }
                 Kind::Null => empty,
                 _ if !empty => true,
                 Kind::Bool(b) => !*b,
@@ -600,24 +621,62 @@ impl Vm {
                 Kind::Float(f) if !f.is_nan() => *f == 0.0,
                 Kind::Str(s) => s.is_empty() || s.as_bytes() == b"0",
                 Kind::Array(a) => a.is_empty(),
-                _ => return None,
+                _ => return Has::Unknown,
             })
         }
         let cls = &data.class;
         if cls.flags & cflags::HAS_ANCESTOR_PRIVATE != 0 || !cls.std_props() || !data.not_lazy() {
-            return None;
+            return Has::Unknown;
         }
         if let Some(pi) = cls.prop_map.get(name) {
-            if pi.flags != flags::PUBLIC || pi.hooks.is_some() {
-                return None;
+            if (pi.flags != flags::PUBLIC && !self.sees_property(cls, name)) || pi.hooks.is_some() {
+                return if pi.hooks.is_some() || pi.flags & flags::STATIC != 0 {
+                    Has::Unknown
+                } else {
+                    Has::missing(cls, empty)
+                };
             }
-            return answer(data.slots.borrow().get(pi.slot as usize)?, empty);
+            let slot = pi.slot as usize;
+            let slots = data.slots.borrow();
+            return match slots.get(slot) {
+                // (A property not initialized yet skips `__isset()`.)
+                Some(v) if v.is_undef() && !data.slot_uninit(slot, pi.ty.is_some()) => {
+                    Has::missing(cls, empty)
+                }
+                Some(v) if v.is_undef() => Has::Answer(empty),
+                Some(v) => answer(v, empty),
+                None => Has::Unknown,
+            };
         }
         let table = data.dynamic.borrow();
         match table.as_ref().and_then(|t| t.get_str(name)) {
             Some(v) => answer(v, empty),
-            None => cls.magic.isset.is_none().then_some(empty),
+            None => Has::missing(cls, empty),
         }
+    }
+
+    /// Whether the running code sees the declared property that isn't
+    /// public.
+    #[inline(never)]
+    fn sees_property(&self, cls: &Class, name: &ZStr) -> bool {
+        // SAFETY: the scope is the class of a running function, alive for
+        // this lookup.
+        let scope = self.scope_ptr().map(|p| unsafe { &*p });
+        matches!(
+            self.lookup_prop_ref(cls, name, scope),
+            PropLookupRef::Found(_)
+        )
+    }
+
+    /// `isset()` or `empty()` of a property [`Has::Magic`] was said of. Both
+    /// are held here: `__isset()` may let go of the variables they are in.
+    #[inline(never)]
+    pub(crate) fn has_by_magic(&mut self, o: &Obj, name: &ZStr, empty: bool) -> VmResult<bool> {
+        if !self.has_magic(o, name, G_ISSET) {
+            return Ok(empty);
+        }
+        let (o, name) = (o.clone(), name.clone());
+        self.magic_isset(&o, &name, empty)
     }
 
     /// `$o->name .= $rhs` (a string or an int) on an existing dynamic
