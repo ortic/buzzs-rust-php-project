@@ -5606,6 +5606,9 @@ impl Connection {
     fn error_in(&self, err: LimboError, sql: &[u8]) -> (i32, Option<Vec<u8>>) {
         let damage = matches!(&err, LimboError::Corrupt(m) if panics::is_damage(m));
         let (mut code, message) = self.error_state(err);
+        // (A page the file doesn't have is one that couldn't be read for the
+        // engine, and has no text of its own.)
+        let damage = damage || (code == SQLITE_CORRUPT && message.is_none());
         if damage && self.within.get() {
             self.met_corrupt.set(true);
             if self.get_autocommit() {

@@ -88,6 +88,7 @@ gaps! {
     removed_file,
     killed_process,
     damaged_pages,
+    missing_page_in_transaction,
     index_without_row,
     attach_read_only,
     open_after_read_only,
