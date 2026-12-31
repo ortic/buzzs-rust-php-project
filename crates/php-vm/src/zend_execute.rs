@@ -34372,8 +34372,10 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
                 (false, IS_SMART_BRANCH_JMPZ) => ident!(false, 1),
                 (false, IS_SMART_BRANCH_JMPNZ) => ident!(false, 2),
                 (false, _) => ident!(false, 0),
-                (true, IS_SMART_BRANCH_JMPZ) => ident!(true, 1),
-                (true, IS_SMART_BRANCH_JMPNZ) => ident!(true, 2),
+                // `!==` before a jump is `===` before the other jump: one
+                // handler for both.
+                (true, IS_SMART_BRANCH_JMPZ) => ident!(false, 2),
+                (true, IS_SMART_BRANCH_JMPNZ) => ident!(false, 1),
                 (true, _) => ident!(true, 0),
             }
         }
