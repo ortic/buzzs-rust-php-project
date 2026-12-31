@@ -866,12 +866,25 @@ fn forbid_dynamic_call(vm: &mut Vm, a: &Args) -> VmResult<()> {
     Err(vm.throw("Error", &msg))
 }
 
-/// `extract($array)` with the default `EXTR_OVERWRITE` and no prefix, of
-/// an array without a `this` or `GLOBALS` key (the general way handles
-/// those from the start: nothing is observable before): each element with
-/// a valid name assigned to the caller's variable as it is iterated (a
-/// counted handle of the array, so a destructor that changes the variable
-/// it came from does not change what is extracted).
+/// [`extract_overwrite`] of `arr` without its first `done` elements, `count`
+/// of which were extracted.
+#[cold]
+#[inline(never)]
+fn extract_rest(vm: &mut Vm, arr: &ZArray, done: usize, count: i64) -> VmResult<Value> {
+    let mut left = arr.clone();
+    for (k, _) in arr.iter().take(done) {
+        left.make_mut().remove(k);
+    }
+    let left = Value::Array(left);
+    let r = sa::symbols::extract(&mut ZendSymbols { vm }, &left, sa::EXTR_OVERWRITE, None);
+    Ok(Value::Int(count + rt(vm, r)?))
+}
+
+/// `extract($array)` with the default `EXTR_OVERWRITE` and no prefix: each
+/// element with a valid name assigned to the caller's variable as it is
+/// iterated (a counted handle of the array, so a destructor that changes the
+/// variable it came from does not change what is extracted). From a `this`
+/// or `GLOBALS` key on, the general way goes on.
 fn extract_overwrite(vm: &mut Vm, a: &Args) -> Option<VmResult<Value>> {
     // The flags, when given (or filled in from the declared defaults), and
     // an empty prefix (which `EXTR_OVERWRITE` does not use).
@@ -895,10 +908,6 @@ fn extract_overwrite(vm: &mut Vm, a: &Args) -> Option<VmResult<Value>> {
         },
         _ => return None,
     };
-    let reserved = |k: &php_runtime::ArrayKey| matches!(k.kind(), php_runtime::KeyRef::Str(s) if matches!(s.as_bytes(), b"this" | b"GLOBALS"));
-    if arr.iter().any(|(k, _)| reserved(k)) {
-        return None;
-    }
     let mut count = 0i64;
     let mut elements = arr.iter();
     loop {
@@ -913,13 +922,21 @@ fn extract_overwrite(vm: &mut Vm, a: &Args) -> Option<VmResult<Value>> {
             if !sa::symbols::valid_var_name(name.as_bytes()) {
                 continue;
             }
+            if matches!(name.len(), 4 | 7) && matches!(name.as_bytes(), b"this" | b"GLOBALS") {
+                drop(table);
+                let done = arr.len() - 1 - elements.count();
+                return Some(extract_rest(vm, &arr, done, count));
+            }
             count += 1;
-            let value = v.deref();
-            if let Err(value) = match table.as_mut() {
-                Some(t) => t.put(name, value),
-                None => Err(value),
-            } {
-                left = Some((name.clone(), value));
+            let held;
+            let value = if v.is_reference() {
+                held = v.deref();
+                &held
+            } else {
+                v
+            };
+            if !table.as_mut().is_some_and(|t| t.put(name, value)) {
+                left = Some((name.clone(), value.clone()));
                 break;
             }
         }

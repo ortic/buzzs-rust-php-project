@@ -26466,25 +26466,24 @@ pub struct ZendCallerTable<'a>(&'a mut php_runtime::HashTable);
 impl ZendCallerTable<'_> {
     /// `$name = $value`, for `extract()`: the variable made when missing,
     /// its old value released (a possible cycle root; its destructor runs
-    /// behind the builtin when it was the last handle).
-    ///
-    /// # Errors
-    /// The value, not stored, when the variable holds a reference: the
-    /// caller assigns it through the reference's type checks.
-    pub fn put(&mut self, name: &ZStr, value: Value) -> Result<(), Value> {
+    /// behind the builtin when it was the last handle). `false`, with nothing
+    /// stored, when the variable holds a reference: the caller assigns
+    /// through the reference's type checks.
+    #[must_use]
+    pub fn put(&mut self, name: &ZStr, value: &Value) -> bool {
         // SAFETY: the slot is used before anything adds to the table.
         unsafe {
             let p = self.0.symtab_find_or_add_slot(name.clone(), Value::Null);
             if (*p).is_reference() {
-                return Err(value);
+                return false;
             }
-            let old = php_runtime::Slot::from_mut(&mut *p).replace(value);
+            let old = php_runtime::Slot::from_mut(&mut *p).replace(value.clone());
             if old.is_refcounted() {
                 crate::gc::possible_root(&old);
                 drop(old);
             }
         }
-        Ok(())
+        true
     }
 
     /// `php_extract_skip()`'s step for one variable: `value()` is stored

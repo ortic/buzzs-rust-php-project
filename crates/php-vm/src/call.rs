@@ -2356,6 +2356,40 @@ impl Vm {
         }
     }
 
+    /// Whether [`Vm::call_bare_builtin_borrowed`] may answer calls of `b`: it
+    /// has a direct function that takes one argument by value.
+    #[must_use]
+    pub fn reads_one_argument(b: &Builtin) -> bool {
+        b.fast_eval_id() != fe::NONE
+            || (b.leaf_id() >= crate::direct::BASE && !b.sends_ref_within(1))
+    }
+
+    /// [`Vm::call_bare_builtin`] with one argument, which stays where it is
+    /// (`b` is one [`Vm::reads_one_argument`] names): evaluated without a
+    /// frame, as [`Vm::call_bare_builtin`] does it, when the argument has a
+    /// shape the direct function answers. `None`, with nothing done, for any
+    /// other call.
+    pub fn call_bare_builtin_borrowed(
+        &mut self,
+        b: &Builtin,
+        arg: &Value,
+    ) -> Option<VmResult<Value>> {
+        if self.observer.enabled || arg.is_reference() {
+            std::hint::cold_path();
+            return None;
+        }
+        let id = b.fast_eval_id();
+        let r = if id == fe::NONE {
+            crate::direct::eval(self, b.leaf_id(), &[arg])
+        } else {
+            fast_eval(id, arg)
+        }?;
+        if let Err(e) = self.check_interrupt() {
+            return Some(Err(e));
+        }
+        Some(Ok(r))
+    }
+
     /// [`Vm::call_prepared_builtin`] past its checks of the template.
     #[inline]
     fn call_bare_builtin_checked(
