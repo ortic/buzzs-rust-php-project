@@ -82,3 +82,11 @@ fn arguments_of_unknown_functions() {
         include_str!("ordinary_statements/arguments.out"),
     );
 }
+
+#[test]
+fn foreach_over_generators_and_iterators() {
+    check(
+        "iterating.php",
+        include_str!("ordinary_statements/iterating.out"),
+    );
+}

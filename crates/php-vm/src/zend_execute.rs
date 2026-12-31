@@ -6201,7 +6201,7 @@ unsafe fn zend_fe_fetch_r_handler<const WANT_KEY: bool>(
         let array = ex_var(ex, (*opline).op1);
         let mut pos = (*array).u2();
         let Some(t) = (*array).as_array() else {
-            return fe_fetch_object(vm, ex, opline, pos as usize, false);
+            return Ok(Flow::Tail(tc::<FeFetchIter> as Handler));
         };
         let Some((val_ptr, mut key)) = t.fe_fetch_r(&mut pos, WANT_KEY) else {
             // Past the end: the jump in `extended_value`.
@@ -6393,32 +6393,22 @@ unsafe fn fe_fetch_object(
             Some(Some(crate::vm::ForeachIter::PropsSlots(..))) => {
                 fe_fetch_slots(vm, ex, opline, idx, by_ref)
             }
-            Some(Some(crate::vm::ForeachIter::Generator { .. })) if !by_ref => {
-                fe_fetch_generator(vm, ex, opline, idx)
-            }
-            Some(Some(crate::vm::ForeachIter::Iterator { .. })) if !by_ref => {
-                fe_fetch_user_iter(vm, ex, opline, idx)
-            }
             _ => fe_fetch_general(vm, ex, opline, idx, by_ref),
         }
     }
 }
 
-/// [`fe_fetch_object`] of a user `Iterator`, by value: its step with the
+/// `ZEND_FE_FETCH_R` of a user `Iterator`: its step with the
 /// loop's iterator left where it is stored, the object held for the calls
 /// by a handle of its own. What the step finds out about the methods it
 /// calls goes back to the iterator (looked up again: a loop within a
 /// method may have moved the iterators).
-#[inline(never)]
-unsafe fn fe_fetch_user_iter(
-    vm: &mut Vm,
-    ex: *mut ExecuteData,
-    opline: *const ZendOp,
-    idx: usize,
-) -> Body {
+#[inline(always)]
+unsafe fn fe_fetch_user_iter(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
     // SAFETY: the op's operands, result slot and jump.
     unsafe {
         (*ex).opline = opline.cast();
+        let idx = (*ex_var(ex, (*opline).op1)).u2() as usize;
         let want_key = (*opline).result_type != IS_UNUSED;
         let (obj, advance, known) = match vm.zend_fe_iters.get_mut(idx) {
             Some(Some(crate::vm::ForeachIter::Iterator {
@@ -6453,23 +6443,19 @@ unsafe fn fe_fetch_user_iter(
     }
 }
 
-/// [`fe_fetch_object`] of a generator, by value: its step with the loop's
+/// `ZEND_FE_FETCH_R` of a generator: its step with the loop's
 /// iterator left where it is stored (the general step moves it out and
 /// back, as it must for iterators the VM steps through `&mut`). The
 /// iterator holds the generator for the run: the loop, which stands at this
 /// op, lets go of it only once it goes on.
-#[inline(never)]
-unsafe fn fe_fetch_generator(
-    vm: &mut Vm,
-    ex: *mut ExecuteData,
-    opline: *const ZendOp,
-    idx: usize,
-) -> Body {
+#[inline(always)]
+unsafe fn fe_fetch_generator(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
     use crate::generator::Stepped;
     // SAFETY: the op's operands, result slot and jump; the generator's
     // handle read without a count of its own, and never dropped.
     unsafe {
         (*ex).opline = opline.cast();
+        let idx = (*ex_var(ex, (*opline).op1)).u2() as usize;
         let (g, mut advance) = match vm.zend_fe_iters.get_mut(idx) {
             Some(Some(crate::vm::ForeachIter::Generator { obj, started, .. })) => (
                 std::mem::ManuallyDrop::new(ptr::read(obj)),
@@ -6480,6 +6466,29 @@ unsafe fn fe_fetch_generator(
         if advance {
             match vm.gen_step(&g)? {
                 Stepped::Item(d) => {
+                    let var = ex_var(ex, (*opline).op2);
+                    // No key, and a variable that holds nothing to release or
+                    // a count of what others hold too: the value copied from
+                    // where the generator has it.
+                    if (*opline).result_type == IS_UNUSED {
+                        let ti = *var
+                            .cast::<u8>()
+                            .add(php_runtime::value::TYPE_OFFSET)
+                            .cast::<u32>();
+                        let counted = (*opline).op2_type == IS_CV
+                            && ti & ((php_runtime::value::IS_TYPE_REFCOUNTED as u32) << 8) != 0;
+                        if !counted || let_go_by_count(var, ti) {
+                            if counted {
+                                **var.cast::<*mut u32>() -= 1;
+                            }
+                            (*d).copy_value_to(var);
+                            // (What the generator let go of at its `yield`.)
+                            if (*opline).op2_type == IS_CV {
+                                poll_destructors(vm)?;
+                            }
+                            return next(opline);
+                        }
+                    }
                     let (key, value) = (*d).item((*opline).result_type != IS_UNUSED);
                     return fe_fetch_bind(vm, ex, opline, false, value, key);
                 }
@@ -6487,7 +6496,24 @@ unsafe fn fe_fetch_generator(
                 Stepped::No => {}
             }
         }
-        match vm.gen_fetch(&g, advance)? {
+        fe_fetch_generator_slow(vm, ex, opline, &g, advance)
+    }
+}
+
+/// [`fe_fetch_generator`]'s first step, and one that is not from a `yield`
+/// to the next.
+#[cold]
+#[inline(never)]
+unsafe fn fe_fetch_generator_slow(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    g: &php_runtime::Obj,
+    advance: bool,
+) -> Body {
+    // SAFETY: the op's operands, result slot and jump.
+    unsafe {
+        match vm.gen_fetch(g, advance)? {
             Some((key, value)) => fe_fetch_bind(vm, ex, opline, false, value, key),
             None => Ok(Flow::Jump(
                 opline
@@ -29790,8 +29816,54 @@ impl<const WANT_KEY: bool> OpBody for FeFetchR<WANT_KEY> {
                     zval_copy(var, zval_deref(val_ptr.cast_mut()));
                     return next(opline);
                 }
+                return Ok(Flow::Tail(tc_cold::<FeFetchRFull<WANT_KEY>> as Handler));
             }
-            Ok(Flow::Tail(tc_cold::<FeFetchRFull<WANT_KEY>> as Handler))
+            // `zend_fe_fetch_object_helper`.
+            Ok(Flow::Tail(tc::<FeFetchIter> as Handler))
+        }
+    }
+}
+/// `ZEND_FE_FETCH_R` over an object: which kind of iteration it is, each a
+/// handler of its own, so that a step makes one frame.
+struct FeFetchIter;
+impl OpBody for FeFetchIter {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract: the loop's temporary.
+        unsafe {
+            let idx = (*ex_var(ex, (*opline).op1)).u2() as usize;
+            Ok(Flow::Tail(match vm.zend_fe_iters.get(idx) {
+                Some(Some(crate::vm::ForeachIter::Generator { .. })) => tc::<FeFetchGenerator>,
+                Some(Some(crate::vm::ForeachIter::Iterator { .. })) => tc::<FeFetchUserIter>,
+                _ => tc_cold::<FeFetchOther>,
+            } as Handler))
+        }
+    }
+}
+struct FeFetchGenerator;
+impl OpBody for FeFetchGenerator {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract.
+        unsafe { fe_fetch_generator(vm, ex, opline) }
+    }
+}
+struct FeFetchUserIter;
+impl OpBody for FeFetchUserIter {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract.
+        unsafe { fe_fetch_user_iter(vm, ex, opline) }
+    }
+}
+struct FeFetchOther;
+impl OpBody for FeFetchOther {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract: the loop's temporary.
+        unsafe {
+            let idx = (*ex_var(ex, (*opline).op1)).u2() as usize;
+            fe_fetch_object(vm, ex, opline, idx, false)
         }
     }
 }

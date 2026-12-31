@@ -463,6 +463,19 @@ pub(crate) fn close_on_release(g: &Obj) -> bool {
     simple
 }
 
+/// Takes `gen`, which has run, out of the list of those being resumed.
+#[inline]
+fn done_resuming(resuming: &mut Vec<ObjWeak>, gen: &Obj) {
+    // The one that was added last, unless a fiber came between.
+    if resuming.last().is_some_and(|w| w.addr() == gen.addr()) {
+        resuming.pop();
+    } else if let Some(pos) = resuming.iter().rposition(|w| w.addr() == gen.addr()) {
+        resuming.swap_remove(pos);
+    } else {
+        resuming.retain(|w| w.strong_count() > 0);
+    }
+}
+
 /// What [`Vm::gen_step`] did.
 pub(crate) enum Stepped {
     /// Nothing: the step is not a plain one ([`Vm::gen_next`] takes it).
@@ -483,6 +496,17 @@ impl GenData {
             _ => Value::Null,
         };
         (key, self.value.clone().unwrap_or_default())
+    }
+
+    /// The value at a `yield`, a reference followed, written to `to`.
+    ///
+    /// # Safety
+    /// `to` is a slot whose value has been let go of.
+    #[inline]
+    pub(crate) unsafe fn copy_value_to(&self, to: *mut Value) {
+        let value = self.value.as_ref().map_or(Value::Null, Value::deref);
+        // SAFETY: the caller's.
+        unsafe { std::ptr::write(to, value) };
     }
 }
 
@@ -1236,17 +1260,7 @@ impl Vm {
     /// Ends the run [`Vm::gen_enter`] gave `caller` for.
     fn gen_leave(&mut self, orig: &Obj, gen: &Obj, caller: *mut ExecuteData) {
         if caller != self.current_execute_data {
-            with(orig, |d| {
-                if let Some(pos) = d
-                    .resuming
-                    .iter()
-                    .rposition(|w| w.upgrade().is_some_and(|o| Obj::ptr_eq(&o, gen)))
-                {
-                    d.resuming.swap_remove(pos);
-                } else {
-                    d.resuming.retain(|w| w.upgrade().is_some());
-                }
-            });
+            with(orig, |d| done_resuming(&mut d.resuming, gen));
         }
     }
 
@@ -1425,7 +1439,7 @@ impl Vm {
     ///
     /// # Safety
     /// The generator is held during the run.
-    #[inline]
+    #[inline(always)]
     unsafe fn gen_continue(&mut self, d: *mut GenData, caller: *mut ExecuteData) -> VmResult<()> {
         // SAFETY: the caller's; a suspended generator has its frame, and
         // keeps it while it has not finished.
@@ -1482,15 +1496,7 @@ impl Vm {
             let caller = fake.stand_for(g, self.current_execute_data);
             (*l).resuming.push(root.downgrade());
             let r = self.holding(&[&root], |vm| vm.gen_continue(d, caller));
-            if let Some(pos) = (*l)
-                .resuming
-                .iter()
-                .rposition(|w| w.upgrade().is_some_and(|o| Obj::ptr_eq(&o, &root)))
-            {
-                (*l).resuming.swap_remove(pos);
-            } else {
-                (*l).resuming.retain(|w| w.upgrade().is_some());
-            }
+            done_resuming(&mut (*l).resuming, &root);
             if (*d).state == GenState::Yielded && r.is_ok() && (*l).parent.is_some() {
                 return Ok(Stepped::Item(d));
             }

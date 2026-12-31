@@ -1,0 +1,44 @@
+
+values value: 1 "text5" [1,2] D(v) ~v null 2.5 
+values key: 0=1 1="text5" 2=[1,2] 3=D(v) ~v 4=null 5=2.5 
+values reference: 0=1 1="text5" 2=[1,2] 3=D(v) ~v 4=null 5=2.5 
+values element, property: 1 "text5" [1,2] D(v) ~v null 2.5 1 "text5" [1,2] D(v) ~v null 2.5 8 ~v 
+values list: 01 1"text5" 2[1,2] 3D(v) ~v 4null 52.5 
+values kept: 6 ~v 
+values left: 1 <Undefined variable $n> "text5" | ~v 1,"text5",[1,2],D(v),null,2.5 ~v 6
+keys value: 1 "x" [3] D(k) ~k 8 
+keys key: "a"=1 5="x" "l1"=[3] [7]=D(k) ~k 6=8 
+keys reference: "a"=1 5="x" "l1"=[3] [7]=D(k) ~k 6=8 
+keys element, property: 1 "x" [3] D(k) ~k 8 1 "x" [3] D(k) ~k 8 7 ~k 
+keys list: "a"1 5"x" "l1"[3] [7]D(k) ~k 68 
+keys kept: 5 ~k 
+keys left: 1 "x" | ~k 1,"x",[3],D(k),8 ~k 5
+outer value: "first" 1 "text5" [1,2] D(v) ~v null 2.5 "r" 10 20 1 "x" [3] D(k) ~k 8 1 2 null 
+outer key: 0="first" 0=1 1="text5" 2=[1,2] 3=D(v) ~v 4=null 5=2.5 1="r" 0=10 "k"=20 "a"=1 5="x" "l1"=[3] [7]=D(k) ~k 6=8 "i"=1 0=2 2=null 
+outer reference: 0="first" 0=1 1="text5" 2=[1,2] 3=D(v) ~v 4=null 5=2.5 1="r" 0=10 "k"=20 "a"=1 5="x" "l1"=[3] [7]=D(k) ~k 6=8 "i"=1 0=2 2=null 
+outer element, property: "first" 1 "text5" [1,2] D(v) ~v null 2.5 "r" 10 20 1 "x" [3] D(k) ~k 8 1 2 null "first" 1 "text5" [1,2] D(v) ~v null 2.5 "r" 10 20 1 "x" [3] D(k) ~k 8 1 2 null 20 ~v ~k 
+outer list: 0"first" 01 1"text5" 2[1,2] 3D(v) ~v 4null 52.5 1"r" 010 "k"20 "a"1 5"x" "l1"[3] [7]D(k) ~k 68 "i"1 02 2null 
+outer kept: 18 ~v ~k 
+outer left: "first" 1 | ~v ~k "first",1,"text5",[1,2],D(v),null,2.5,"r",10,20,1,"x",[3],D(k),8,1,2,null ~v ~k 18
+three value: "" "n" "nn" "" "nnn" "" "n" 
+three key: 0="" 1="n" 2="nn" 0="" 3="nnn" 0="" 1="n" 
+three reference: 0="" 1="n" 2="nn" 0="" 3="nnn" 0="" 1="n" 
+three element, property: "" "n" "nn" "" "nnn" "" "n" "" "n" "nn" "" "nnn" "" "n" 9 
+three list: 0"" 1"n" 2"nn" 0"" 3"nnn" 0"" 1"n" 
+three kept: 7 
+three left: "" "n" | "","n","nn","","nnn","","n" 7
+objects value: D(o0) after 0 ~o0 D(o1) after 1 ~o1 D(o2) after 2 
+objects key: ~o2 0=D(o0) after 0 ~o0 1=D(o1) after 1 ~o1 2=D(o2) after 2 ~o2 
+objects reference: 0=D(o0) after 0 ~o0 1=D(o1) after 1 ~o1 2=D(o2) after 2 ~o2 
+objects element, property: D(o0) after 0 ~o0 D(o1) after 1 ~o1 D(o2) after 2 D(o0) after 0 ~o0 D(o1) after 1 ~o1 D(o2) after 2 after 0 after 1 after 2 5 ~o2 ~o2 ~o0 ~o1 ~o2 
+objects list: 0D(o0) after 0 ~o0 1D(o1) after 1 ~o1 2D(o2) after 2 ~o2 
+objects kept: after 0 after 1 after 2 3 ~o0 ~o1 ~o2 
+objects left: D(o0) after 0 ~o0 D(o1) ~o1 | after 0 after 1 after 2 ~o0 ~o1 ~o2 D(o0),D(o1),D(o2) after 0 ~o0 after 1 ~o1 after 2 ~o2 3
+
+shared: 1 /"text5" [1,2] /D(v) ~v null /2.5 one r 
+resumed inside: 1 Cannot resume an already running generator 2 Exception Cannot rewind a generator that was already run 
+throwing: finally at 0 0D(t0) ~t0 1D(t1) finally at 2 ~t1 0D(t0) ~t0 1D(t1) ~t1 2D(t2) ~t2 3D(t3) finally ~t3 finally caught at 0 0"more" at 0 0D(t0) ~t0 1D(t1) finally caught at 2 ~t1 0"more" at 2 0D(t0) ~t0 1D(t1) ~t1 2D(t2) ~t2 3D(t3) finally ~t3 finally body ~t0 
+by reference: {"a":"a1","b":"b2"} {"a":"a1","b":"b2"} You can only iterate a generator by-reference if it declared that it yields by-reference
+send and nested loops: 0 1 [sent 2 4] 5 ~k ~k ~k ~k 80 Cannot rewind a generator that was already run 
+iterators: D(i0) ~i0 D(i1) ~i1 k0=D(i0) ~i0 k1=D(i1) ~i1 D(i0) ~i0 D(i1) ~i1 1 k0=D(i0) ~i0 k1=D(i1) ~i1 a=1 1 2 0=1 x=2 1 2 1 0=1 1=2 0=1 "" "n" "nn" "" D(i0) ~i0 D(i1) ~i1 1 k0=D(i0) ~i0 k1=D(i1) ~i1 a=1 nameprops ~props 
+in a fiber: A1 A B1 B A inside B inside A2 A B2 B   
