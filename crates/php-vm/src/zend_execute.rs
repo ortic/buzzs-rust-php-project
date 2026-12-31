@@ -2608,12 +2608,21 @@ fn zend_count_object(vm: &mut Vm, o: &php_runtime::Obj) -> VmResult<Option<i64>>
     Ok(None)
 }
 
-/// [`zend_fetch_dim_handler`]'s mode: `ZEND_FETCH_DIM_R`.
+/// [`zend_fetch_dim_full_handler`]'s mode: `ZEND_FETCH_DIM_R`.
 const DIM_R: u8 = 0;
 /// `ZEND_FETCH_DIM_IS`.
 const DIM_IS: u8 = 1;
 /// `ZEND_FETCH_LIST_R`.
 const DIM_LIST: u8 = 2;
+
+/// Whether a read of an element is `ZEND_FETCH_DIM_IS`, whose missing element
+/// is null without a warning. Handlers that read a present element alike ask
+/// this where there is none, and exist once for both.
+#[inline(always)]
+unsafe fn is_dim_is(opline: *const ZendOp) -> bool {
+    // SAFETY: a live op.
+    unsafe { (*opline).opcode == op::FETCH_DIM_IS }
+}
 
 /// Whether a temporary operand `p` can be released inline by [`free_op_leaf`]
 /// without an out-of-line drop (`free_op` / `zval_ptr_dtor_nogc` semantics:
@@ -2668,8 +2677,8 @@ unsafe fn are_last_two<const T1: u8, const T2: u8>(p: *const Value, q: *const Va
     }
 }
 
-/// `ZEND_FETCH_DIM_R` (`M` [`DIM_R`]), `ZEND_FETCH_DIM_IS` ([`DIM_IS`]),
-/// `ZEND_FETCH_LIST_R` ([`DIM_LIST`], which keeps its container: the
+/// `ZEND_FETCH_DIM_R`, `ZEND_FETCH_DIM_IS` ([`is_dim_is`]) and, with `LIST`,
+/// `ZEND_FETCH_LIST_R` (which keeps its container: the
 /// list's later elements read it too): an array's
 /// element by an integer or a non-numeric string key straight from the
 /// table; anything else `zend_fetch_dimension_address_read_R`/`_IS`
@@ -2677,7 +2686,7 @@ unsafe fn are_last_two<const T1: u8, const T2: u8>(p: *const Value, q: *const Va
 /// warnings for a missing key or a scalar container, string offsets,
 /// `ArrayAccess`; a list's scalar container "Cannot use %s as array").
 #[inline(always)]
-unsafe fn zend_fetch_dim_handler<const T1: u8, const T2: u8, const M: u8>(
+unsafe fn zend_fetch_dim_handler<const T1: u8, const T2: u8, const LIST: bool>(
     _vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -2690,16 +2699,10 @@ unsafe fn zend_fetch_dim_handler<const T1: u8, const T2: u8, const M: u8>(
         let dim = operand::<T2>(ex, opline, (*opline).op2);
         // Zero-call leaf fast path for `ZEND_FETCH_DIM_R` / `_IS`: avoids
         // `preserve_none` register spills on all cached-hash array lookups
-        // and null/scalar `DIM_IS` chains (`isset($a['x']['y'])`).
+        // and null/scalar `ZEND_FETCH_DIM_IS` chains (`isset($a['x']['y'])`).
         let c_deref = zval_deref(container);
         let c_ty = (*c_deref).ty();
-        if (M == DIM_LIST || can_free_op_leaf::<T1>(container)) && can_free_op_leaf::<T2>(dim) {
-            if M == DIM_IS && c_ty <= ty::DOUBLE && !(T2 == IS_CV && (*dim).is_undef()) {
-                ptr::write(ex_var(ex, (*opline).result), Value::Null);
-                free_op_leaf::<T2>(dim);
-                free_op_leaf::<T1>(container);
-                return next(opline);
-            }
+        if (LIST || can_free_op_leaf::<T1>(container)) && can_free_op_leaf::<T2>(dim) {
             let d_deref = if T2 == IS_CONST { dim } else { zval_deref(dim) };
             if c_ty == ty::ARRAY {
                 let d_ty = (*d_deref).ty();
@@ -2722,12 +2725,12 @@ unsafe fn zend_fetch_dim_handler<const T1: u8, const T2: u8, const M: u8>(
                             let vp = zval_deref(ptr::from_ref(v).cast_mut());
                             zval_copy(ex_var(ex, (*opline).result), vp);
                             free_op_leaf::<T2>(dim);
-                            if M != DIM_LIST {
+                            if !LIST {
                                 free_op_leaf::<T1>(container);
                             }
                             return next(opline);
                         }
-                        if M == DIM_IS {
+                        if !LIST && is_dim_is(opline) {
                             ptr::write(ex_var(ex, (*opline).result), Value::Null);
                             free_op_leaf::<T2>(dim);
                             free_op_leaf::<T1>(container);
@@ -2735,19 +2738,42 @@ unsafe fn zend_fetch_dim_handler<const T1: u8, const T2: u8, const M: u8>(
                         }
                     }
                 }
+            } else if !LIST
+                && c_ty <= ty::DOUBLE
+                && is_dim_is(opline)
+                && !(T2 == IS_CV && (*dim).is_undef())
+            {
+                ptr::write(ex_var(ex, (*opline).result), Value::Null);
+                free_op_leaf::<T2>(dim);
+                free_op_leaf::<T1>(container);
+                return next(opline);
             }
         }
-        Ok(Flow::Tail(tc_cold::<FetchDimFull<M>> as Handler))
+        if LIST {
+            return Ok(Flow::Tail(tc_cold::<FetchDimFull<DIM_LIST>> as Handler));
+        }
+        Ok(Flow::Tail(fetch_dim_full(opline)))
+    }
+}
+
+/// The full handler of a `ZEND_FETCH_DIM_R` or `ZEND_FETCH_DIM_IS`.
+#[inline(always)]
+unsafe fn fetch_dim_full(opline: *const ZendOp) -> Handler {
+    // SAFETY: a live op.
+    if unsafe { is_dim_is(opline) } {
+        tc_cold::<FetchDimFull<DIM_IS>>
+    } else {
+        tc_cold::<FetchDimFull<DIM_R>>
     }
 }
 
 /// One step of [`zend_fetch_dim2_handler`]: the element of `c`, which is no
 /// reference, that `opline`'s key (a literal or a compiled variable) names,
-/// dereferenced; `Some(None)` where there is none (for `DIM_IS` also in null
-/// or a scalar), and `None` where only the op's own handler knows (an
+/// dereferenced; `Some(None)` where there is none (for `ZEND_FETCH_DIM_IS` also
+/// in null or a scalar), and `None` where only the op's own handler knows (an
 /// undefined variable, a key to convert, a string, an object).
 #[inline(always)]
-unsafe fn fetch_dim_step<const M: u8>(
+unsafe fn fetch_dim_step(
     ex: *mut ExecuteData,
     opline: *const ZendOp,
     c: *mut Value,
@@ -2763,7 +2789,7 @@ unsafe fn fetch_dim_step<const M: u8>(
         };
         let c_ty = (*c).ty();
         if c_ty != ty::ARRAY {
-            return (M == DIM_IS && c_ty <= ty::DOUBLE && !(*dim).is_undef()).then_some(None);
+            return (c_ty <= ty::DOUBLE && is_dim_is(opline) && !(*dim).is_undef()).then_some(None);
         }
         let a = &*c.cast::<php_runtime::ZArray>();
         let d_ty = (*dim).ty();
@@ -2789,8 +2815,8 @@ unsafe fn fetch_dim_step<const M: u8>(
     }
 }
 
-/// Two `ZEND_FETCH_DIM_R` (`M` [`DIM_R`]) or two `ZEND_FETCH_DIM_IS`
-/// ([`DIM_IS`]) in a row, the second reading the first one's result
+/// Two `ZEND_FETCH_DIM_R` or two `ZEND_FETCH_DIM_IS`
+/// ([`is_dim_is`]) in a row, the second reading the first one's result
 /// ([`fused_dim_handler`]): `$a['x']['y']` without the array in between
 /// being copied to a temporary, counted and released again.
 ///
@@ -2803,7 +2829,7 @@ unsafe fn fetch_dim_step<const M: u8>(
 /// here only where another holder keeps it (no destructor, no other value
 /// freed), before the result is stored, whose slot may be the container's.
 #[inline(always)]
-unsafe fn zend_fetch_dim2_handler<const T1: u8, const M: u8>(
+unsafe fn zend_fetch_dim2_handler<const T1: u8>(
     _vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -2814,11 +2840,11 @@ unsafe fn zend_fetch_dim2_handler<const T1: u8, const M: u8>(
         let second = opline.add(1);
         let container = operand::<T1>(ex, opline, (*opline).op1);
         if can_free_op_leaf::<T1>(container) {
-            let first = fetch_dim_step::<M>(ex, opline, zval_deref(container));
+            let first = fetch_dim_step(ex, opline, zval_deref(container));
             let found = match first {
-                Some(Some(v)) => fetch_dim_step::<M>(ex, second, v),
+                Some(Some(v)) => fetch_dim_step(ex, second, v),
                 // (Null has no element whatever the key, if that is defined.)
-                Some(None) if M == DIM_IS => ((*second).op2_type == IS_CONST
+                Some(None) if is_dim_is(opline) => ((*second).op2_type == IS_CONST
                     || !(*ex_var(ex, (*second).op2)).is_undef())
                 .then_some(None),
                 _ => None,
@@ -2829,7 +2855,7 @@ unsafe fn zend_fetch_dim2_handler<const T1: u8, const M: u8>(
                     zval_copy(ex_var(ex, (*second).result), v);
                     return Ok(Flow::Next(opline.add(2)));
                 }
-                Some(None) if M == DIM_IS => {
+                Some(None) if is_dim_is(opline) => {
                     free_op_leaf::<T1>(container);
                     ptr::write(ex_var(ex, (*second).result), Value::Null);
                     return Ok(Flow::Next(opline.add(2)));
@@ -2837,7 +2863,7 @@ unsafe fn zend_fetch_dim2_handler<const T1: u8, const M: u8>(
                 _ => {}
             }
         }
-        Ok(Flow::Tail(tc_cold::<FetchDimFull<M>> as Handler))
+        Ok(Flow::Tail(fetch_dim_full(opline)))
     }
 }
 
@@ -2857,11 +2883,9 @@ fn fused_dim_handler(o: &ZendOp, next: &ZendOp) -> Option<Handler> {
     {
         return None;
     }
-    match (o.op1_type, o.opcode == op::FETCH_DIM_IS) {
-        (IS_CV, false) => Some(tc::<FetchDim2<IS_CV, DIM_R>> as Handler),
-        (IS_CV, true) => Some(tc::<FetchDim2<IS_CV, DIM_IS>> as Handler),
-        (IS_TMP_VAR | IS_VAR, false) => Some(tc::<FetchDim2<IS_TMP_VAR, DIM_R>> as Handler),
-        (IS_TMP_VAR | IS_VAR, true) => Some(tc::<FetchDim2<IS_TMP_VAR, DIM_IS>> as Handler),
+    match o.op1_type {
+        IS_CV => Some(tc::<FetchDim2<IS_CV>> as Handler),
+        IS_TMP_VAR | IS_VAR => Some(tc::<FetchDim2<IS_TMP_VAR>> as Handler),
         _ => None,
     }
 }
@@ -3176,7 +3200,7 @@ unsafe fn zend_fetch_list_w_handler<const T2: u8>(
                 ptr::write(ex_var(ex, (*opline).result), Value::Null);
                 return Err(t);
             }
-            return zend_fetch_dim_handler::<IS_TMP_VAR, T2, DIM_LIST>(vm, ex, opline);
+            return zend_fetch_dim_handler::<IS_TMP_VAR, T2, true>(vm, ex, opline);
         }
         // (As a compiled variable's container: `op1` is not released.)
         Vm::with_dim_ref(|| fetch_dim_w_body::<IS_CV, T2, false>(vm, ex, opline, op1, c))
@@ -6922,9 +6946,7 @@ unsafe fn zend_isset_isempty_dim_handler<
                 }
             }
         }
-        Ok(Flow::Tail(
-            tc_cold::<IssetIsemptyDimFull> as Handler,
-        ))
+        Ok(Flow::Tail(tc_cold::<IssetIsemptyDimFull> as Handler))
     }
 }
 
@@ -13085,12 +13107,19 @@ unsafe fn find_named_prop(
     }
 }
 
-/// `ZEND_FETCH_OBJ_R` (`IS` false), `ZEND_FETCH_OBJ_IS`: the property
+/// Whether a read of a property is `ZEND_FETCH_OBJ_IS` (as [`is_dim_is`]).
+#[inline(always)]
+unsafe fn is_obj_is(opline: *const ZendOp) -> bool {
+    // SAFETY: a live op.
+    unsafe { (*opline).opcode == op::FETCH_OBJ_IS }
+}
+
+/// `ZEND_FETCH_OBJ_R`, `ZEND_FETCH_OBJ_IS`: the property
 /// read (`read_property`: visibility, `__get`, the warning for an
 /// undefined one); on a non-object the warning "Attempt to read property"
-/// (not for `IS`) and `null`.
+/// (not for `ZEND_FETCH_OBJ_IS`) and `null`.
 #[inline(always)]
-unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
+unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8>(
     vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -13098,6 +13127,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
     // SAFETY: the op's operands and result slot.
     unsafe {
         (*ex).opline = opline.cast();
+        let is = is_obj_is(opline);
         let cp = if T1 == IS_UNUSED {
             ptr::null_mut()
         } else {
@@ -13109,7 +13139,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
         // set (the container borrowed where it is).
         if T2 == IS_CONST {
             if let Some(o) = prop_container(ex, opline, T1).map(ptr::from_ref) {
-                if let Some(v) = match prop_cache_read(vm, ex, opline, o, IS) {
+                if let Some(v) = match prop_cache_read(vm, ex, opline, o, is) {
                     Ok(Some(v)) => Some(v),
                     // A `__get` that throws: this op still releases its
                     // operand (`FREE_OP1`); the unwinding only frees
@@ -13158,7 +13188,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
             // `$this`, which the compiler knows exists.
             frame_this(ex).map_or(Value::Null, |o| Value::Object(o.clone()))
         } else if T1 == IS_CV && (*cp).is_undef() {
-            if !IS {
+            if !is {
                 zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
             }
             Value::Null
@@ -13184,7 +13214,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
                 return Err(t);
             }
         };
-        let mode = if IS {
+        let mode = if is {
             crate::opcode::FetchMode::Is
         } else {
             crate::opcode::FetchMode::Read
@@ -13198,7 +13228,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
                 Err(vm.throw_error("Error", "Using $this when not in object context"))
             }
             None => {
-                if IS {
+                if is {
                     Ok(Value::Null)
                 } else {
                     vm.warning(&format!(
@@ -13268,9 +13298,8 @@ unsafe fn zend_isset_isempty_prop_handler<const T1: u8>(
             let pair = prop_cache_pair(ex, opline);
             let data = crate::object::data_unchecked(o);
             let slot = if *pair
-                == std::mem::transmute_copy::<std::rc::Rc<crate::class::Class>, usize>(
-                    &data.class,
-                ) {
+                == std::mem::transmute_copy::<std::rc::Rc<crate::class::Class>, usize>(&data.class)
+            {
                 Some(*pair.add(1))
             } else {
                 prop_cache_fill(vm, ex, opline, o, false).map(|(s, _)| s)
@@ -28996,20 +29025,20 @@ impl<const T1: u8> OpBody for Count<T1> {
         unsafe { zend_count_handler::<T1>(vm, ex, opline) }
     }
 }
-struct FetchDim<const T1: u8, const T2: u8, const M: u8>;
-impl<const T1: u8, const T2: u8, const M: u8> OpBody for FetchDim<T1, T2, M> {
+struct FetchDim<const T1: u8, const T2: u8, const LIST: bool>;
+impl<const T1: u8, const T2: u8, const LIST: bool> OpBody for FetchDim<T1, T2, LIST> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_fetch_dim_handler::<T1, T2, M>(vm, ex, opline) }
+        unsafe { zend_fetch_dim_handler::<T1, T2, LIST>(vm, ex, opline) }
     }
 }
-struct FetchDim2<const T1: u8, const M: u8>;
-impl<const T1: u8, const M: u8> OpBody for FetchDim2<T1, M> {
+struct FetchDim2<const T1: u8>;
+impl<const T1: u8> OpBody for FetchDim2<T1> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_fetch_dim2_handler::<T1, M>(vm, ex, opline) }
+        unsafe { zend_fetch_dim2_handler::<T1>(vm, ex, opline) }
     }
 }
 struct FetchDimFull<const M: u8>;
@@ -30706,8 +30735,8 @@ impl OpBody for FetchObjLast {
         }
     }
 }
-struct FetchObj<const T1: u8, const T2: u8, const IS: bool>;
-impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS> {
+struct FetchObj<const T1: u8, const T2: u8>;
+impl<const T1: u8, const T2: u8> OpBody for FetchObj<T1, T2> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
@@ -30715,7 +30744,7 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS>
             // `SAVE_OPLINE()`: also where nothing is reported here, as the
             // `memory_limit` fatal of a later op that doesn't save names it.
             (*ex).opline = opline.cast();
-            // `ZEND_FETCH_OBJ_R`'s fast path: an object in the variable, in
+            // The fast path of both ops: an object in the variable, in
             // the temporary (or `$this`), the cached class, the declared slot
             // set: its value copied (`ZVAL_COPY_DEREF` of a non-reference),
             // which runs and reports nothing. Anything else the full handler.
@@ -30760,21 +30789,21 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS>
                                 return fetched_from::<T1>(opline, c);
                             }
                         } else if is_dyn_word(*pair.add(1)) {
-                            return Ok(Flow::Tail(tc::<FetchObjDynamic<T1, T2, IS>> as Handler));
+                            return Ok(Flow::Tail(tc::<FetchObjDynamic<T1, T2>> as Handler));
                         }
                     }
                 }
             }
             let _ = vm;
-            Ok(Flow::Tail(tc_cold::<FetchObjFull<T1, T2, IS>> as Handler))
+            Ok(Flow::Tail(tc_cold::<FetchObjFull<T1, T2>> as Handler))
         }
     }
 }
 /// `ZEND_FETCH_OBJ_R`'s `IS_DYNAMIC_PROPERTY_OFFSET` branch: the object
 /// [`FetchObj`] found, whose class the cache pair names, and the dynamic
 /// property at the position the pair remembers.
-struct FetchObjDynamic<const T1: u8, const T2: u8, const IS: bool>;
-impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObjDynamic<T1, T2, IS> {
+struct FetchObjDynamic<const T1: u8, const T2: u8>;
+impl<const T1: u8, const T2: u8> OpBody for FetchObjDynamic<T1, T2> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract; `FetchObj` tested that the operand
@@ -30800,7 +30829,7 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObjDynamic<T1, 
                     Some(_) => None,
                     // `read_property(BP_VAR_IS)` of a property the object
                     // does not have: null, when nothing is to be asked.
-                    None => (IS
+                    None => (is_obj_is(opline)
                         && data.not_lazy()
                         && data.class.hooks.is_none()
                         && data.class.magic.get.is_none()
@@ -30814,16 +30843,16 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObjDynamic<T1, 
                 return fetched_from::<T1>(opline, c);
             }
             let _ = vm;
-            Ok(Flow::Tail(tc_cold::<FetchObjFull<T1, T2, IS>> as Handler))
+            Ok(Flow::Tail(tc_cold::<FetchObjFull<T1, T2>> as Handler))
         }
     }
 }
-struct FetchObjFull<const T1: u8, const T2: u8, const IS: bool>;
-impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObjFull<T1, T2, IS> {
+struct FetchObjFull<const T1: u8, const T2: u8>;
+impl<const T1: u8, const T2: u8> OpBody for FetchObjFull<T1, T2> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_fetch_obj_handler::<T1, T2, IS>(vm, ex, opline) }
+        unsafe { zend_fetch_obj_handler::<T1, T2>(vm, ex, opline) }
     }
 }
 struct IssetIsemptyProp<const T1: u8>;
@@ -31502,11 +31531,11 @@ impl<const T1: u8, const T2: u8> OpBody for FetchDimFuncArg<T1, T2> {
                 }
                 Ok(Flow::Tail(tc_cold::<FetchDimW<T1, T2, false>> as Handler))
             } else if T1 == IS_CV {
-                Ok(Flow::Tail(tc::<FetchDim<IS_CV, T2, DIM_R>> as Handler))
+                Ok(Flow::Tail(tc::<FetchDim<IS_CV, T2, false>> as Handler))
             } else if T1 == IS_CONST {
-                Ok(Flow::Tail(tc::<FetchDim<IS_CONST, T2, DIM_R>> as Handler))
+                Ok(Flow::Tail(tc::<FetchDim<IS_CONST, T2, false>> as Handler))
             } else {
-                Ok(Flow::Tail(tc::<FetchDim<IS_TMP_VAR, T2, DIM_R>> as Handler))
+                Ok(Flow::Tail(tc::<FetchDim<IS_TMP_VAR, T2, false>> as Handler))
             }
         }
     }
@@ -31565,11 +31594,11 @@ impl<const T1: u8, const T2: u8> OpBody for FetchObjFuncArg<T1, T2> {
             if func_arg_by_ref(ex) {
                 Ok(Flow::Tail(tc::<FetchObjW<T1, T2, false>> as Handler))
             } else if T1 == IS_CV {
-                Ok(Flow::Tail(tc::<FetchObj<IS_CV, T2, false>> as Handler))
+                Ok(Flow::Tail(tc::<FetchObj<IS_CV, T2>> as Handler))
             } else if T1 == IS_UNUSED {
-                Ok(Flow::Tail(tc::<FetchObj<IS_UNUSED, T2, false>> as Handler))
+                Ok(Flow::Tail(tc::<FetchObj<IS_UNUSED, T2>> as Handler))
             } else {
-                Ok(Flow::Tail(tc::<FetchObj<IS_TMP_VAR, T2, false>> as Handler))
+                Ok(Flow::Tail(tc::<FetchObj<IS_TMP_VAR, T2>> as Handler))
             }
         }
     }
@@ -31588,9 +31617,9 @@ impl<const T1: u8, const T2: u8> OpBody for FetchObjFuncArgTmp<T1, T2> {
                 return zend_use_tmp_in_write_context::<T1, T2>(vm, ex, opline);
             }
             if T1 == IS_CONST {
-                Ok(Flow::Tail(tc::<FetchObj<IS_CONST, T2, false>> as Handler))
+                Ok(Flow::Tail(tc::<FetchObj<IS_CONST, T2>> as Handler))
             } else {
-                Ok(Flow::Tail(tc::<FetchObj<IS_TMP_VAR, T2, false>> as Handler))
+                Ok(Flow::Tail(tc::<FetchObj<IS_TMP_VAR, T2>> as Handler))
             }
         }
     }
@@ -33628,28 +33657,22 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
         op::BEGIN_SILENCE => Some(h!(BeginSilence)),
         op::END_SILENCE => Some(h!(EndSilence)),
         op::FETCH_OBJ_R | op::FETCH_OBJ_IS if opline.op1_type == IS_UNUSED => {
-            let is = opline.opcode == op::FETCH_OBJ_IS;
-            match (is, opline.op2_type) {
-                (false, IS_CONST) => Some(h!(FetchObj<IS_UNUSED, IS_CONST, false>)),
-                (true, IS_CONST) => Some(h!(FetchObj<IS_UNUSED, IS_CONST, true>)),
-                (false, IS_TMP_VAR | IS_VAR) => Some(h!(FetchObj<IS_UNUSED, IS_TMP_VAR, false>)),
-                (true, IS_TMP_VAR | IS_VAR) => Some(h!(FetchObj<IS_UNUSED, IS_TMP_VAR, true>)),
-                (false, IS_CV) => Some(h!(FetchObj<IS_UNUSED, IS_CV, false>)),
-                (true, IS_CV) => Some(h!(FetchObj<IS_UNUSED, IS_CV, true>)),
+            match opline.op2_type {
+                IS_CONST => Some(h!(FetchObj<IS_UNUSED, IS_CONST>)),
+                IS_TMP_VAR | IS_VAR => Some(h!(FetchObj<IS_UNUSED, IS_TMP_VAR>)),
+                IS_CV => Some(h!(FetchObj<IS_UNUSED, IS_CV>)),
                 _ => None,
             }
         }
-        op::FETCH_OBJ_R => by_t1_t2_a!(FetchObj, false),
-        op::FETCH_OBJ_IS => by_t1_t2_a!(FetchObj, true),
+        op::FETCH_OBJ_R | op::FETCH_OBJ_IS => by_t1_t2!(FetchObj),
         op::ISSET_ISEMPTY_PROP_OBJ => match (opline.op1_type, opline.op2_type) {
             (IS_UNUSED, IS_CONST) => Some(h!(IssetIsemptyProp<IS_UNUSED>)),
             (IS_CV, IS_CONST) => Some(h!(IssetIsemptyProp<IS_CV>)),
             (IS_TMP_VAR | IS_VAR, IS_CONST) => Some(hc!(IssetIsemptyProp<IS_TMP_VAR>)),
             (IS_CONST, IS_CONST)
-            | (
-                IS_UNUSED | IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV,
-                IS_TMP_VAR | IS_VAR | IS_CV,
-            ) => Some(hc!(IssetIsemptyPropCold)),
+            | (IS_UNUSED | IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV, IS_TMP_VAR | IS_VAR | IS_CV) => {
+                Some(hc!(IssetIsemptyPropCold))
+            }
             _ => None,
         },
         op::FETCH_DIM_W | op::FETCH_DIM_RW if matches!(opline.op1_type, IS_CV | IS_VAR) => {
@@ -34036,9 +34059,8 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
                 _ => None,
             }
         }
-        op::FETCH_DIM_R => by_t1_t2_a!(FetchDim, DIM_R),
-        op::FETCH_DIM_IS => by_t1_t2_a!(FetchDim, DIM_IS),
-        op::FETCH_LIST_R => by_t1_t2_a!(FetchDim, DIM_LIST),
+        op::FETCH_DIM_R | op::FETCH_DIM_IS => by_t1_t2_a!(FetchDim, false),
+        op::FETCH_LIST_R => by_t1_t2_a!(FetchDim, true),
         op::ASSIGN_OBJ_REF => match (opline.op1_type, opline.op2_type == IS_CONST) {
             (IS_CV, true) => Some(hc!(AssignObjRef<IS_CV, false>)),
             (IS_VAR, true) => Some(hc!(AssignObjRef<IS_VAR, false>)),
