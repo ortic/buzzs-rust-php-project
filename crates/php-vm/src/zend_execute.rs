@@ -36035,7 +36035,7 @@ unsafe fn flf_strtr_3(
         return None;
     }
     // `php_strtr_ex()`: the subject itself when no byte changes.
-    Some(Value::Str(crate::direct::strings::strtr_chars(
+    Some(Value::Str(php_stdstr::transform::strtr_chars(
         s,
         from.as_bytes(),
         to.as_bytes(),

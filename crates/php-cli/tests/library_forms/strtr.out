@@ -1,0 +1,329 @@
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 0:
+1:x 1:a
+1:x 3:xyz
+1:y 1:a
+1:b 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:A 1:a
+1:_ 1:_
+1:- 1:-
+1:+ 1:-
+1:- 0:
+1:- 0:
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+1:- 1:-
+2:ab 2:ab
+2:ab 2:ab
+2:ab 2:ab
+2:ab 2:ab
+2:ab 0:
+2:xb 1:x
+2:xb 4:xyzb
+2:yb 2:ab
+2:ba 2:ba
+2:ab 2:ab
+2:ab 2:ab
+2:ab 2:ab
+2:ab 2:ab
+2:ab 2:ab
+2:ab 2:ab
+2:Ab 2:ab
+3:a_b 3:a_b
+3:a-b 3:a-b
+3:a+b 3:a-b
+3:a-b 2:ab
+3:a-b 0:
+3:x-b 3:a-b
+3:x-b 5:xyz-b
+3:y-b 3:a-b
+3:b-a 3:a-b
+3:a-b 3:a-b
+3:a-b 3:a-b
+3:a-b 3:a-b
+3:a-b 3:a-b
+3:a-b 3:a-b
+3:a-b 3:a-b
+3:A-b 3:a-b
+8:________ 8:________
+8:-------- 8:--------
+8:++++++++ 8:--------
+8:-------- 0:
+8:-------- 0:
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+8:-------- 8:--------
+16:_abcdefghijklmn_ 16:_abcdefghijklmn_
+16:-abcdefghijklmn- 16:-abcdefghijklmn-
+16:+abcdefghijklmn+ 16:-abcdefghijklmn-
+16:-abcdefghijklmn- 14:abcdefghijklmn
+16:-abcdefghijklmn- 0:
+16:-xbcdefghijklmn- 15:-xcdefghijklmn-
+16:-xbcdefghijklmn- 18:-xyzbcdefghijklmn-
+16:-ybcdefghijklmn- 16:-abcdefghijklmn-
+16:-bacdefghijklmn- 16:-bacdefghijklmn-
+16:-abcdefghijklmn- 16:-abcdefghijklmn-
+16:-abcdefghijklmn- 16:-abcdefghijklmn-
+16:-abcdefghijklmn- 16:-abcdefghijklmn-
+16:-abcdefghijklmn- 16:-abcdefghijklmn-
+16:-abcdefghijklmn- 16:-abcdefghijklmn-
+16:-abcdefghijklmn- 16:-abcdefghijklmn-
+16:-Abcdefghijklmn- 16:-abcdefghijklmn-
+5:6100625f00 5:6100625f00
+5:6100622d00 5:6100622d00
+5:6100622b00 5:6100622d00
+5:6100622d00 4:61006200
+5:6100622d00 0:
+5:7800622d00 5:6100622d00
+5:7800622d00 7:78797a00622d00
+5:7900622d00 5:6100622d00
+5:6200612d00 5:6100622d00
+5:6100622d00 5:6100622d00
+5:a0b-0 5:a0b-0
+5:6100622d00 5:6100622d00
+5:6100622d00 5:6100622d00
+5:6100622d00 5:6100622d00
+5:6100622d00 5:6100622d00
+5:4100622d00 5:6100622d00
+9:c3a4c3b6c3bc5fc39f 9:c3a4c3b6c3bc5fc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2bc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 8:c3a4c3b6c3bcc39f
+9:c3a4c3b6c3bc2dc39f 0:
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:78a478b678bc2d789f 9:78a478b678bc2d789f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+9:c3b6c3b6c3bc2dc39f 9:c3b6c3b6c3bc2dc39f
+9:c3a4c3b6c3bc2dc39f 9:c3a4c3b6c3bc2dc39f
+4:ff5ffe5f 4:ff5ffe5f
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2bfe2b 4:ff2dfe2d
+4:ff2dfe2d 2:fffe
+4:ff2dfe2d 0:
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+4:ff2dfe2d 4:ff2dfe2d
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_ 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx_
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx+ 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 31:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 0:
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx- 32:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-
+9f320269583001c3c7f0da7e942e4578 9f320269583001c3c7f0da7e942e4578
+43673426b6b2f94b81d0c219112c8ee1 43673426b6b2f94b81d0c219112c8ee1
+f8fc4e7087aa22df5d8f1276039a1fd5 43673426b6b2f94b81d0c219112c8ee1
+43673426b6b2f94b81d0c219112c8ee1 c40671204c537723537ac58ef7093a65
+43673426b6b2f94b81d0c219112c8ee1 d41d8cd98f00b204e9800998ecf8427e
+eaed7962118346897c2936ed3160aac6 43673426b6b2f94b81d0c219112c8ee1
+eaed7962118346897c2936ed3160aac6 66ac3daa6bf640d1ef5684242bbf9062
+818a3a545687f3c28708d7e6bb0ec5a5 43673426b6b2f94b81d0c219112c8ee1
+9affa5dd7531d014066d8c29a4d936ed 43673426b6b2f94b81d0c219112c8ee1
+43673426b6b2f94b81d0c219112c8ee1 43673426b6b2f94b81d0c219112c8ee1
+43673426b6b2f94b81d0c219112c8ee1 43673426b6b2f94b81d0c219112c8ee1
+43673426b6b2f94b81d0c219112c8ee1 43673426b6b2f94b81d0c219112c8ee1
+7892a114a04caff6e854cfd1ca21e878 43673426b6b2f94b81d0c219112c8ee1
+43673426b6b2f94b81d0c219112c8ee1 43673426b6b2f94b81d0c219112c8ee1
+43673426b6b2f94b81d0c219112c8ee1 43673426b6b2f94b81d0c219112c8ee1
+38c33e1930fa28bdb1f3af6a4ba07a88 43673426b6b2f94b81d0c219112c8ee1
+20:hello_all,_I_said_hi 20:hello_all,_I_said_hi
+20:hi bll, I sbid hello 20:hi bll, I sbid hello
+20:hi all, I said hello 20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+20:hi zll, I szid hello 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+20:hi zll, I szid hello
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+20:hi all, I said hello 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+20:hi all, I said hello 20:hi all, I said hello
+18:hi ll, I sid hello 18:hi ll, I sid hello
+10:abcabcabcd 10:abcabcabcd
+10:bacbacbacd 10:bacbacbacd
+6:xzyxcd 6:xzyxcd
+4:111d 4:111d
+10:abcabcabcd 10:abcabcabcd
+10:abcabcabcd 10:abcabcabcd
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+10:zbczbczbcd 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+10:zbczbczbcd
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+10:abcabcabcd 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+10:abcabcabcd
+10:abcabcabcd 10:abcabcabcd
+10:abcabcabcd 10:abcabcabcd
+10:abcabcabcd 10:abcabcabcd
+10:abcabcabcd 10:abcabcabcd
+10:abcabcabcd 10:abcabcabcd
+7:bcbcbcd 7:bcbcbcd
+8:1212-121 8:1212-121
+8:1212-121 8:1212-121
+8:1212-121 8:1212-121
+8:1212-121 8:1212-121
+22:twelvetwelve-twelveone 22:twelvetwelve-twelveone
+13:1.51.5-1.51.5 13:1.51.5-1.51.5
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+8:1212-121 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+8:1212-121
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+8:1212-121 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+8:1212-121
+8:1212-121 8:1212-121
+8:1212-121 8:1212-121
+8:1212-121 8:1212-121
+8:1212-121 8:1212-121
+11:1212minus21 11:1212minus21
+8:1212-121 8:1212-121
+1:a 1:a
+1:b 1:b
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:z 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:z
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:a 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+1:a 1:a
+0: 0:
+1:1 1:1
+1:1 1:1
+1:1 1:1
+1:1 1:1
+3:one 3:one
+3:1.5 3:1.5
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:1 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:1
+
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:1 
+Warning: strtr(): Ignoring replacement of empty string in strtr.php on line 23
+1:1
+1:1 1:1
+1:1 1:1
+1:1 1:1
+1:1 1:1
+1:1 1:1
+1:1 1:1
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+0: 0:
+string(15) "ab-ab-ab-ab-ab-" refcount(3)
+string(15) "ab-ab-ab-ab-ab-" refcount(2)
+string(15) "ab-ab-ab-ab-ab-" refcount(2)
+string(15) "ab-ab-ab-ab-ab-" refcount(3)
+string(15) "ab-ab-ab-ab-ab-" refcount(3)
+string(15) "ab-ab-ab-ab-ab-" refcount(3)
+string(15) "ab-ab-ab-ab-ab-" refcount(3)
+string(15) "ab-ab-ab-ab-ab-" refcount(2)
+string(15) "ab-ab-ab-ab-ab-" refcount(3)
+string(15) "ab-ab-ab-ab-ab-" refcount(3)
+ab-ab-ab-ab-ab- Zb-ab-ab-ab-ab-
+Yb-ab-ab-ab-ab- ab_ab_ab_ab_ab_
+Yb_ab_ab_ab_ab_!

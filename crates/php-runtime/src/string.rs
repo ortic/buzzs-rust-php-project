@@ -4704,6 +4704,29 @@ impl ZStrFill<'_> {
         self.left -= 1;
     }
 
+    /// Appends `f` of each byte of `b`, in one loop: vector instructions
+    /// where `f` is a choice between two values.
+    ///
+    /// # Panics
+    /// When `b` is longer than the bytes still to write.
+    #[inline(always)]
+    pub fn push_mapped(&mut self, b: &[u8], f: impl Fn(u8) -> u8) {
+        let n = b.len();
+        if n > self.left {
+            fill_overflow();
+        }
+        let at = self.at;
+        // SAFETY: `at` has `left` >= `n` writable bytes, which `b` (a
+        // borrowed slice) does not overlap.
+        unsafe {
+            for (i, &c) in b.iter().enumerate() {
+                *at.add(i) = f(c);
+            }
+            self.at = at.add(n);
+        }
+        self.left -= n;
+    }
+
     /// Fills the rest of the string with `b` (`memset` of the tail: the
     /// one-byte input of `str_repeat`).
     #[inline(always)]

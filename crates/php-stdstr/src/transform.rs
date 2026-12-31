@@ -19,6 +19,7 @@ use crate::analysis::charmask;
 use crate::error::{Notice, Notices, StdError, StdResult};
 use crate::search::for_each_match;
 use crate::sink::ByteSink;
+use php_runtime::ZStr;
 /// Converts a length to `i64` (string lengths always fit).
 pub(crate) fn len_i64(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
@@ -636,38 +637,72 @@ pub fn strtr_table_in_place_from(buf: &mut [u8], first: usize, xlat: &[u8; 256])
     }
 }
 
-/// Translates `src` using `xlat` from `first` onward directly into `out`
-/// ([`ByteSink`], zero intermediate `Vec<u8>`).
-pub fn strtr_table_from_into<S: ByteSink>(src: &[u8], first: usize, xlat: &[u8; 256], out: &mut S) {
-    out.init(src.len());
-    out.push_slice(&src[..first]);
-    let mut rest = &src[first..];
-    let mut chunk = [0u8; 64];
-    while rest.len() >= 64 {
-        for (dst, &byte) in chunk.iter_mut().zip(&rest[..64]) {
-            *dst = xlat[usize::from(byte)];
-        }
-        out.push_slice(&chunk);
-        rest = &rest[64..];
+/// `strtr($string, $from, $to)` of strings (`PHP_FUNCTION(strtr)` and
+/// `ZEND_FRAMELESS_FUNCTION(strtr, 3)`): the empty string for an empty
+/// subject, else `php_strtr_ex()`, which returns the subject itself
+/// (`zend_string_copy`) when no byte changes (no `$from` byte occurs, for
+/// one byte; no byte translates to another, for more) and a new string
+/// otherwise, written where it stays.
+#[must_use]
+pub fn strtr_chars(s: &ZStr, from: &[u8], to: &[u8]) -> ZStr {
+    if s.is_empty() {
+        return ZStr::empty();
     }
-    if !rest.is_empty() {
-        for (dst, &byte) in chunk.iter_mut().zip(rest) {
-            *dst = xlat[usize::from(byte)];
-        }
-        out.push_slice(&chunk[..rest.len()]);
+    let min_len = from.len().min(to.len());
+    if min_len == 0 {
+        return s.clone();
     }
+    let src = s.as_bytes();
+    if min_len == 1 {
+        let (from_byte, to_byte) = (from[0], to[0]);
+        let Some(first) = crate::search::find_byte(src, from_byte) else {
+            return s.clone();
+        };
+        // (Of a byte by itself a new string, too: `trlen == 1` allocates
+        // one whenever `ch_from` occurs.)
+        let preserve_utf8 = s.is_valid_utf8() && from_byte < 0x80 && to_byte < 0x80;
+        return ZStr::fill_exact(src.len(), preserve_utf8, |out| {
+            out.push(&src[..first]);
+            out.push_mapped(&src[first..], |c| if c == from_byte { to_byte } else { c });
+        });
+    }
+    let (xlat, ascii_ok) = strtr_build_table(from, to);
+    let Some(first) = strtr_first_change(src, &xlat) else {
+        return s.clone();
+    };
+    let preserve_utf8 = s.is_valid_utf8() && ascii_ok;
+    ZStr::fill_exact(src.len(), preserve_utf8, |out| {
+        out.push(&src[..first]);
+        out.push_mapped(&src[first..], |c| xlat[usize::from(c)]);
+    })
 }
 
-/// `php_strtr_ex()`; backs the three-argument form `strtr($string, $from,
-/// $to)`: bytewise translation using the first `min(len(from), len(to))`
-/// bytes of both.  Later duplicates in `from` win.
-pub fn strtr(s: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let n = from.len().min(to.len());
-    if s.is_empty() || n == 0 {
-        return s.to_vec();
+/// [`strtr_chars`] of a string nobody else has, written over it.
+pub fn strtr_in_place(s: &mut ZStr, from: &[u8], to: &[u8]) {
+    let was_utf8 = s.is_valid_utf8();
+    let ascii_ok = match (from, to) {
+        ([], _) | (_, []) => return,
+        ([from_byte], [to_byte, ..]) | ([from_byte, ..], [to_byte]) => {
+            let Some(first) = crate::search::find_byte(s.as_bytes(), *from_byte) else {
+                return;
+            };
+            for c in &mut s.make_mut()[first..] {
+                *c = if *c == *from_byte { *to_byte } else { *c };
+            }
+            *from_byte < 0x80 && *to_byte < 0x80
+        }
+        _ => {
+            let (xlat, ascii_ok) = strtr_build_table(from, to);
+            let Some(first) = strtr_first_change(s.as_bytes(), &xlat) else {
+                return;
+            };
+            strtr_table_in_place_from(s.make_mut(), first, &xlat);
+            ascii_ok
+        }
+    };
+    if was_utf8 && ascii_ok && !s.is_valid_utf8() {
+        s.mark_valid_utf8();
     }
-    let (xlat, _) = strtr_build_table(from, to);
-    s.iter().map(|&c| xlat[usize::from(c)]).collect()
 }
 
 /// Backs the two-argument form `strtr(string $string, array $replace_pairs)`
@@ -2114,7 +2149,8 @@ mod tests {
             nl2br(b"a\r\nb\n\rc\nd", false),
             b"a<br>\r\nb<br>\n\rc<br>\nd"
         );
-        assert_eq!(strtr(b"Hi all", b"ai", b"eo"), b"Ho ell");
+        let hi = ZStr::from("Hi all");
+        assert_eq!(strtr_chars(&hi, b"ai", b"eo").as_bytes(), b"Ho ell");
         let pairs = [(&b"Hi"[..], &b"Hello"[..]), (b"Hello", b"Hi"), (b"H", b"X")];
         assert_eq!(
             strtr_pairs(b"Hi all, I said Hello", &pairs, &mut n),
@@ -2380,8 +2416,54 @@ mod tests {
         }
     }
 
-    /// `strtr` table/in-place/sink helpers and `strtr_scan_into` match the
-    /// allocating `strtr()` and `strtr_scan_with()` across unchanged, changed,
+    /// `strtr_chars()` of lengths around those a vector loop takes at once,
+    /// against a translation byte by byte; the subject itself when no byte
+    /// changes.
+    #[test]
+    fn strtr_chars_of_any_length() {
+        for len in (0..70).chain([127, 128, 129, 1000]) {
+            let src: Vec<u8> = (0..len)
+                .map(|i| b"ab-c_d/\xc3\xa9"[(i * 7 + i / 5) % 9])
+                .collect();
+            for (from, to) in [
+                (&b"-"[..], &b"_"[..]),
+                (b"\xc3", b"x"),
+                (b"-", b"-"),
+                (b"-x", b"_"),
+                (b"-_", b"+/"),
+                (b"aab", b"xyz"),
+                (b"-\xa9", b"-\xa8"),
+                (b"zq", b"xy"),
+                (b"", b"abc"),
+            ] {
+                let n = from.len().min(to.len());
+                let want: Vec<u8> = src
+                    .iter()
+                    .map(|c| match from[..n].iter().rposition(|f| f == c) {
+                        Some(at) => to[at],
+                        None => *c,
+                    })
+                    .collect();
+                let s = ZStr::from(&src[..]);
+                let got = strtr_chars(&s, from, to);
+                assert_eq!(got.as_bytes(), want, "{len} {from:?} {to:?}");
+                let mut own = ZStr::from(&src[..]);
+                strtr_in_place(&mut own, from, to);
+                assert_eq!(own.as_bytes(), want, "{len} {from:?} {to:?}");
+                let new = if n == 1 {
+                    src.contains(&from[0])
+                } else {
+                    want != src
+                };
+                if len > 7 {
+                    assert_eq!(ZStr::ptr_eq(&got, &s), !new, "{len} {from:?} {to:?}");
+                }
+            }
+        }
+    }
+
+    /// `strtr` table helpers and `strtr_scan_into` match
+    /// `strtr_chars()` and `strtr_scan_with()` across unchanged, changed,
     /// duplicate-key, and UTF-8 boundary cases.
     #[test]
     fn strtr_in_place_and_sink_parity() {
@@ -2395,7 +2477,7 @@ mod tests {
             (b"caf\xc3\xa9", b"\xc3\xa9", b"XY", false),
             (b"abc", b"a", b"\xff", false),
         ] {
-            let want = strtr(src, from, to);
+            let want = strtr_chars(&ZStr::from(src), from, to).as_bytes().to_vec();
             let (xlat, ascii_ok) = strtr_build_table(from, to);
             assert_eq!(ascii_ok, expect_ascii, "ascii_ok({from:?}, {to:?})");
             match strtr_first_change(src, &xlat) {
@@ -2404,9 +2486,6 @@ mod tests {
                     let mut in_place = src.to_vec();
                     strtr_table_in_place_from(&mut in_place, first, &xlat);
                     assert_eq!(in_place, want);
-                    let mut sink = Vec::new();
-                    strtr_table_from_into(src, first, &xlat, &mut sink);
-                    assert_eq!(sink, want);
                 }
             }
         }

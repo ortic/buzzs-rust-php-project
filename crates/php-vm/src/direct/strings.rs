@@ -11,7 +11,6 @@ use php_runtime::Kind;
 use php_runtime::{Value, ZArray, ZStr};
 use php_stdstr::analysis::{self, WordCount};
 use php_stdstr::error::Notices;
-use php_stdstr::sink::ByteSink;
 use php_stdstr::transform::{self, TrimMode};
 use php_stdstr::{html, search, strip_tags};
 use std::cell::Cell;
@@ -581,76 +580,15 @@ fn htmlentities(vm: &Vm, args: &[&Value]) -> Option<Value> {
     }))
 }
 
-/// Adapts [`php_runtime::string::ZStrFill`] to [`ByteSink`] for known-length
-/// zero-`Vec` writes (stack-inline for `<= 7` bytes, exact block for `>= 8`).
-struct FillOut<'a, 'b>(&'a mut php_runtime::string::ZStrFill<'b>);
-
-impl ByteSink for FillOut<'_, '_> {
-    #[inline]
-    fn init(&mut self, _capacity: usize) {}
-
-    #[inline]
-    fn push_byte(&mut self, b: u8) {
-        self.0.push_byte(b);
-    }
-
-    #[inline]
-    fn push_slice(&mut self, s: &[u8]) {
-        self.0.push(s);
-    }
-}
-
-/// `strtr($string, $from, $to)` of strings (`PHP_FUNCTION(strtr)` and
-/// `ZEND_FRAMELESS_FUNCTION(strtr, 3)`): the empty string for an empty
-/// subject, else `php_strtr_ex()`, which returns the subject itself
-/// (`zend_string_copy`) when no byte changes (no `$from` byte occurs, for
-/// one byte; no byte translates to another, for more) and a new string
-/// otherwise (built directly into a `ZStr` with zero intermediate `Vec<u8>`).
-pub(crate) fn strtr_chars(s: &ZStr, from: &[u8], to: &[u8]) -> ZStr {
-    if s.is_empty() {
-        return ZStr::empty();
-    }
-    let min_len = from.len().min(to.len());
-    if min_len == 0 {
-        return s.clone();
-    }
-    let src = s.as_bytes();
-    if min_len == 1 {
-        let (from_byte, to_byte) = (from[0], to[0]);
-        let Some(first) = search::find_byte(src, from_byte) else {
-            return s.clone();
-        };
-        if from_byte == to_byte {
-            // `php_strtr_ex`: `trlen == 1` allocates a fresh string whenever
-            // `ch_from` occurs, even when `ch_from == ch_to`.
-            return ZStr::new(src);
-        }
-        let preserve_utf8 = s.is_valid_utf8() && from_byte < 0x80 && to_byte < 0x80;
-        return ZStr::fill_exact(src.len(), preserve_utf8, |writer| {
-            writer.push(&src[..first]);
-            for &byte in &src[first..] {
-                writer.push_byte(if byte == from_byte { to_byte } else { byte });
-            }
-        });
-    }
-    let (xlat, ascii_ok) = transform::strtr_build_table(from, to);
-    let Some(first) = transform::strtr_first_change(src, &xlat) else {
-        return s.clone();
-    };
-    let preserve_utf8 = s.is_valid_utf8() && ascii_ok;
-    ZStr::fill_exact(src.len(), preserve_utf8, |writer| {
-        let mut out = FillOut(writer);
-        transform::strtr_table_from_into(src, first, &xlat, &mut out);
-    })
-}
-
 /// `strtr($string, $from, $to)` and `strtr($string, $replace_pairs)`
 /// (ref: `ext/standard/string.c`).
 fn strtr(_vm: &Vm, args: &[&Value]) -> Option<Value> {
     match *php_runtime::Kinds::of(args).as_slice() {
-        [Kind::Str(s), Kind::Str(from), Kind::Str(to)] => {
-            Some(Value::Str(strtr_chars(s, from.as_bytes(), to.as_bytes())))
-        }
+        [Kind::Str(s), Kind::Str(from), Kind::Str(to)] => Some(Value::Str(transform::strtr_chars(
+            s,
+            from.as_bytes(),
+            to.as_bytes(),
+        ))),
         [Kind::Str(s), Kind::Array(pairs)] => strtr_pairs(s, pairs),
         _ => None,
     }
@@ -683,6 +621,10 @@ pub(crate) fn strtr_pairs(s: &ZStr, pairs: &php_runtime::ZArray) -> Option<Value
             php_runtime::KeyRef::Int(num) => php_runtime::string::format_long(*num, &mut int_buf),
         };
         let hay = s.as_bytes();
+        if let ([_], [_], true) = (key, val.as_bytes(), hay.len() > 1) {
+            // `php_char_to_str_ex()` of a byte by a byte.
+            return Some(Value::Str(transform::strtr_chars(s, key, val.as_bytes())));
+        }
         let mut count = 0usize;
         let mut scan = 0usize;
         while let Some(rel) = search::memnstr(&hay[scan..], key) {
@@ -1713,77 +1655,13 @@ fn strtr_mut(_vm: &Vm, args: &mut [Value]) -> Option<Value> {
             if a0.as_str()?.is_empty() {
                 return Some(Value::Str(ZStr::empty()));
             }
-            let from_b = a1.as_str()?.as_bytes();
-            let to_b = a2.as_str()?.as_bytes();
-            let min_len = from_b.len().min(to_b.len());
-            if min_len == 0 {
-                return Some(Value::Str(steal_unique_str(a0).unwrap_or_else(|| {
-                    a0.as_str().map_or_else(ZStr::empty, ZStr::clone)
-                })));
-            }
-            if min_len == 1 {
-                let (from_byte, to_byte) = (from_b[0], to_b[0]);
-                let Some(first) = search::find_byte(a0.as_str()?.as_bytes(), from_byte) else {
-                    return Some(Value::Str(steal_unique_str(a0).unwrap_or_else(|| {
-                        a0.as_str().map_or_else(ZStr::empty, ZStr::clone)
-                    })));
-                };
-                if from_byte == to_byte {
-                    return Some(Value::Str(steal_unique_str(a0).unwrap_or_else(|| {
-                        ZStr::new(a0.as_str().map_or(&[][..], ZStr::as_bytes))
-                    })));
-                }
-                if let Some(mut owned) = steal_unique_str(a0) {
-                    let preserve_utf8 = owned.is_valid_utf8() && from_byte < 0x80 && to_byte < 0x80;
-                    for byte in &mut owned.make_mut()[first..] {
-                        if *byte == from_byte {
-                            *byte = to_byte;
-                        }
-                    }
-                    if preserve_utf8 && !owned.is_valid_utf8() {
-                        owned.mark_valid_utf8();
-                    }
-                    return Some(Value::Str(owned));
-                }
-                let subj = a0.as_str()?;
-                let src = subj.as_bytes();
-                let preserve_utf8 = subj.is_valid_utf8() && from_byte < 0x80 && to_byte < 0x80;
-                return Some(Value::Str(ZStr::fill_exact(
-                    src.len(),
-                    preserve_utf8,
-                    |writer| {
-                        writer.push(&src[..first]);
-                        for &byte in &src[first..] {
-                            writer.push_byte(if byte == from_byte { to_byte } else { byte });
-                        }
-                    },
-                )));
-            }
-            let (xlat, ascii_ok) = transform::strtr_build_table(from_b, to_b);
-            let Some(first) = transform::strtr_first_change(a0.as_str()?.as_bytes(), &xlat) else {
-                return Some(Value::Str(steal_unique_str(a0).unwrap_or_else(|| {
-                    a0.as_str().map_or_else(ZStr::empty, ZStr::clone)
-                })));
+            let from = a1.as_str()?.as_bytes();
+            let to = a2.as_str()?.as_bytes();
+            let Some(mut owned) = steal_unique_str(a0) else {
+                return Some(Value::Str(transform::strtr_chars(a0.as_str()?, from, to)));
             };
-            if let Some(mut owned) = steal_unique_str(a0) {
-                let preserve_utf8 = owned.is_valid_utf8() && ascii_ok;
-                transform::strtr_table_in_place_from(owned.make_mut(), first, &xlat);
-                if preserve_utf8 && !owned.is_valid_utf8() {
-                    owned.mark_valid_utf8();
-                }
-                return Some(Value::Str(owned));
-            }
-            let subj = a0.as_str()?;
-            let src = subj.as_bytes();
-            let preserve_utf8 = subj.is_valid_utf8() && ascii_ok;
-            Some(Value::Str(ZStr::fill_exact(
-                src.len(),
-                preserve_utf8,
-                |writer| {
-                    let mut out = FillOut(writer);
-                    transform::strtr_table_from_into(src, first, &xlat, &mut out);
-                },
-            )))
+            transform::strtr_in_place(&mut owned, from, to);
+            Some(Value::Str(owned))
         }
         [a0, a1] if a0.is_string() && a1.is_array() => {
             if a0.as_str()?.is_empty() {

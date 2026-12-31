@@ -703,10 +703,11 @@ fn strtr(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
             _ => vm.coerce_unchecked_arg(a, 2)?,
         }
         let to = a.str(2);
-        if s.is_empty() {
-            return Ok(bytes(ZStr::empty()));
-        }
-        return Ok(Value::Str(strtr_chars(s, from.as_bytes(), to.as_bytes())));
+        return Ok(Value::Str(transform::strtr_chars(
+            &s,
+            from.as_bytes(),
+            to.as_bytes(),
+        )));
     }
     let pairs = match from.try_into_array() {
         Ok(pairs) => pairs,
@@ -726,26 +727,6 @@ fn strtr(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
         return strtr_one_pair(vm, s, &pairs);
     }
     Ok(Value::Str(strtr_table(vm, s, &pairs)?))
-}
-
-/// `php_strtr_ex()`: the subject itself (`zend_string_copy`) when no byte
-/// changes (no `$from` byte, for one byte; no byte that translates to
-/// another, for more), else the translated copy.
-fn strtr_chars(s: ZStr, from: &[u8], to: &[u8]) -> ZStr {
-    let n = from.len().min(to.len());
-    let unchanged = match n {
-        0 => true,
-        1 => !s.as_bytes().contains(&from[0]),
-        _ => false,
-    };
-    if unchanged {
-        return s;
-    }
-    let r = transform::strtr(s.as_bytes(), from, to);
-    if n > 1 && r == s.as_bytes() {
-        return s;
-    }
-    ZStr::from(r)
 }
 
 /// `php_strtr_array()` of one pair: the replacement converted first, an

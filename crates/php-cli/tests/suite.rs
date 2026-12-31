@@ -171,6 +171,7 @@ mod php_cli_tests {
     mod large_blocks;
     mod lazy_operations;
     mod leaf_builtins;
+    mod library_forms;
     mod list_offsets;
     mod long_class_name_memory;
     mod made_objects;

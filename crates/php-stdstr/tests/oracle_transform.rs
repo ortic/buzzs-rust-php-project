@@ -8,8 +8,8 @@ use common::{assoc, case, check_mapped, lit, pure, regenerate, Case, V};
 use php_stdstr::transform::{
     basename, bin2hex, chr, chunk_split, dirname, hebrev, hex2bin, lcfirst, nl2br, ord, pathinfo,
     str_decrement, str_increment, str_pad, str_repeat, str_replace, str_rot13, str_split, strrev,
-    strtolower, strtoupper, strtr, strtr_pairs, trim, ucfirst, ucwords, utf8_decode, utf8_encode,
-    wordwrap, PathInfo, ReplaceArg, TrimMode,
+    strtolower, strtoupper, strtr_chars, strtr_pairs, trim, ucfirst, ucwords, utf8_decode,
+    utf8_encode, wordwrap, PathInfo, ReplaceArg, TrimMode,
 };
 
 const STRS: &[&[u8]] = &[
@@ -155,7 +155,9 @@ fn cases() -> Vec<Case> {
         ] {
             v.push(pure(
                 &format!("strtr({l}, {}, {})", lit(from), lit(to)),
-                strtr(s, from, to),
+                strtr_chars(&php_runtime::ZStr::from(s), from, to)
+                    .as_bytes()
+                    .to_vec(),
             ));
         }
         let pair_sets: Vec<Vec<(&[u8], &[u8])>> = vec![
