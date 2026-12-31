@@ -555,6 +555,16 @@ impl Vm {
             .is_some_and(|names| names.contains(&name.as_bytes()))
     }
 
+    /// Whether the class's native handlers answer for the names an object
+    /// has no property of ([`crate::ext::ClassHooks::standard_props`]): what
+    /// they give for such a name is all there is of it.
+    pub(crate) fn native_props_by_object(o: &Obj) -> bool {
+        object::class_of(o)
+            .hooks
+            .as_ref()
+            .is_some_and(|h| h.standard_props.is_some())
+    }
+
     /// Whether a value the native `read_property` hook returned for `name`
     /// stands in for `get_property_ptr_ptr` returning NULL: the property is
     /// declared virtual (no storage), or readonly / `private(set)`, where
@@ -2534,7 +2544,9 @@ impl Vm {
             // `get_property_ptr_ptr` NULL on a native property:
             // `read_property`'s temporary (`foreach ($el->classList as &$v)`
             // reaches the iterator's by-reference check).
-            Some(v) if Self::native_prop_without_ptr(o, name) => {
+            Some(v)
+                if Self::native_prop_without_ptr(o, name) || Self::native_props_by_object(o) =>
+            {
                 return Ok(PhpRef::new(Value::from(v)))
             }
             _ => {}
@@ -2894,7 +2906,12 @@ impl Vm {
             .as_ref()
             .and_then(|h| h.get_property_ptr_ptr)
         {
-            f(self, o, name)?;
+            if Self::native_props_by_object(o) && crate::place::take_nonvar_ref(self.frames.len()) {
+                return self.assign_native_nonvar_ref(o, name, r);
+            }
+            if f(self, o, name, &r)? {
+                return Ok(r);
+            }
         }
         let lazy_target = self.lazy_object_for_write(o, name, LazyOp::Ref)?;
         let o = &lazy_target;
@@ -2982,6 +2999,24 @@ impl Vm {
             crate::exceptions::chain_previous(new, prev);
         }
         Ok(e)
+    }
+
+    /// [`Vm::assign_property_nonvar_ref`] for a name the native handlers may
+    /// have a place of their own for (`ARRAY_AS_PROPS`).
+    #[cold]
+    #[inline(never)]
+    fn assign_native_nonvar_ref(&mut self, o: &Obj, name: &ZStr, v: Value) -> VmResult<Value> {
+        let place = self.native_read_property(o, name, PropCtx::Write)?;
+        match place.map(Value::into_owned) {
+            Some(Owned::Reference(place)) => {
+                self.notice("Only variables should be assigned by reference")?;
+                self.assign_ref(&place, v.deref())
+            }
+            Some(_) => {
+                Err(self.make_throw("Error", "Cannot assign by reference to overloaded object"))
+            }
+            None => self.assign_property_nonvar_ref(o, name, v.deref()),
+        }
     }
 
     /// `$o->name =& f()` where `f()` returned a value

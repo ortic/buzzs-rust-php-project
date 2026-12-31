@@ -134,12 +134,12 @@ fn read_property(vm: &mut Vm, o: &Obj, name: &ZStr) -> VmResult<Option<Value>> {
     let mode = match ctx {
         PropCtx::Read | PropCtx::Exists => FetchMode::Read,
         PropCtx::Isset => FetchMode::IsSet,
-        PropCtx::Write | PropCtx::ReadWrite | PropCtx::Ref | PropCtx::Unset => {
+        PropCtx::Write | PropCtx::ReadWrite | PropCtx::Compound | PropCtx::Ref | PropCtx::Unset => {
             // `get_property_ptr_ptr` (`sxe_property_get_adr`) first: it
             // creates a missing element (for `unset($sxe->p[0])` too),
             // else the VM falls back to `read_property`.
             let ptr = direct(vm, |h| Sxe::property_ptr(&st, h, name))?;
-            if ctx == PropCtx::ReadWrite {
+            if matches!(ctx, PropCtx::ReadWrite | PropCtx::Compound) {
                 // An operator works on what `sxe_property_get_adr` points
                 // at, a zval kept beside the element: the element it made
                 // stays empty.
@@ -159,7 +159,9 @@ fn read_property(vm: &mut Vm, o: &Obj, name: &ZStr) -> VmResult<Option<Value>> {
             match ptr {
                 PropertyPtr::Value(v) => return Ok(Some(as_ref_if(ctx, v))),
                 PropertyPtr::Error => return Ok(Some(Value::Null)),
-                PropertyPtr::Fallback if matches!(ctx, PropCtx::ReadWrite | PropCtx::Unset) => {
+                PropertyPtr::Fallback
+                    if matches!(ctx, PropCtx::ReadWrite | PropCtx::Compound | PropCtx::Unset) =>
+                {
                     FetchMode::Read
                 }
                 PropertyPtr::Fallback => FetchMode::Write,

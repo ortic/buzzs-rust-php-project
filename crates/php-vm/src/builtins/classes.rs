@@ -57,9 +57,9 @@ fn incomplete_read(vm: &mut Vm, o: &Obj, name: &ZStr) -> VmResult<Option<Value>>
     // property go through `get_property_ptr_ptr`, which refuses them.
     if matches!(
         vm.property_context(),
-        PropCtx::Write | PropCtx::ReadWrite | PropCtx::Unset | PropCtx::Ref
+        PropCtx::Write | PropCtx::ReadWrite | PropCtx::Compound | PropCtx::Unset | PropCtx::Ref
     ) {
-        return incomplete_ptr_ptr(vm, o, name).map(|()| None);
+        return incomplete_ptr_ptr(vm, o, name, &Value::Null).map(|_| None);
     }
     let msg = incomplete_msg(o, "access a property");
     handler_warning(vm, &msg)?;
@@ -72,7 +72,7 @@ fn incomplete_write(vm: &mut Vm, o: &Obj, _name: &ZStr, _v: &Value) -> VmResult<
 }
 
 /// `incomplete_class_get_property_ptr_ptr`.
-fn incomplete_ptr_ptr(vm: &mut Vm, o: &Obj, _name: &ZStr) -> VmResult<()> {
+fn incomplete_ptr_ptr(vm: &mut Vm, o: &Obj, _name: &ZStr, _r: &Value) -> VmResult<bool> {
     let msg = incomplete_msg(o, "modify a property");
     Err(vm.make_throw("Error", &msg))
 }

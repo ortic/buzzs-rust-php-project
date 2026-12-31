@@ -2,8 +2,10 @@
 // Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
 //! The place an operation on `$o->name` works on where the name is not
 //! simply a property of the object: a static property of its class
-//! (`static_names.php`). `property_places/NAME.out` is the output of PHP
-//! master.
+//! (`static_names.php`), an element of an `ArrayObject` with
+//! `ARRAY_AS_PROPS` (`array_as_props.php`); and the one `function
+//! &offsetGet()` returns (`offset_get_by_reference.php`).
+//! `property_places/NAME.out` is the output of PHP master.
 
 use std::path::Path;
 use std::process::Command;
@@ -35,5 +37,21 @@ fn a_name_of_a_static_property() {
     as_php(
         "static_names.php",
         include_str!("property_places/static_names.out"),
+    );
+}
+
+#[test]
+fn an_element_of_an_array_object() {
+    as_php(
+        "array_as_props.php",
+        include_str!("property_places/array_as_props.out"),
+    );
+}
+
+#[test]
+fn an_offset_get_that_returns_a_reference() {
+    as_php(
+        "offset_get_by_reference.php",
+        include_str!("property_places/offset_get_by_reference.out"),
     );
 }

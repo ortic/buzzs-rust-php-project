@@ -1,0 +1,583 @@
+append ArrayObjectPlace:  G [2,1]
+append ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+append ArrayObjectFresh:  G [2]
+append ArrayIteratorPlace:  G [2,1]
+append ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+append ArrayIteratorFresh:  G [2]
+append SplFixedArrayPlace:  G [2,1]
+append SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+append SplFixedArrayFresh:  G [2]
+append SplObjectStoragePlace:  G [2,1]
+append SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+append SplObjectStorageFresh:  G [2]
+append SplDoublyLinkedListPlace:  G [2,1]
+append SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+append SplDoublyLinkedListFresh:  G [2]
+append OwnPlace:  G [2,1]
+append OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+append OwnFresh:  G [2]
+dim ArrayObjectPlace:  G {"0":2,"k":1}
+dim ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+dim ArrayObjectFresh:  G [2]
+dim ArrayIteratorPlace:  G {"0":2,"k":1}
+dim ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+dim ArrayIteratorFresh:  G [2]
+dim SplFixedArrayPlace:  G {"0":2,"k":1}
+dim SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+dim SplFixedArrayFresh:  G [2]
+dim SplObjectStoragePlace:  G {"0":2,"k":1}
+dim SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+dim SplObjectStorageFresh:  G [2]
+dim SplDoublyLinkedListPlace:  G {"0":2,"k":1}
+dim SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+dim SplDoublyLinkedListFresh:  G [2]
+dim OwnPlace:  G {"0":2,"k":1}
+dim OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+dim OwnFresh:  G [2]
+deep ArrayObjectPlace:  G {"0":2,"k":{"j":1}}
+deep ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+deep ArrayObjectFresh:  G [2]
+deep ArrayIteratorPlace:  G {"0":2,"k":{"j":1}}
+deep ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+deep ArrayIteratorFresh:  G [2]
+deep SplFixedArrayPlace:  G {"0":2,"k":{"j":1}}
+deep SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+deep SplFixedArrayFresh:  G [2]
+deep SplObjectStoragePlace:  G {"0":2,"k":{"j":1}}
+deep SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+deep SplObjectStorageFresh:  G [2]
+deep SplDoublyLinkedListPlace:  G {"0":2,"k":{"j":1}}
+deep SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+deep SplDoublyLinkedListFresh:  G [2]
+deep OwnPlace:  G {"0":2,"k":{"j":1}}
+deep OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+deep OwnFresh:  G [2]
+cat ArrayObjectPlace: <Undefined array key "k"> G {"0":2,"k":"d"}
+cat ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect><Undefined array key "k"> G [2]
+cat ArrayObjectFresh: <Undefined array key "k"> G [2]
+cat ArrayIteratorPlace: <Undefined array key "k"> G {"0":2,"k":"d"}
+cat ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect><Undefined array key "k"> G [2]
+cat ArrayIteratorFresh: <Undefined array key "k"> G [2]
+cat SplFixedArrayPlace: <Undefined array key "k"> G {"0":2,"k":"d"}
+cat SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect><Undefined array key "k"> G [2]
+cat SplFixedArrayFresh: <Undefined array key "k"> G [2]
+cat SplObjectStoragePlace: <Undefined array key "k"> G {"0":2,"k":"d"}
+cat SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect><Undefined array key "k"> G [2]
+cat SplObjectStorageFresh: <Undefined array key "k"> G [2]
+cat SplDoublyLinkedListPlace: <Undefined array key "k"> G {"0":2,"k":"d"}
+cat SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect><Undefined array key "k"> G [2]
+cat SplDoublyLinkedListFresh: <Undefined array key "k"> G [2]
+cat OwnPlace: <Undefined array key "k"> G {"0":2,"k":"d"}
+cat OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect><Undefined array key "k"> G [2]
+cat OwnFresh: <Undefined array key "k"> G [2]
+inc ArrayObjectPlace:  G [3]
+inc ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+inc ArrayObjectFresh:  G [2]
+inc ArrayIteratorPlace:  G [3]
+inc ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+inc ArrayIteratorFresh:  G [2]
+inc SplFixedArrayPlace:  G [3]
+inc SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+inc SplFixedArrayFresh:  G [2]
+inc SplObjectStoragePlace:  G [3]
+inc SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+inc SplObjectStorageFresh:  G [2]
+inc SplDoublyLinkedListPlace:  G [3]
+inc SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+inc SplDoublyLinkedListFresh:  G [2]
+inc OwnPlace:  G [3]
+inc OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+inc OwnFresh:  G [2]
+ref ArrayObjectPlace:  G 9
+ref ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+ref ArrayObjectFresh:  G [2]
+ref ArrayIteratorPlace:  G 9
+ref ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+ref ArrayIteratorFresh:  G [2]
+ref SplFixedArrayPlace:  G 9
+ref SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+ref SplFixedArrayFresh:  G [2]
+ref SplObjectStoragePlace:  G 9
+ref SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+ref SplObjectStorageFresh:  G [2]
+ref SplDoublyLinkedListPlace:  G 9
+ref SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+ref SplDoublyLinkedListFresh:  G [2]
+ref OwnPlace:  G 9
+ref OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+ref OwnFresh:  G [2]
+dimref ArrayObjectPlace:  G {"0":2,"k":9}
+dimref ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+dimref ArrayObjectFresh:  G [2]
+dimref ArrayIteratorPlace:  G {"0":2,"k":9}
+dimref ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+dimref ArrayIteratorFresh:  G [2]
+dimref SplFixedArrayPlace:  G {"0":2,"k":9}
+dimref SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+dimref SplFixedArrayFresh:  G [2]
+dimref SplObjectStoragePlace:  G {"0":2,"k":9}
+dimref SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+dimref SplObjectStorageFresh:  G [2]
+dimref SplDoublyLinkedListPlace:  G {"0":2,"k":9}
+dimref SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+dimref SplDoublyLinkedListFresh:  G [2]
+dimref OwnPlace:  G {"0":2,"k":9}
+dimref OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+dimref OwnFresh:  G [2]
+refto ArrayObjectPlace: !Cannot assign by reference to an array dimension of an object G [2]
+refto ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+refto ArrayObjectFresh: !Cannot assign by reference to an array dimension of an object G [2]
+refto ArrayIteratorPlace: !Cannot assign by reference to an array dimension of an object G [2]
+refto ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+refto ArrayIteratorFresh: !Cannot assign by reference to an array dimension of an object G [2]
+refto SplFixedArrayPlace: !Cannot assign by reference to an array dimension of an object G [2]
+refto SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+refto SplFixedArrayFresh: !Cannot assign by reference to an array dimension of an object G [2]
+refto SplObjectStoragePlace: !Cannot assign by reference to an array dimension of an object G [2]
+refto SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+refto SplObjectStorageFresh: !Cannot assign by reference to an array dimension of an object G [2]
+refto SplDoublyLinkedListPlace: !Cannot assign by reference to an array dimension of an object G [2]
+refto SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+refto SplDoublyLinkedListFresh: !Cannot assign by reference to an array dimension of an object G [2]
+refto OwnPlace: !Cannot assign by reference to an array dimension of an object G [2]
+refto OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+refto OwnFresh: !Cannot assign by reference to an array dimension of an object G [2]
+dimrefto ArrayObjectPlace:  G {"0":2,"k":9}
+dimrefto ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+dimrefto ArrayObjectFresh: !Cannot assign by reference to an array dimension of an object G [2]
+dimrefto ArrayIteratorPlace:  G {"0":2,"k":9}
+dimrefto ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+dimrefto ArrayIteratorFresh: !Cannot assign by reference to an array dimension of an object G [2]
+dimrefto SplFixedArrayPlace:  G {"0":2,"k":9}
+dimrefto SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+dimrefto SplFixedArrayFresh: !Cannot assign by reference to an array dimension of an object G [2]
+dimrefto SplObjectStoragePlace:  G {"0":2,"k":9}
+dimrefto SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+dimrefto SplObjectStorageFresh: !Cannot assign by reference to an array dimension of an object G [2]
+dimrefto SplDoublyLinkedListPlace:  G {"0":2,"k":9}
+dimrefto SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+dimrefto SplDoublyLinkedListFresh: !Cannot assign by reference to an array dimension of an object G [2]
+dimrefto OwnPlace:  G {"0":2,"k":9}
+dimrefto OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect>!Cannot assign by reference to an array dimension of an object G [2]
+dimrefto OwnFresh: !Cannot assign by reference to an array dimension of an object G [2]
+unset ArrayObjectPlace:  G []
+unset ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+unset ArrayObjectFresh:  G [2]
+unset ArrayIteratorPlace:  G []
+unset ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+unset ArrayIteratorFresh:  G [2]
+unset SplFixedArrayPlace:  G []
+unset SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+unset SplFixedArrayFresh:  G [2]
+unset SplObjectStoragePlace:  G []
+unset SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+unset SplObjectStorageFresh:  G [2]
+unset SplDoublyLinkedListPlace:  G []
+unset SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+unset SplDoublyLinkedListFresh:  G [2]
+unset OwnPlace:  G []
+unset OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+unset OwnFresh:  G [2]
+each ArrayObjectPlace:  G [5]
+each ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+each ArrayObjectFresh:  G [2]
+each ArrayIteratorPlace:  G [5]
+each ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+each ArrayIteratorFresh:  G [2]
+each SplFixedArrayPlace:  G [5]
+each SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+each SplFixedArrayFresh:  G [2]
+each SplObjectStoragePlace:  G [5]
+each SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+each SplObjectStorageFresh:  G [2]
+each SplDoublyLinkedListPlace:  G [5]
+each SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+each SplDoublyLinkedListFresh:  G [2]
+each OwnPlace:  G [5]
+each OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+each OwnFresh:  G [2]
+prop ArrayObjectPlace: !Attempt to assign property "q" on array G [2]
+prop ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect>!Attempt to assign property "q" on array G [2]
+prop ArrayObjectFresh: !Attempt to assign property "q" on array G [2]
+prop ArrayIteratorPlace: !Attempt to assign property "q" on array G [2]
+prop ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect>!Attempt to assign property "q" on array G [2]
+prop ArrayIteratorFresh: !Attempt to assign property "q" on array G [2]
+prop SplFixedArrayPlace: !Attempt to assign property "q" on array G [2]
+prop SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect>!Attempt to assign property "q" on array G [2]
+prop SplFixedArrayFresh: !Attempt to assign property "q" on array G [2]
+prop SplObjectStoragePlace: !Attempt to assign property "q" on array G [2]
+prop SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect>!Attempt to assign property "q" on array G [2]
+prop SplObjectStorageFresh: !Attempt to assign property "q" on array G [2]
+prop SplDoublyLinkedListPlace: !Attempt to assign property "q" on array G [2]
+prop SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect>!Attempt to assign property "q" on array G [2]
+prop SplDoublyLinkedListFresh: !Attempt to assign property "q" on array G [2]
+prop OwnPlace: !Attempt to assign property "q" on array G [2]
+prop OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect>!Attempt to assign property "q" on array G [2]
+prop OwnFresh: !Attempt to assign property "q" on array G [2]
+arg ArrayObjectPlace:  G 4
+arg ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+arg ArrayObjectFresh:  G [2]
+arg ArrayIteratorPlace:  G 4
+arg ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+arg ArrayIteratorFresh:  G [2]
+arg SplFixedArrayPlace:  G 4
+arg SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+arg SplFixedArrayFresh:  G [2]
+arg SplObjectStoragePlace:  G 4
+arg SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+arg SplObjectStorageFresh:  G [2]
+arg SplDoublyLinkedListPlace:  G 4
+arg SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+arg SplDoublyLinkedListFresh:  G [2]
+arg OwnPlace:  G 4
+arg OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+arg OwnFresh:  G [2]
+push ArrayObjectPlace:  G [2,3]
+push ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect> G [2]
+push ArrayObjectFresh:  G [2]
+push ArrayIteratorPlace:  G [2,3]
+push ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect> G [2]
+push ArrayIteratorFresh:  G [2]
+push SplFixedArrayPlace:  G [2,3]
+push SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+push SplFixedArrayFresh:  G [2]
+push SplObjectStoragePlace:  G [2,3]
+push SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+push SplObjectStorageFresh:  G [2]
+push SplDoublyLinkedListPlace:  G [2,3]
+push SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+push SplDoublyLinkedListFresh:  G [2]
+push OwnPlace:  G [2,3]
+push OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+push OwnFresh:  G [2]
+self ArrayObjectPlace: <Array to string conversion> G [2]
+self ArrayObjectCopy: <Array to string conversion> G [2]
+self ArrayObjectFresh: <Array to string conversion> G [2]
+self ArrayIteratorPlace: <Array to string conversion> G [2]
+self ArrayIteratorCopy: <Array to string conversion> G [2]
+self ArrayIteratorFresh: <Array to string conversion> G [2]
+self SplFixedArrayPlace: <Array to string conversion> G [2]
+self SplFixedArrayCopy: <Array to string conversion> G [2]
+self SplFixedArrayFresh: <Array to string conversion> G [2]
+self SplObjectStoragePlace: <Array to string conversion> G [2]
+self SplObjectStorageCopy: <Array to string conversion> G [2]
+self SplObjectStorageFresh: <Array to string conversion> G [2]
+self SplDoublyLinkedListPlace: <Array to string conversion>!SplDoublyLinkedList::offsetSet(): Argument #1 ($index) is out of range G [2]
+self SplDoublyLinkedListCopy: <Array to string conversion>!SplDoublyLinkedList::offsetSet(): Argument #1 ($index) is out of range G [2]
+self SplDoublyLinkedListFresh: <Array to string conversion>!SplDoublyLinkedList::offsetSet(): Argument #1 ($index) is out of range G [2]
+self OwnPlace: <Array to string conversion>s G [2]
+self OwnCopy: <Array to string conversion>s G [2]
+self OwnFresh: <Array to string conversion>s G [2]
+selfinc ArrayObjectPlace: !Cannot increment array G [2]
+selfinc ArrayObjectCopy: <Indirect modification of overloaded element of ArrayObjectCopy has no effect>!Cannot increment array G [2]
+selfinc ArrayObjectFresh: !Cannot increment array G [2]
+selfinc ArrayIteratorPlace: !Cannot increment array G [2]
+selfinc ArrayIteratorCopy: <Indirect modification of overloaded element of ArrayIteratorCopy has no effect>!Cannot increment array G [2]
+selfinc ArrayIteratorFresh: !Cannot increment array G [2]
+selfinc SplFixedArrayPlace: !Cannot increment array G [2]
+selfinc SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect>!Cannot increment array G [2]
+selfinc SplFixedArrayFresh: !Cannot increment array G [2]
+selfinc SplObjectStoragePlace: !Cannot increment array G [2]
+selfinc SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect>!Cannot increment array G [2]
+selfinc SplObjectStorageFresh: !Cannot increment array G [2]
+selfinc SplDoublyLinkedListPlace: !Cannot increment array G [2]
+selfinc SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect>!Cannot increment array G [2]
+selfinc SplDoublyLinkedListFresh: !Cannot increment array G [2]
+selfinc OwnPlace: !Cannot increment array G [2]
+selfinc OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect>!Cannot increment array G [2]
+selfinc OwnFresh: !Cannot increment array G [2]
+read ArrayObjectPlace: [2] G [2]
+read ArrayObjectCopy: [2] G [2]
+read ArrayObjectFresh: [3] G [2]
+read ArrayIteratorPlace: [2] G [2]
+read ArrayIteratorCopy: [2] G [2]
+read ArrayIteratorFresh: [3] G [2]
+read SplFixedArrayPlace: [2] G [2]
+read SplFixedArrayCopy: [2] G [2]
+read SplFixedArrayFresh: [3] G [2]
+read SplObjectStoragePlace: [2] G [2]
+read SplObjectStorageCopy: [2] G [2]
+read SplObjectStorageFresh: [3] G [2]
+read SplDoublyLinkedListPlace: [2] G [2]
+read SplDoublyLinkedListCopy: [2] G [2]
+read SplDoublyLinkedListFresh: [3] G [2]
+read OwnPlace: [2] G [2]
+read OwnCopy: [2] G [2]
+read OwnFresh: [3] G [2]
+null ArrayObjectPlace: !ArrayObjectPlace::offsetGet(): Argument #1 ($k) not passed  [2]
+null ArrayObjectCopy: !ArrayObjectCopy::offsetGet(): Argument #1 ($k) not passed  [2]
+null ArrayObjectFresh: !ArrayObjectFresh::offsetGet(): Argument #1 ($k) not passed  [2]
+null ArrayIteratorPlace: !ArrayIteratorPlace::offsetGet(): Argument #1 ($k) not passed  [2]
+null ArrayIteratorCopy: !ArrayIteratorCopy::offsetGet(): Argument #1 ($k) not passed  [2]
+null ArrayIteratorFresh: !ArrayIteratorFresh::offsetGet(): Argument #1 ($k) not passed  [2]
+null SplFixedArrayPlace:  G [2,1]
+null SplFixedArrayCopy: <Indirect modification of overloaded element of SplFixedArrayCopy has no effect> G [2]
+null SplFixedArrayFresh:  G [2]
+null SplObjectStoragePlace:  G [2,1]
+null SplObjectStorageCopy: <Indirect modification of overloaded element of SplObjectStorageCopy has no effect> G [2]
+null SplObjectStorageFresh:  G [2]
+null SplDoublyLinkedListPlace:  G [2,1]
+null SplDoublyLinkedListCopy: <Indirect modification of overloaded element of SplDoublyLinkedListCopy has no effect> G [2]
+null SplDoublyLinkedListFresh:  G [2]
+null OwnPlace:  G [2,1]
+null OwnCopy: <Indirect modification of overloaded element of OwnCopy has no effect> G [2]
+null OwnFresh:  G [2]
+
+fixed 0 $o[$k] = &$x; <Indirect modification of overloaded element of SplFixedArray has no effect>!Cannot assign by reference to an array dimension of an object [null,{},[1]]
+fixed 0 $o[] = &$x; ![] operator not supported for SplFixedArray [null,{},[1]]
+fixed 0 $y = &$o[$k]; $y = 3; <Indirect modification of overloaded element of SplFixedArray has no effect> [null,{},[1]]
+fixed 0 $o[$k][] = 4; <Indirect modification of overloaded element of SplFixedArray has no effect> [null,{},[1]]
+fixed 1 $o[$k] = &$x; !Cannot assign by reference to an array dimension of an object [null,{},[1]]
+fixed 1 $o[] = &$x; ![] operator not supported for SplFixedArray [null,{},[1]]
+fixed 1 $y = &$o[$k]; $y = 3;  [null,{},[1]]
+fixed 1 $o[$k][] = 4; !Cannot use object of type stdClass as array [null,{},[1]]
+fixed 2 $o[$k] = &$x; <Indirect modification of overloaded element of SplFixedArray has no effect>!Cannot assign by reference to an array dimension of an object [null,{},[1]]
+fixed 2 $o[] = &$x; ![] operator not supported for SplFixedArray [null,{},[1]]
+fixed 2 $y = &$o[$k]; $y = 3; <Indirect modification of overloaded element of SplFixedArray has no effect> [null,{},[1]]
+fixed 2 $o[$k][] = 4; <Indirect modification of overloaded element of SplFixedArray has no effect> [null,{},[1]]
+fixed 5 $o[$k] = &$x; !Index invalid or out of range [null,{},[1]]
+fixed 5 $o[] = &$x; ![] operator not supported for SplFixedArray [null,{},[1]]
+fixed 5 $y = &$o[$k]; $y = 3; !Index invalid or out of range [null,{},[1]]
+fixed 5 $o[$k][] = 4; !Index invalid or out of range [null,{},[1]]
+fixed "x" $o[$k] = &$x; !Cannot access offset of type string on SplFixedArray [null,{},[1]]
+fixed "x" $o[] = &$x; ![] operator not supported for SplFixedArray [null,{},[1]]
+fixed "x" $y = &$o[$k]; $y = 3; !Cannot access offset of type string on SplFixedArray [null,{},[1]]
+fixed "x" $o[$k][] = 4; !Cannot access offset of type string on SplFixedArray [null,{},[1]]
+fixed null $o[$k] = &$x; !Cannot access offset of type null on SplFixedArray [null,{},[1]]
+fixed null $o[] = &$x; ![] operator not supported for SplFixedArray [null,{},[1]]
+fixed null $y = &$o[$k]; $y = 3; !Cannot access offset of type null on SplFixedArray [null,{},[1]]
+fixed null $o[$k][] = 4; !Cannot access offset of type null on SplFixedArray [null,{},[1]]
+so stdClass $o[$k] = &$x; <Indirect modification of overloaded element of SplObjectStorage has no effect>!Cannot assign by reference to an array dimension of an object 5
+so stdClass $o[] = &$x; !SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, null given 5
+so stdClass $y = &$o[$k]; $y = 3; <Indirect modification of overloaded element of SplObjectStorage has no effect> 5
+so stdClass $o[$k][] = 4; <Indirect modification of overloaded element of SplObjectStorage has no effect>!Cannot use a scalar value as an array 5
+so SplObjectStorage $o[$k] = &$x; !Cannot assign by reference to an array dimension of an object 5
+so SplObjectStorage $o[] = &$x; !SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, null given 5
+so SplObjectStorage $y = &$o[$k]; $y = 3;  5
+so SplObjectStorage $o[$k][] = 4; !Cannot use object of type stdClass as array 5
+so Own $o[$k] = &$x; !Object not found 5
+so Own $o[] = &$x; !SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, null given 5
+so Own $y = &$o[$k]; $y = 3; !Object not found 5
+so Own $o[$k][] = 4; !Object not found 5
+so 1 $o[$k] = &$x; !SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given 5
+so 1 $o[] = &$x; !SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, null given 5
+so 1 $y = &$o[$k]; $y = 3; !SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given 5
+so 1 $o[$k][] = 4; !SplObjectStorage::offsetGet(): Argument #1 ($object) must be of type object, int given 5
+list 0 $o[$k] = &$x; <Indirect modification of overloaded element of SplDoublyLinkedList has no effect>!Cannot assign by reference to an array dimension of an object {}
+list 0 $o[] = &$x; <SplDoublyLinkedList::offsetGet(): Passing null to parameter #1 ($index) of type int is deprecated><Indirect modification of overloaded element of SplDoublyLinkedList has no effect>!Cannot assign by reference to an array dimension of an object {}
+list 0 $y = &$o[$k]; $y = 3; <Indirect modification of overloaded element of SplDoublyLinkedList has no effect> {}
+list 0 $o[$k][] = 4; <Indirect modification of overloaded element of SplDoublyLinkedList has no effect>!Cannot use a scalar value as an array {}
+list 5 $o[$k] = &$x; !SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range {}
+list 5 $o[] = &$x; <SplDoublyLinkedList::offsetGet(): Passing null to parameter #1 ($index) of type int is deprecated><Indirect modification of overloaded element of SplDoublyLinkedList has no effect>!Cannot assign by reference to an array dimension of an object {}
+list 5 $y = &$o[$k]; $y = 3; !SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range {}
+list 5 $o[$k][] = 4; !SplDoublyLinkedList::offsetGet(): Argument #1 ($index) is out of range {}
+ao 0 $o[$k] = &$x;  {"0":2}
+ao 0 $o[] = &$x; <Indirect modification of overloaded element of ArrayObject has no effect>!Cannot assign by reference to an array dimension of an object {"0":1}
+ao 0 $y = &$o[$k]; $y = 3;  {"0":3}
+ao 0 $o[$k][] = 4; !Cannot use a scalar value as an array {"0":1}
+ao "x" $o[$k] = &$x;  {"0":1,"x":2}
+ao "x" $o[] = &$x; <Indirect modification of overloaded element of ArrayObject has no effect>!Cannot assign by reference to an array dimension of an object {"0":1}
+ao "x" $y = &$o[$k]; $y = 3;  {"0":1,"x":3}
+ao "x" $o[$k][] = 4;  {"0":1,"x":[4]}
+ao [] $o[$k] = &$x; !Cannot access offset of type array on ArrayObject {"0":1}
+ao [] $o[] = &$x; <Indirect modification of overloaded element of ArrayObject has no effect>!Cannot assign by reference to an array dimension of an object {"0":1}
+ao [] $y = &$o[$k]; $y = 3; !Cannot access offset of type array on ArrayObject {"0":1}
+ao [] $o[$k][] = 4; !Cannot access offset of type array on ArrayObject {"0":1}
+ao null $o[$k] = &$x; <Using null as an array offset is deprecated, use an empty string instead> {"0":1,"":2}
+ao null $o[] = &$x; <Indirect modification of overloaded element of ArrayObject has no effect>!Cannot assign by reference to an array dimension of an object {"0":1}
+ao null $y = &$o[$k]; $y = 3; <Using null as an array offset is deprecated, use an empty string instead> {"0":1,"":3}
+ao null $o[$k][] = 4; <Using null as an array offset is deprecated, use an empty string instead> {"0":1,"":[4]}
+handler $o["k"]++ ArrayObject: <Undefined array key "k">!t {"k":null}"none"
+handler $o["k"]++ Reads: G<Undefined array key "k">!t {}"none"
+handler $o["k"] .= 7 ArrayObject: <Undefined array key "k">!t {"k":"7"}"none"
+handler $o["k"] .= 7 Reads: G<Undefined array key "k">!t {"k":"7"}"none"
+handler ++$o["k"] ArrayObject: <Undefined array key "k">!t {"k":null}"none"
+handler ++$o["k"] Reads: G<Undefined array key "k">!t {}"none"
+handler $o["k"]["j"] = 1 ArrayObject: ok {"k":{"j":1}}"none"
+handler $o["k"]["j"] = 1 Reads: G<Undefined array key "k">!t {}"none"
+handler $o["k"]["j"]++ ArrayObject: <Undefined array key "k">!t {"k":null}"none"
+handler $o["k"]["j"]++ Reads: G<Undefined array key "k">!t {}"none"
+handler $x = &$o["k"] ArrayObject: ok {"k":null}null
+handler $x = &$o["k"] Reads: G<Undefined array key "k">!t {}"none"
+handler $o["k"] = &$x ArrayObject: ok {"k":"none"}"none"
+handler $o["k"] = &$x Reads: G<Undefined array key "k">!t {}"none"
+handler $o->k["j"]++ ArrayObject: <Undefined array key "k">!t {"k":null}"none"
+handler $o->k["j"]++ Reads: G<Undefined array key "k">!t {}"none"
+handler $o->k["j"] .= 1 ArrayObject: <Undefined array key "k">!t {"k":null}"none"
+handler $o->k["j"] .= 1 Reads: G<Undefined array key "k">!t {}"none"
+handler $o->k-- ArrayObject: <Undefined array key "k">!t {"k":null}"none"
+handler $o->k-- Reads: G<Undefined array key "k">!t {}"none"
+handler $o->k++ ArrayObject: <Undefined array key "k">!t {"k":1}"none"
+handler $o->k++ Reads: G<Undefined array key "k">!t {}"none"
+handler $o->k .= 7 ArrayObject: <Undefined array key "k">!t {"k":"7"}"none"
+handler $o->k .= 7 Reads: G<Undefined array key "k">!t {}"none"
+handler $o->k += [] ArrayObject: <Undefined array key "k">!t {"k":null}"none"
+handler $o->k += [] Reads: G<Undefined array key "k">!t {}"none"
+handler $x = $o->k++ ArrayObject: <Undefined array key "k">!t {"k":1}"none"
+handler $x = $o->k++ Reads: G<Undefined array key "k">!t {}"none"
+handler $x = ($o->k += 5) ArrayObject: <Undefined array key "k">!t {"k":5}"none"
+handler $x = ($o->k += 5) Reads: G<Undefined array key "k">!t {}"none"
+handler $x = &$o->k ArrayObject: ok {"k":null}null
+handler $x = &$o->k Reads: G<Undefined array key "k">!t {}"none"
+handler $o[1][] = 2 ArrayObject: ok {"1":[2]}"none"
+handler $o[1][] = 2 Reads: G<Undefined array key 1>!t {}"none"
+handler $o[1][] = 2 ReadsFixed: G!own [null,null]"none"
+handler $o[1][] = 2 ReadsStorage: G!own {}"none"
+handler $o[1][] = 2 ReadsList: G!own {}"none"
+handler $o[1][] = 2 ReadsObject: G!own {}"none"
+handler $o[1][] = 2 ReadsOwn: G!own {}"none"
+handler unset($o[1][2]) ArrayObject: <Indirect modification of overloaded element of ArrayObject has no effect>!t {}"none"
+handler unset($o[1][2]) Reads: G<Undefined array key 1>!t {}"none"
+handler unset($o[1][2]) ReadsFixed: G!own [null,null]"none"
+handler unset($o[1][2]) ReadsStorage: G!own {}"none"
+handler unset($o[1][2]) ReadsList: G!own {}"none"
+handler unset($o[1][2]) ReadsObject: G!own {}"none"
+handler unset($o[1][2]) ReadsOwn: G!own {}"none"
+none $o["k"]++ ArrayObject: 
+Warning: Undefined array key "k"
+ok {"k":1}"none"
+none $o["k"]++ Reads: G
+Warning: Undefined array key "k"
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+ok {}"none"
+none $o["k"] .= 7 ArrayObject: 
+Warning: Undefined array key "k"
+ok {"k":"7"}"none"
+none $o["k"] .= 7 Reads: G
+Warning: Undefined array key "k"
+ok {"k":"7"}"none"
+none ++$o["k"] ArrayObject: 
+Warning: Undefined array key "k"
+ok {"k":1}"none"
+none ++$o["k"] Reads: G
+Warning: Undefined array key "k"
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+ok {}"none"
+none $o["k"]["j"] = 1 ArrayObject: ok {"k":{"j":1}}"none"
+none $o["k"]["j"] = 1 Reads: G
+Warning: Undefined array key "k"
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+ok {}"none"
+none $o["k"]["j"]++ ArrayObject: 
+Warning: Undefined array key "k"
+
+Warning: Undefined array key "j"
+ok {"k":{"j":1}}"none"
+none $o["k"]["j"]++ Reads: G
+Warning: Undefined array key "k"
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+
+Warning: Undefined array key "j"
+ok {}"none"
+none $x = &$o["k"] ArrayObject: ok {"k":null}null
+none $x = &$o["k"] Reads: G
+Warning: Undefined array key "k"
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+ok {}null
+none $o["k"] = &$x ArrayObject: ok {"k":"none"}"none"
+none $o["k"] = &$x Reads: G
+Warning: Undefined array key "k"
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+!Cannot assign by reference to an array dimension of an object {}"none"
+none $o->k["j"]++ ArrayObject: 
+Warning: Undefined array key "k"
+
+Warning: Undefined array key "j"
+ok {"k":{"j":1}}"none"
+none $o->k["j"]++ Reads: G
+Warning: Undefined array key "k"
+
+Warning: Undefined array key "j"
+ok {}"none"
+none $o->k["j"] .= 1 ArrayObject: 
+Warning: Undefined array key "k"
+
+Warning: Undefined array key "j"
+ok {"k":{"j":"1"}}"none"
+none $o->k["j"] .= 1 Reads: G
+Warning: Undefined array key "k"
+
+Warning: Undefined array key "j"
+ok {}"none"
+none $o->k-- ArrayObject: 
+Warning: Undefined array key "k"
+
+Warning: Decrement on type null has no effect, this will change in the next major version of PHP
+ok {"k":null}"none"
+none $o->k-- Reads: G
+Warning: Undefined array key "k"
+
+Warning: Decrement on type null has no effect, this will change in the next major version of PHP
+ok {"k":null}"none"
+none $o->k++ ArrayObject: 
+Warning: Undefined array key "k"
+ok {"k":1}"none"
+none $o->k++ Reads: G
+Warning: Undefined array key "k"
+ok {"k":1}"none"
+none $o->k .= 7 ArrayObject: 
+Warning: Undefined array key "k"
+ok {"k":"7"}"none"
+none $o->k .= 7 Reads: G
+Warning: Undefined array key "k"
+ok {"k":"7"}"none"
+none $o->k += [] ArrayObject: 
+Warning: Undefined array key "k"
+!Unsupported operand types: null + array {"k":null}"none"
+none $o->k += [] Reads: G
+Warning: Undefined array key "k"
+!Unsupported operand types: null + array {}"none"
+none $x = $o->k++ ArrayObject: 
+Warning: Undefined array key "k"
+ok {"k":1}null
+none $x = $o->k++ Reads: G
+Warning: Undefined array key "k"
+ok {"k":1}null
+none $x = ($o->k += 5) ArrayObject: 
+Warning: Undefined array key "k"
+ok {"k":5}5
+none $x = ($o->k += 5) Reads: G
+Warning: Undefined array key "k"
+ok {"k":5}5
+none $x = &$o->k ArrayObject: ok {"k":null}null
+none $x = &$o->k Reads: G
+Warning: Undefined array key "k"
+ok {}null
+none $o[1][] = 2 ArrayObject: ok {"1":[2]}"none"
+none $o[1][] = 2 Reads: G
+Warning: Undefined array key 1
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+ok {}"none"
+none $o[1][] = 2 ReadsFixed: G
+Notice: Indirect modification of overloaded element of ReadsFixed has no effect
+!own [null,null]"none"
+none $o[1][] = 2 ReadsStorage: G!own {}"none"
+none $o[1][] = 2 ReadsList: G!own {}"none"
+none $o[1][] = 2 ReadsObject: G
+Notice: Indirect modification of overloaded element of ReadsObject has no effect
+!own {}"none"
+none $o[1][] = 2 ReadsOwn: G!own {}"none"
+none unset($o[1][2]) ArrayObject: 
+Notice: Indirect modification of overloaded element of ArrayObject has no effect
+ok {}"none"
+none unset($o[1][2]) Reads: G
+Warning: Undefined array key 1
+
+Notice: Indirect modification of overloaded element of Reads has no effect
+ok {}"none"
+none unset($o[1][2]) ReadsFixed: G
+Notice: Indirect modification of overloaded element of ReadsFixed has no effect
+!own [null,null]"none"
+none unset($o[1][2]) ReadsStorage: G!own {}"none"
+none unset($o[1][2]) ReadsList: G!own {}"none"
+none unset($o[1][2]) ReadsObject: G
+Notice: Indirect modification of overloaded element of ReadsObject has no effect
+!own {}"none"
+none unset($o[1][2]) ReadsOwn: G!own {}"none"

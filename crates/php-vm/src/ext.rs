@@ -111,8 +111,15 @@ pub enum PropCtx {
     Isset,
     /// Intermediate of a nested write (`$o->p->q = v`, `$o->p[] = v`).
     Write,
-    /// Compound assignment / increment (`$o->p .= v`, `$o->p[k]++`).
+    /// Intermediate of a nested compound assignment or increment
+    /// (`$o->p[k] .= v`, `$o->p[k]++`).
     ReadWrite,
+    /// The operand of a compound assignment or increment of the property
+    /// itself (`$o->p .= v`, `$o->p++`): an answered reference is the place
+    /// `get_property_ptr_ptr` gives, which the result goes to, any other
+    /// value what `read_property` gives, `write_property` then taking the
+    /// result.
+    Compound,
     /// Intermediate of a nested unset (`unset($o->p->q)`).
     Unset,
     /// Reference taken (`&$o->p`, by-ref argument, `foreach (... as &$v)`).
@@ -1533,9 +1540,10 @@ pub struct ClassHooks {
     /// [`native_method`]; it must be public and non-static.
     pub extra_method: Option<fn(&mut Vm, &Obj, &ZStr) -> Option<Rc<Method>>>,
     /// `get_property_ptr_ptr` for `$o->p = &$v`: runs before the property
-    /// slot is rebound; throw to refuse. (Other reference fetches ask
-    /// [`ClassHooks::read_property`] with [`PropCtx::Ref`].)
-    pub get_property_ptr_ptr: Option<fn(&mut Vm, &Obj, &ZStr) -> VmResult<()>>,
+    /// slot is bound to the reference given; `true` when the handler has
+    /// bound a place of its own to it, throw to refuse. (Other reference
+    /// fetches ask [`ClassHooks::read_property`] with [`PropCtx::Ref`].)
+    pub get_property_ptr_ptr: Option<fn(&mut Vm, &Obj, &ZStr, &Value) -> VmResult<bool>>,
 }
 
 impl ClassHooks {
@@ -2149,6 +2157,27 @@ impl Vm {
             return Ok(self.call_method(o, &m, args)?.deref());
         }
         self.call_method_name(o, name, args)
+    }
+
+    /// Reports `msg` while an exception is on its way (`EG(exception)`): no
+    /// error handler sees it, and where one would, it is lost.
+    pub fn raise_while_throwing(&mut self, level: i64, msg: &str) {
+        // (What it gives is not looked at: the exception stays.)
+        let _ = self.with_diagnostics_lost(|vm| vm.raise(level, msg));
+    }
+
+    /// [`Vm::call_method_by_name`] for a fetch that writes: the reference a
+    /// method declared `function &name()` returns stays one.
+    pub fn call_method_for_write(
+        &mut self,
+        o: &Obj,
+        name: &str,
+        args: Vec<Value>,
+    ) -> VmResult<Value> {
+        match crate::call::class_method_lc(crate::object::class_of(o), name) {
+            Some(m) => self.call_method(o, &m, args),
+            None => self.call_method_name(o, name, args),
+        }
     }
 
     /// The native method `name` of `o` called without arguments from native
