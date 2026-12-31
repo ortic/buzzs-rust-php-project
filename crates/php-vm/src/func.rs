@@ -1769,20 +1769,20 @@ pub struct Args {
 impl Args {
     /// Empties the argument record in place for reuse in [`crate::vm::CallBufs`],
     /// shrinking buffers back to the prewarmed 8-slot size only if a request
-    /// grew them far beyond steady state.
+    /// grew them far beyond steady state, or they lie among its blocks.
     pub(crate) fn reset_for_pool(&mut self) {
         self.values.borrowed_ptr = std::ptr::null();
         self.values.borrowed_len = 0;
         self.values.owned.clear();
-        if self.values.owned.capacity() > 32 {
+        if self.values.owned.capacity() > 32 || php_memlimit::is_of_requests(&self.values.owned) {
             self.values.owned = Vec::with_capacity(8);
         }
         self.passed.clear();
-        if self.passed.bits.capacity() > 32 {
+        if self.passed.bits.capacity() > 32 || php_memlimit::is_of_requests(&self.passed.bits) {
             self.passed.bits = Vec::with_capacity(8);
         }
         self.named.clear();
-        if self.named.capacity() > 8 {
+        if self.named.capacity() > 8 || php_memlimit::is_of_requests(&self.named) {
             self.named = Vec::new();
         }
         self.this = None;

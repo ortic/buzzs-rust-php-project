@@ -663,7 +663,7 @@ impl CallBufs {
             pool.truncate(target_len);
             for v in pool.iter_mut() {
                 v.clear();
-                if v.capacity() > cap * 4 {
+                if v.capacity() > cap * 4 || php_memlimit::is_of_requests(v) {
                     *v = Vec::with_capacity(cap);
                 }
             }
@@ -678,12 +678,14 @@ impl CallBufs {
         self.lent_values.clear();
         if self.lent_values.capacity() > ZPP_BUF_CAP * 4
             || self.lent_values.capacity() < ZPP_BUF_CAP
+            || php_memlimit::is_of_requests(&self.lent_values)
         {
             self.lent_values = Vec::with_capacity(ZPP_BUF_CAP);
         }
         self.lent_passed.clear();
         if self.lent_passed.capacity() > ZPP_BUF_CAP * 4
             || self.lent_passed.capacity() < ZPP_BUF_CAP
+            || php_memlimit::is_of_requests(&self.lent_passed)
         {
             self.lent_passed = Vec::with_capacity(ZPP_BUF_CAP);
         }
@@ -782,7 +784,7 @@ impl CallBufs {
     #[cold]
     #[inline(never)]
     fn new_args() -> Box<crate::func::Args> {
-        php_memlimit::persistent(|| {
+        php_memlimit::cached(|| {
             Box::new(crate::func::Args {
                 values: crate::func::ArgValues::with_capacity(8),
                 passed: crate::func::ArgPassed::with_capacity(8),
@@ -795,7 +797,7 @@ impl CallBufs {
     #[cold]
     #[inline(never)]
     fn drop_args(a: Box<crate::func::Args>) {
-        php_memlimit::persistent(|| drop(a));
+        php_memlimit::cached(|| drop(a));
     }
 
     /// An empty value vector for a builtin's [`crate::func::Args`]: the

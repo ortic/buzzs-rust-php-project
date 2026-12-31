@@ -535,6 +535,8 @@ impl Extension for Filter {
             };
         }
         m.on_request_startup(request_startup);
+        // `PHP_RSHUTDOWN_FUNCTION(filter)`.
+        m.on_request_shutdown(|_| INPUTS.with(|i| drop(i.take())));
         php_vm::ext::set_filter_has_var_hook(direct_has_var);
         m.ini(IniDirective::new(
             "filter.default",

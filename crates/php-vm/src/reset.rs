@@ -657,7 +657,7 @@ impl Vm {
         self.request_id = crate::vm::next_request_id();
 
         // 5. Autoloaders.
-        self.autoloaders.clear();
+        self.autoloaders = Vec::new();
         self.autoloading.clear();
 
         // 6. Error & exception handlers.
@@ -705,6 +705,7 @@ impl Vm {
         crate::lazy::reset();
         crate::typed_refs::reset();
         crate::builtins::dump::reset();
+        crate::builtins::serial::forget();
         crate::interrupt::clear_interrupt();
         crate::object::set_destructors_enabled(true);
         // `zend_init_rsrc_list()`: every request numbers its resources from
@@ -788,6 +789,7 @@ impl Vm {
         crate::object::assert_none_left();
         crate::gc::request_startup(self.ini.get_bool("zend.enable_gc"));
         crate::object::reset_store();
+        php_runtime::string::forget_lower_cased_copies();
     }
 }
 

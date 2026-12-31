@@ -2518,6 +2518,16 @@ impl<A: GlobalAlloc> CountingAlloc<A> {
         }
     }
 
+    /// [`Heap::blocks_in_use`] of the thread's heap at the request's end.
+    #[cfg(debug_assertions)]
+    pub(crate) fn blocks_in_use(&self, f: impl FnMut(*const u8, usize)) {
+        if self.is_owner() {
+            // SAFETY: the calling thread owns the heap, whose remote lists
+            // the end of the request took.
+            unsafe { self.heap.blocks_in_use(f) };
+        }
+    }
+
     /// Small blocks in use in the thread's heap.
     pub(crate) fn small_blocks(&self) -> usize {
         self.heap.live_blocks()

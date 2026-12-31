@@ -1431,14 +1431,14 @@ fn str_getcsv(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
     Ok(Value::Array(ZArray::from_table(table)))
 }
 
-/// `RINIT`: forget the previous request's `strtok()` string.
+/// `PHP_RSHUTDOWN_FUNCTION(basic)`: `strtok()`'s string goes.
 fn reset_strtok(_vm: &mut Vm) {
     STRTOK.with(|t| *t.borrow_mut() = Strtok::new());
 }
 
 /// Registers the `string.c` functions.
 pub(crate) fn register(m: &mut ModuleBuilder<'_>) {
-    m.on_request_startup(reset_strtok);
+    m.on_request_shutdown(reset_strtok);
     m.on_worker_request(|vm, _| reset_strtok(vm));
     m.function_static("bin2hex(string $string): string", bin2hex)
         .function_static("hex2bin(string $string): string|false", hex2bin)

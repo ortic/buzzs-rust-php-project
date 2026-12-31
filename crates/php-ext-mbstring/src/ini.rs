@@ -188,7 +188,7 @@ pub(crate) fn request_startup(vm: &mut Vm) {
             }
         }
         if let Some(made) = &*m {
-            state::with(|st| st.restart_from(&made.state));
+            php_memlimit::with_script(|| state::with(|st| st.restart_from(&made.state)));
         }
     });
 }

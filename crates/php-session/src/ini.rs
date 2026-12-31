@@ -868,16 +868,19 @@ pub fn alter(
     {
         let e = h.session().ini.entry_mut(idx);
         if !e.modified {
-            e.orig = Some(e.value.clone());
             e.modified = true;
         }
     }
-    if on_modify(h, idx, value, stage) {
-        h.session().ini.entry_mut(idx).value = value.to_vec();
-        Some(true)
-    } else {
-        Some(false)
+    let changed = on_modify(h, idx, value, stage);
+    let e = h.session().ini.entry_mut(idx);
+    if changed {
+        // (The first value itself comes back at the request's end.)
+        let old = std::mem::replace(&mut e.value, value.to_vec());
+        e.orig.get_or_insert(old);
+    } else if e.orig.is_none() {
+        e.orig = Some(e.value.clone());
     }
+    Some(changed)
 }
 
 /// `ini_set(name, value)` from user code (`PHP_INI_USER`, runtime stage).
@@ -945,8 +948,7 @@ fn restore_entry(h: &mut dyn SessionHost, idx: usize, stage: IniStage) {
         return;
     }
     let e = h.session().ini.entry_mut(idx);
-    e.value = orig;
-    e.orig = None;
+    e.value = e.orig.take().unwrap_or(orig);
     e.modified = false;
 }
 

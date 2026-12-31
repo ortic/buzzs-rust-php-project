@@ -307,16 +307,25 @@ struct Entry {
 }
 
 impl Entry {
-    /// Keeps what the directive was before its first change; whether this is
-    /// the first one.
-    fn keep_original(&mut self, modifiable: Access) -> bool {
+    /// Notes a change; whether it is the directive's first one, whose value
+    /// the caller keeps in `orig_value`.
+    fn first_change(&mut self, modifiable: Access) -> bool {
         if self.modified {
             return false;
         }
-        self.orig_value.clone_from(&self.value);
         self.orig_modifiable = modifiable;
         self.modified = true;
         true
+    }
+
+    /// Keeps what the directive was before its first change; whether this is
+    /// the first one.
+    fn keep_original(&mut self, modifiable: Access) -> bool {
+        let first = self.first_change(modifiable);
+        if first {
+            self.orig_value.clone_from(&self.value);
+        }
+        first
     }
 }
 
@@ -694,12 +703,21 @@ impl IniRegistry {
         let Some(result) = result else {
             return false;
         };
-        if entry.keep_original(was_modifiable) {
+        let first = entry.first_change(was_modifiable);
+        if first {
             self.modified.push(name.to_string());
         }
         let Ok((typed, over)) = result else {
+            if first {
+                entry.orig_value.clone_from(&entry.value);
+            }
             return false;
         };
+        if first {
+            // The value itself comes back at the request's end, as in C, and
+            // no block of the request stays in its place.
+            entry.orig_value = entry.value.take();
+        }
         entry.typed = typed;
         match (over, &mut entry.value) {
             (Some(v), value) => *value = Some(v),
@@ -733,7 +751,8 @@ impl IniRegistry {
         let Some(entry) = self.entries.get_mut(NAME) else {
             return;
         };
-        if entry.keep_original(entry.modifiable) {
+        if entry.first_change(entry.modifiable) {
+            entry.orig_value = entry.value.take();
             self.modified.push(NAME.to_string());
         }
         entry.typed = IniTyped::Long(level);
@@ -786,19 +805,18 @@ impl IniRegistry {
         if !entry.modified {
             return true;
         }
-        let entry = entry.clone();
-        Self::touch(
-            &mut self.generation,
-            &mut self.module_generations,
-            entry.module,
-        );
-        let result = self.on_modify(&entry, entry.orig_value.as_deref(), stage, diag);
+        let module = entry.module;
+        let has_on_modify = entry.def.has_on_modify;
+        let result = self.on_modify(entry, entry.orig_value.as_deref(), stage, diag);
+        Self::touch(&mut self.generation, &mut self.module_generations, module);
         // "runtime failure is OK": the entry stays modified; without an
         // on_modify the result stays FAILURE.
-        if stage == Stage::Runtime && (result.is_err() || !entry.def.has_on_modify) {
+        if stage == Stage::Runtime && (result.is_err() || !has_on_modify) {
             return false;
         }
-        let mut e = entry;
+        let Some(e) = self.entries.get_mut(name) else {
+            return false;
+        };
         if let Ok((typed, _)) = result {
             e.typed = typed;
         }
@@ -806,7 +824,6 @@ impl IniRegistry {
         e.modifiable = e.orig_modifiable;
         e.modified = false;
         e.orig_modifiable = Access(0);
-        self.entries.insert(name.to_string(), e);
         self.modified.retain(|n| n != name);
         true
     }

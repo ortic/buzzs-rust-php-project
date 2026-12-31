@@ -1490,6 +1490,78 @@ fn arrays_put_into_the_segment_are_freed_once() {
     assert_eq!(workers.len(), 2, "a worker ended: {workers:?}");
 }
 
+/// A request frees what it made at its own end, and what the worker keeps from
+/// one to the next is not among a request's blocks: one of those is enough for
+/// all pages with blocks of its size to be looked through. The worker writes
+/// down what is left (a build with debug assertions), so that a failure says
+/// what it is.
+#[test]
+fn nothing_of_a_request_outlives_it() {
+    if oracle().is_some() || !cfg!(debug_assertions) {
+        return;
+    }
+    let list = std::env::temp_dir().join(format!("fpmw-list-{}", std::process::id()));
+    let _ = std::fs::remove_file(&list);
+    let env = [("BUZZS_LEFT_OF_REQUESTS", list.to_str().unwrap())];
+    let fpm = Fpm::with_env(1, "left", &LATE_INI, &env);
+    fpm.write("dir/a.txt", "one");
+    fpm.write("dir/b.txt", "two");
+    fpm.write("page2.php", "<?php function in_the_second_file($a) { static $n = 0; return $n += $a; } in_the_second_file(3);");
+    let page = fpm.write("page.php", LEAVES_MUCH);
+    let params = [
+        (
+            "HTTP_COOKIE",
+            "of_a_cookie=its%20value; second_cookie=another",
+        ),
+        ("QUERY_STRING", "of_the_query=its+value&list[]=1&list[]=2"),
+    ];
+    let first = fpm.get(&page, &params);
+    assert!(first.ends_with(" done"), "{first}");
+    for _ in 0..12 {
+        assert_eq!(fpm.get(&page, &params), first);
+    }
+    let text = || std::fs::read_to_string(&list).unwrap_or_default();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while text().lines().filter(|l| *l == "end").count() < 13 {
+        assert!(Instant::now() < deadline, "{}", text());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let text = text();
+    let _ = std::fs::remove_file(&list);
+    let last = text.trim_end().trim_end_matches("end").trim_end();
+    let last = last.rsplit_once("end\n").map_or(last, |l| l.1);
+    let left: Vec<&str> = last.lines().filter(|l| *l != "end").collect();
+    assert_eq!(left, [""; 0], "blocks (their size, what they begin with)");
+}
+
+/// What pages of applications do that leaves something behind easily.
+const LEAVES_MUCH: &str = r#"<?php
+spl_autoload_register(function ($c) { if ($c === 'Made\\Late') { eval('namespace Made; class Late { public $a = [1, 2]; }'); } });
+class Goes { public $text; function __destruct() { $this->text = str_repeat('x', 50); } }
+header('X-Of-The-Page: some text of a header line');
+ini_set('precision', '9'); ini_set('include_path', '.:' . __DIR__ . '/dir'); set_include_path(get_include_path() . ':/tmp');
+error_reporting(E_ALL & ~E_NOTICE); $old = error_reporting(0); error_reporting($old);
+ini_set('mbstring.substitute_character', 'none'); ini_set('user_agent', 'a user agent of the page'); ini_set('arg_separator.output', '&amp;');
+ini_set('session.gc_maxlifetime', '4321'); ini_set('session.save_path', '/tmp'); ini_set('session.name', 'of_the_page');
+setlocale(LC_ALL, 'C.UTF-8', 'C'); setlocale(LC_CTYPE, 'C');
+session_start(); $_SESSION['n'] = ['kept' => 1]; session_destroy();
+$n = 0;
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/dir', FilesystemIterator::SKIP_DOTS)) as $file) { $n += strlen($file->getFilename()) > 4; }
+$ids = array_map(fn($i) => new SplObjectStorage, range(1, 5)); $n += strlen(serialize([new ArrayObject([1, 2]), $ids[0]]));
+$n += strlen(strtok('words of a sentence', ' ')) + strlen(strtok(' '));
+parse_str('a=1&b[]=2', $parsed); $n += count($parsed) + strlen(http_build_query(['c' => 3, 'd' => [4]]));
+$n += filter_has_var(INPUT_COOKIE, 'of_a_cookie') + strlen(filter_input(INPUT_GET, 'of_the_query')) + count($_REQUEST) + strlen($_SERVER['REQUEST_METHOD'] ?? '');
+$n += strlen(preg_replace_callback('/(w)(o)/', fn($m) => preg_replace_callback('/o/', fn($m) => 'u', $m[0]), 'words of a word'));
+$n += class_exists('Made\\Late') + (new Made\Late)->a[1]; $goes = [new Goes, new Goes]; $goes[0] = null;
+$n += strlen(strtolower('SOME Name')) + strlen(mb_strtoupper("gr\u{fc}n")) + strlen(json_encode($goes)) + count(getenv()) * 0;
+usort($ids, 'strcmp' === 'x' ? 'strcmp' : fn($a, $b) => spl_object_id($a) <=> spl_object_id($b));
+function nested($n) { return $n ? array_map(fn($x) => array_map(fn($y) => nested($n - 1), [1]), [1, 2]) : [1]; } $n += count(nested(5));
+for ($i = 0; $i < 200; $i++) $n += preg_match("/[a-z]+(\\d+)x/", str_repeat('abc12 ', 100)); $n += strlen(htmlspecialchars('<a&b>'));
+$db = new PDO('sqlite::memory:'); $db->exec('create table t (a)'); $s = $db->prepare('insert into t values (?)'); $s->execute([1]); $n += $db->query('select count(*) from t')->fetchColumn();
+register_shutdown_function(function () { echo ' done'; });
+$GLOBALS['made_'.'late'] = [$ids, $goes, $file ?? null]; ob_start(); echo $n; ob_end_flush();
+include __DIR__ . '/page2.php';"#;
+
 /// `array_search()` makes an index of a long literal array the second time it
 /// searches it, and knows it by its address, its length and its ends. (So does
 /// `in_array()`, where it is not an opcode with a table of its own.) A worker

@@ -291,6 +291,59 @@ pub fn left_of_scripts() -> Vec<(usize, usize)> {
     Vec::new()
 }
 
+/// The file [`tell_left_of_requests`] names.
+#[cfg(debug_assertions)]
+static LEFT: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// From here on every request that ends in a thread with a kept heap adds a
+/// line to `file` for each block it leaves among its own: the size and what is
+/// readable of its first bytes; then `end`. Such a block costs the
+/// [start on an empty heap](crate::heap::Heap::request_ends).
+#[cfg(debug_assertions)]
+pub fn tell_left_of_requests(file: std::path::PathBuf) {
+    let _ = LEFT.set(file);
+}
+
+/// The lines of [`tell_left_of_requests`], if it was asked for.
+#[cfg(debug_assertions)]
+pub(crate) fn tell_left() {
+    use std::io::Write;
+    let Some(file) = LEFT.get() else { return };
+    let ends = current();
+    // (Whatever this makes is made in the kept heap.)
+    let _ = at_once(|| {
+        let mut text = String::new();
+        ends.blocks_in_use(|block, size| {
+            // SAFETY: a block of `size` bytes in use in the thread's heap.
+            // What its owner did not write yet are the bytes of an earlier one.
+            let bytes = unsafe { std::slice::from_raw_parts(block, size.min(160)) };
+            let shown = bytes.iter().filter(|b| b.is_ascii_graphic() || **b == b' ');
+            text.push_str(&size.to_string());
+            text.push(' ');
+            text.extend(shown.map(|b| char::from(*b)));
+            text.push('\n');
+        });
+        text.push_str("end\n");
+        let to = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(file);
+        let _ = to.and_then(|mut to| to.write_all(text.as_bytes()));
+    });
+}
+
+/// Whether the buffer of `v` lies among the blocks of the thread's requests
+/// though the thread has a kept heap: what lasts is made anew then, there.
+pub fn is_of_requests<T>(v: &Vec<T>) -> bool {
+    use crate::heap;
+    if v.capacity() == 0 || size_of::<T>() == 0 || mine().is_none() {
+        return false;
+    }
+    let block = v.as_ptr().cast::<u8>();
+    // SAFETY: a live block of a heap's chunk.
+    heap::is_heap_block(block) && unsafe { heap::chunk_heap(block) } == ordinary().heap_addr()
+}
+
 /// The place of `alloc` among the kept heaps, if it is the thread's.
 #[cfg(all(debug_assertions, target_os = "linux"))]
 pub(crate) fn my_place(alloc: &CountingAlloc<MiHeap>) -> Option<usize> {

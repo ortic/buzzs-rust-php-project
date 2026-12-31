@@ -1743,6 +1743,51 @@ impl Heap {
         }
     }
 
+    /// The small blocks in use, address and size: those of the runs that are on
+    /// no free list. For a build with debug assertions; `f` gets them one by
+    /// one and must leave the heap alone.
+    ///
+    /// # Safety
+    ///
+    /// The calling thread owns the heap; nothing is on a remote list.
+    #[cfg(debug_assertions)]
+    pub(crate) unsafe fn blocks_in_use(&self, mut f: impl FnMut(*const u8, usize)) {
+        for bin in 0..BINS {
+            if self.live[bin].load(Relaxed) == 0 {
+                continue;
+            }
+            let mut free = std::collections::HashSet::new();
+            let mut p = self.free[bin].load(Relaxed);
+            while !p.is_null() {
+                free.insert(p.addr());
+                // SAFETY: a free block on the owner's list.
+                p = unsafe { read_next(p) };
+            }
+            let size = usize::from(BIN_SIZE[bin]);
+            let mut chunk = self.first.load(Relaxed);
+            while !chunk.is_null() {
+                // SAFETY: `chunk` is a live chunk of this heap's list, and the
+                // blocks lie in a run of it.
+                unsafe {
+                    for page in FIRST_PAGE..PAGES {
+                        let info = (*chunk).map[page];
+                        if info & (IS_SRUN | IS_LRUN) != IS_SRUN || info_bin(info) != bin {
+                            continue;
+                        }
+                        let run = chunk.cast::<u8>().add(page * PAGE_SIZE);
+                        for i in 0..usize::from(BIN_ELEMENTS[bin]) {
+                            let block = run.add(i * size);
+                            if !free.contains(&block.addr()) {
+                                f(block, size);
+                            }
+                        }
+                    }
+                    chunk = (*chunk).next;
+                }
+            }
+        }
+    }
+
     /// Blocks handed out and not freed.
     pub(crate) fn live_blocks(&self) -> usize {
         let small: usize = self.live.iter().map(|n| n.load(Relaxed) as usize).sum();

@@ -66,6 +66,7 @@ impl Extension for Session {
         m.on_module_startup(module_startup);
         m.on_request_startup(request_startup);
         m.on_request_shutdown(shutdown::request_shutdown);
+        m.on_post_deactivate(forget_sid);
         m.on_worker_request(shutdown::worker_request);
         m.on_rfc1867(upload::callback);
     }
@@ -99,11 +100,6 @@ fn module_startup(vm: &mut Vm) {
 /// `RINIT`: resolves the module/serializer and honours
 /// `session.auto_start`.
 fn request_startup(vm: &mut Vm) {
-    // `SID` is a request constant (php-src registers it without
-    // `CONST_PERSISTENT`, so it goes with the request): the one the
-    // previous request of a long-running worker defined is gone, and so is
-    // its deprecation.
-    forget_sid(vm);
     set_phase(Phase::RequestStartup);
     let err = with_host(vm, |h| {
         let r = php_session::request_startup(h);
@@ -138,9 +134,10 @@ pub(crate) fn callable_name(vm: &mut Vm, callable: &Value) -> String {
     php_session::user::callable_name(callable)
 }
 
-/// Removes the `SID` constant and its deprecation (guarded with read-only
-/// `contains_key` checks so non-session requests do not bump the VM's
-/// `Versioned` constant tables).
+/// Removes the `SID` constant and its deprecation: php-src registers it
+/// without `CONST_PERSISTENT`, so it goes with the request. (Guarded with
+/// read-only `contains_key` checks so non-session requests do not bump the
+/// VM's `Versioned` constant tables.)
 pub(crate) fn forget_sid(vm: &mut Vm) {
     let sid = php_runtime::ZStr::from("SID");
     if vm.constants.contains_key(&sid) {

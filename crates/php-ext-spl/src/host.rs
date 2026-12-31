@@ -41,11 +41,12 @@ thread_local! {
     static PCRE: RefCell<Option<(php_pcre::Pcre, u64)>> = const { RefCell::new(None) };
 }
 
-/// Empties the property-table cache for a new request (`PHP_RINIT`): the
-/// objects its entries were made for ended with the last one, and their
-/// handles are given out again.
+/// Drops the property-table cache at the end of a request and for a new one
+/// (`PHP_RINIT`): the objects its entries were made for end with their
+/// request, and their handles are given out again. Kept for the next one, an
+/// entry would hold the block of its object.
 pub(crate) fn reset_request() {
-    PROP_CACHE.with(|c| c.borrow_mut().clear());
+    PROP_CACHE.with(|c| drop(c.take()));
 }
 
 /// Converts a VM throw into a runtime error. Bailouts (`exit`, fatal

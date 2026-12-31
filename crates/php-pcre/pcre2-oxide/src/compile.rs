@@ -185,6 +185,17 @@ impl CompileError {
     }
 }
 
+/// php-pcre: runs what makes a pattern's native code in one of its searches.
+static NATIVE_WITHIN: OnceLock<fn(&mut dyn FnMut())> = OnceLock::new();
+
+/// php-pcre: has `within` called with what makes the native code of a pattern
+/// that became hot. It is made in a search, but lasts as long as the pattern:
+/// an allocator that keeps the two apart learns of it here.
+#[doc(hidden)]
+pub fn make_native_within(within: fn(&mut dyn FnMut())) {
+    let _ = NATIVE_WITHIN.set(within);
+}
+
 /// A compiled pattern, of 8-bit code units unless `U` says otherwise, in
 /// one block of the memory functions `M`. The block is the one of the
 /// original. It has room for `pcre2_real_code` and then the table of names,
@@ -422,8 +433,14 @@ impl<U: CodeUnit, M: Memory> Code<U, M> {
             return;
         };
         if hot.add(len) {
-            if let Some(native) = hot.make(self.real_code()) {
-                self.set_native(native);
+            let mut make = || {
+                if let Some(native) = hot.make(self.real_code()) {
+                    self.set_native(native);
+                }
+            };
+            match NATIVE_WITHIN.get() {
+                Some(within) => within(&mut make),
+                None => make(),
             }
         }
     }

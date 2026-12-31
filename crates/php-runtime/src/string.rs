@@ -3921,7 +3921,7 @@ impl Interner {
                 .release_except(&self.kept, &mut self.perm_arena.chunks);
             self.kept.clear();
         }
-        self.gens.clear();
+        self.gens = Vec::new();
         self.gen = 0;
         self.compiling = false;
     }
@@ -4222,6 +4222,12 @@ fn lower_cache_put(p: *const u8, s: &ZStr) {
             }
         }
     });
+}
+
+/// Frees the lower-cased copies of names: at a request's end, as they lie among
+/// its blocks.
+pub fn forget_lower_cased_copies() {
+    lower_cache_clear();
 }
 
 fn lower_cache_clear() {

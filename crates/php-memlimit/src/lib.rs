@@ -55,9 +55,11 @@ mod of_scripts;
 mod sealed;
 mod threads;
 
+#[cfg(debug_assertions)]
+pub use kept::tell_left_of_requests;
 pub use kept::{
-    as_request, cached, in_kept, kept, kept_compile, kept_restart, kept_usage, lasting,
-    left_of_scripts, with_script,
+    as_request, cached, in_kept, is_of_requests, kept, kept_compile, kept_restart, kept_usage,
+    lasting, left_of_scripts, with_script,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use mimalloc::MiMalloc;
@@ -332,6 +334,8 @@ pub fn collect_at_request_end() {
     });
     let mut collect = LARGE.with(|l| l.replace(false));
     collect |= current().collect_at_request_end(collect);
+    #[cfg(debug_assertions)]
+    kept::tell_left();
     if LASTING.with(|l| l.take_over(settled, current().small_blocks())) {
         kept::adopt_what_lasts();
     }
@@ -356,6 +360,10 @@ struct Lasting {
     due: std::cell::Cell<u32>,
 }
 
+/// The first time comes after this many requests, and does again once one has
+/// left nothing.
+const DUE: u32 = 8;
+
 impl Lasting {
     /// A request ended with `blocks` in use; `settled` as in
     /// [`collect_at_request_end`]. Each time takes the requests' chunks away
@@ -364,6 +372,7 @@ impl Lasting {
     /// every request keeps some blocks in use always.
     fn take_over(&self, settled: bool, blocks: usize) -> bool {
         if blocks == 0 {
+            self.due.set(DUE);
             return false;
         }
         let ended = self.ended.get().saturating_add(1);
@@ -380,7 +389,7 @@ thread_local! {
     static LASTING: Lasting = const {
         Lasting {
             ended: std::cell::Cell::new(0),
-            due: std::cell::Cell::new(8),
+            due: std::cell::Cell::new(DUE),
         }
     };
     /// 2 in a request that loaded scripts, 1 in the next.

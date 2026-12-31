@@ -3266,9 +3266,7 @@ impl Connection {
             schema_version_override: Cell::new(None),
         });
         LIVE_FILES.with(|l| {
-            let mut l = l.borrow_mut();
-            l.retain(|w| w.strong_count() > 0);
-            l.push(Rc::downgrade(&c));
+            l.borrow_mut().push(Rc::downgrade(&c));
         });
         Ok(c)
     }
@@ -8178,6 +8176,13 @@ impl Drop for Connection {
         // Every statement and blob holds an `Rc` to this connection, so none
         // is alive any more (`sqlite3_close_v2()`).
         self.shut();
+        let _ = LIVE_FILES.try_with(|l| {
+            let mut l = l.borrow_mut();
+            l.retain(|w| w.strong_count() > 0);
+            if l.is_empty() {
+                *l = Vec::new();
+            }
+        });
     }
 }
 

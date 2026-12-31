@@ -605,7 +605,7 @@ impl Vm {
             if l.0 != generation {
                 let path = self.ini.get("include_path").unwrap_or_default();
                 if path != l.1.as_slice() {
-                    l.1 = path.to_vec();
+                    php_memlimit::with_script(|| l.1 = path.to_vec());
                     l.2 = path.windows(3).any(|w| w == b"://");
                 }
                 l.0 = generation;
