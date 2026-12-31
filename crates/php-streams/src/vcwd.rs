@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use crate::paths::{is_absolute, MAXPATHLEN};
 use crate::state;
 use crate::sys;
-use crate::util::{has_nul, os_path, path_bytes};
+use crate::util::{os_path, path_bytes};
 
 /// `sizeof(realpath_cache_bucket)` on 64-bit POSIX.
 const BUCKET_SIZE: i64 = 48;
@@ -107,12 +107,17 @@ fn cache_clock(ttl: i64) -> i64 {
 
 /// `realpath_cache_key()`: FNV-1 over the path bytes.
 pub fn cache_key(path: &[u8]) -> u64 {
-    let mut h: u64 = 2_166_136_261;
-    for &c in path {
-        h = h.wrapping_mul(16_777_619);
-        h ^= u64::from(c);
-    }
-    h
+    path.iter().fold(KEY_OF_NOTHING, |h, &c| key_step(h, c))
+}
+
+/// The [`cache_key`] of no bytes.
+const KEY_OF_NOTHING: u64 = 2_166_136_261;
+
+/// The [`cache_key`] of what `h` is the key of and the byte `c`.
+#[inline(always)]
+#[allow(clippy::inline_always)] // two instructions
+fn key_step(h: u64, c: u8) -> u64 {
+    h.wrapping_mul(16_777_619) ^ u64::from(c)
 }
 
 /// [`cache_key`] of an absolute `path` that `tsrm_realpath_r()` would look up as
@@ -122,10 +127,23 @@ fn direct_cache_key(path: &[u8]) -> Option<u64> {
     if !is_absolute(path) || path.len() >= MAXPATHLEN - 1 {
         return None;
     }
-    let plain = path[1..]
-        .split(|&c| c == b'/')
-        .all(|component| !matches!(component, b"" | b"." | b".."));
-    (plain && !has_nul(path)).then(|| cache_key(path))
+    let plain = |component: &[u8]| !matches!(component, b"" | b"." | b"..");
+    let mut h = key_step(KEY_OF_NOTHING, b'/');
+    // Where the component under way starts.
+    let mut start = 1;
+    for (i, &c) in path.iter().enumerate().skip(1) {
+        h = key_step(h, c);
+        // (NUL and the slash with one compare: few bytes of a path are below.)
+        if c <= b'/' {
+            if c == 0 || (c == b'/' && !plain(&path[start..i])) {
+                return None;
+            }
+            if c == b'/' {
+                start = i + 1;
+            }
+        }
+    }
+    plain(&path[start..]).then_some(h)
 }
 
 fn chain_of(key: u64) -> usize {

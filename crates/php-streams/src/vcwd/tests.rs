@@ -140,6 +140,26 @@ fn only_plain_absolute_paths_are_looked_up_whole() {
     assert!(direct_cache_key(&long[..MAXPATHLEN - 2]).is_some());
 }
 
+/// The one walk of [`direct_cache_key`] says what looking at the components,
+/// then for a NUL, then at the hash says.
+#[test]
+fn direct_cache_key_of_all_short_paths() {
+    let parts: [&[u8]; 9] = [b"/", b".", b"..", b"a", b"\0", b"-", b"!", b"\xff", b"/b"];
+    for n in 0..9usize.pow(5) {
+        let mut path = b"/".to_vec();
+        let mut left = n;
+        while left > 0 {
+            path.extend_from_slice(parts[left % 9]);
+            left /= 9;
+        }
+        let plain = path[1..]
+            .split(|&c| c == b'/')
+            .all(|component| !matches!(component, b"" | b"." | b".."));
+        let want = (plain && !path.contains(&0)).then(|| cache_key(&path));
+        assert_eq!(direct_cache_key(&path), want, "{path:?}");
+    }
+}
+
 /// A cached path answers from the cache in its plain spelling, until it is
 /// deleted from it (PHP 8.5's `realpath()` of a link removed by another
 /// process).
