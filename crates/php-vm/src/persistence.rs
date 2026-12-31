@@ -9,7 +9,7 @@
 use crate::class::{cflags, AttributeInfo, ClassDecl, ConstExpr, PropHooks};
 use crate::compiler::CompiledUnit;
 use crate::few::{Few, One};
-use crate::func::{Func, UserFunction};
+use crate::func::{Fun, Func, UserFunction};
 use crate::opcode::{Code, DeclTable, OpArray, ParamInfo};
 use crate::{Throw, Vm, VmResult};
 use php_runtime::Owned;
@@ -107,7 +107,7 @@ fn same_class_declaration(existing: &crate::class::Class, decl: &ClassDecl) -> b
 /// Immutable declaration image produced by a completed preload request.
 /// Installation makes an independent graph for every subsequent request.
 pub struct PersistentDeclarations {
-    pub(crate) functions: Vec<(ZStr, Rc<UserFunction>)>,
+    pub(crate) functions: Vec<(ZStr, Fun)>,
     /// In the declaration order, which is each file's own order (php-src's
     /// class table order).
     pub(crate) classes: Vec<Rc<ClassDecl>>,
@@ -137,7 +137,7 @@ impl std::fmt::Debug for PersistentDeclarations {
 /// recursively clone their own declaration table.
 #[derive(Default)]
 struct ImageBuilder {
-    functions: HashMap<usize, Rc<UserFunction>>,
+    functions: HashMap<usize, Fun>,
     code: HashMap<usize, Rc<Code>>,
     /// A function's parameters, which its op array's `arg_info` shares.
     params: HashMap<usize, Few<ParamInfo>>,
@@ -231,12 +231,12 @@ impl ImageBuilder {
         code
     }
 
-    fn function(&mut self, original: &Rc<UserFunction>) -> Rc<UserFunction> {
-        let key = Rc::as_ptr(original) as usize;
+    fn function(&mut self, original: &Fun) -> Fun {
+        let key = crate::func::Fun::as_ptr(original) as usize;
         if let Some(function) = self.functions.get(&key) {
             return function.clone();
         }
-        let function = Rc::new(UserFunction {
+        let function = Fun::new(UserFunction {
             name: original.name.clone(),
             params: self.params(&original.params),
             required: original.required,
@@ -262,7 +262,7 @@ impl ImageBuilder {
                 let statics_of = if oa.statics_of.is_null() {
                     std::ptr::null()
                 } else {
-                    Rc::as_ptr(&function)
+                    crate::func::Fun::as_ptr(&function)
                 };
                 let copy = self.zend_op_array(oa, statics_of);
                 let _ = function.code.zend.set(copy);
@@ -728,7 +728,7 @@ impl Vm {
             return Err(status.max(1));
         }
         let mut image = ImageBuilder::default();
-        let mut functions: Vec<(ZStr, Rc<UserFunction>)> = self
+        let mut functions: Vec<(ZStr, Fun)> = self
             .functions
             .iter()
             .filter_map(|(name, f)| match f {
@@ -984,7 +984,7 @@ impl Vm {
 /// are. Holding the class declarations keeps their links
 /// (`classlink`) for the next request, so the classes are not linked again.
 struct InstalledImage {
-    functions: Vec<(ZStr, Rc<UserFunction>)>,
+    functions: Vec<(ZStr, Fun)>,
     classes: Vec<Rc<ClassDecl>>,
     units: Vec<Rc<CompiledUnit>>,
 }

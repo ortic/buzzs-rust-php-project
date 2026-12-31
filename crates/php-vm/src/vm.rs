@@ -9,7 +9,7 @@
 
 use crate::class::{Class, NameMap};
 use crate::compiler::CompiledUnit;
-use crate::func::{Func, UserFunction};
+use crate::func::{Fun, Func, UserFunction};
 use crate::opcode::Code;
 use php_runtime::Owned;
 use php_runtime::{HashTable, Obj, PhpRef, Value, ZStr};
@@ -583,7 +583,7 @@ impl PendingCallExtra {
 /// See [`Vm::prepare_plain_closure`], [`Vm::call_plain`].
 #[derive(Debug)]
 pub struct PlainClosure {
-    pub(crate) uf: Rc<UserFunction>,
+    pub(crate) uf: Fun,
     pub(crate) this: Option<Obj>,
     pub(crate) scope: Option<Rc<Class>>,
     pub(crate) called: Option<Rc<Class>>,
@@ -2738,7 +2738,7 @@ pub(crate) mod call_info {
 #[inline(always)]
 #[allow(clippy::inline_always)] // a tag test and a load
 #[must_use]
-pub fn user_fn(func: Option<&Func>) -> Option<&Rc<UserFunction>> {
+pub fn user_fn(func: Option<&Func>) -> Option<&Fun> {
     match func {
         Some(Func::User(u)) => Some(u),
         _ => None,
@@ -3666,7 +3666,7 @@ impl Frame {
             // live handle (`borrows_func`: the function lives while the
             // frame can run or be looked at); counting it once makes it a
             // handle of its own, which `func` then drops as any other.
-            unsafe { Rc::increment_strong_count(Rc::as_ptr(u)) };
+            unsafe { crate::func::Fun::increment_strong_count(crate::func::Fun::as_ptr(u)) };
         }
     }
 
@@ -4451,7 +4451,7 @@ impl Frame {
     #[inline(always)]
     #[allow(clippy::inline_always)] // a tag test and a load
     #[must_use]
-    pub fn ufunc(&self) -> Option<&Rc<UserFunction>> {
+    pub fn ufunc(&self) -> Option<&Fun> {
         user_fn(self.func.as_ref())
     }
 
@@ -4510,7 +4510,7 @@ impl Frame {
                         || (u.flags & crate::func::flags::CLOSURE == 0 && self.statics.is_none()))
                     // (A borrowed handle is the table's own: the table
                     // holds the function, `borrows_func`.)
-                    && (self.func_borrowed || Rc::strong_count(u) > 1)
+                    && (self.func_borrowed || crate::func::Fun::strong_count(u) > 1)
             }
             _ => false,
         }
@@ -5509,8 +5509,8 @@ mod tests {
         }
     }
 
-    fn user_function(code: Rc<Code>) -> Rc<crate::func::UserFunction> {
-        Rc::new(crate::func::UserFunction {
+    fn user_function(code: Rc<Code>) -> crate::func::Fun {
+        crate::func::Fun::new(crate::func::UserFunction {
             name: ZStr::from("f"),
             params: crate::few::Few::default(),
             required: 0,
@@ -5541,9 +5541,9 @@ mod tests {
         f.clear_for_reuse(&empty);
         // Held by `uf` too: the frame keeps the function (one handle)
         // and its code.
-        assert!(f.ufunc().is_some_and(|u| Rc::ptr_eq(u, &uf)));
+        assert!(f.ufunc().is_some_and(|u| crate::func::Fun::ptr_eq(u, &uf)));
         assert!(Rc::ptr_eq(&f.code, &code));
-        assert_eq!(Rc::strong_count(&uf), 2);
+        assert_eq!(crate::func::Fun::strong_count(&uf), 2);
         // Calling it again in the slot replaces nothing.
         f.reinit_same_call(&code, FrameKind::Function);
         assert!(Rc::ptr_eq(&f.code, &code));

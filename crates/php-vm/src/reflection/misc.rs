@@ -338,8 +338,8 @@ impl GenFrame {
             // (A closure's copy of the op array names its function through
             // the closure, `&closure->func`.)
             let func = if !oa.statics_of.is_null() {
-                Rc::increment_strong_count(oa.statics_of);
-                Some(Func::User(Rc::from_raw(oa.statics_of)))
+                crate::func::Fun::increment_strong_count(oa.statics_of);
+                Some(Func::User(crate::func::Fun::from_raw(oa.statics_of)))
             } else if !oa.closure_data.is_null() {
                 Some((*oa.closure_data).func.clone())
             } else {

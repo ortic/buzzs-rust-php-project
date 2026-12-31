@@ -51,6 +51,7 @@ mod exec;
 pub mod ext;
 pub mod few;
 mod fiber;
+mod fun;
 pub mod func;
 pub mod gc;
 mod generator;

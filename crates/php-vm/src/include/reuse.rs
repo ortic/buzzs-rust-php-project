@@ -143,7 +143,7 @@ pub(crate) enum Lookup {
 pub(crate) fn identity(f: Option<&Func>) -> usize {
     match f {
         None => 0,
-        Some(Func::User(u)) => Rc::as_ptr(u) as usize,
+        Some(Func::User(u)) => crate::func::Fun::as_ptr(u) as usize,
         Some(Func::Builtin(b)) => Rc::as_ptr(b) as usize,
     }
 }

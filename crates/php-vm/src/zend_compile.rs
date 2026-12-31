@@ -1176,7 +1176,7 @@ pub(crate) struct ClassRecord {
 /// `FC(function_table)` of one compilation pass, recorded as the C-ops
 /// pass compiles: the declarations the pass emitted `ZEND_DECLARE_*` ops
 /// for, in declaration order. The unit's [`crate::opcode::DeclTable`] and
-/// the `Rc<UserFunction>` hosts are built from these records once the
+/// the `Fun` hosts are built from these records once the
 /// declarations compiler's second AST walk is deleted (issue #61); the
 /// `closure_starts` / `anon_class_starts` maps mirror the table's, joining
 /// a declaration site's source offset to its record.

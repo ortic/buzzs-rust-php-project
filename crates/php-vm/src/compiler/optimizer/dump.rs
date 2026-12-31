@@ -28,7 +28,7 @@ pub use ssa::{dump_unit_dfa, DUMP_AFTER_DFA_PASS, DUMP_BEFORE_DFA_PASS};
 
 use crate::class::ClassDecl;
 use crate::compiler::{CompiledUnit, FunctionTable};
-use crate::func::{flags, UserFunction};
+use crate::func::{flags, Fun, UserFunction};
 use model::{StackOf, ZLine, Z};
 use php_runtime::Kind;
 use php_runtime::Value;
@@ -47,7 +47,7 @@ pub const DUMP_LINE_NUMBERS_PASSTHRU: i64 = 1 << 30;
 struct Entry {
     /// `zend_dump_op_array_name`.
     name: Vec<u8>,
-    func: Rc<UserFunction>,
+    func: Fun,
     is_main: bool,
     /// Lower-case name of the class scope.
     scope: Option<Vec<u8>>,
@@ -75,12 +75,12 @@ fn dyn_defs_of(func: &UserFunction) -> Vec<u32> {
 fn add_entry(
     out: &mut Vec<Entry>,
     name: Vec<u8>,
-    func: Rc<UserFunction>,
+    func: Fun,
     is_main: bool,
     scope: Option<Vec<u8>>,
 ) {
     let dyn_defs = dyn_defs_of(&func);
-    let nested: Vec<Rc<UserFunction>> = {
+    let nested: Vec<Fun> = {
         let table = func.code.decls.functions.borrow();
         dyn_defs
             .iter()
@@ -106,7 +106,7 @@ fn add_entry(
 fn collect(unit: &CompiledUnit) -> Vec<Entry> {
     let mut out = Vec::new();
     add_entry(&mut out, b"$_main".to_vec(), unit.main.clone(), true, None);
-    let functions: Vec<Rc<UserFunction>> = {
+    let functions: Vec<Fun> = {
         let table = unit.decls.functions.borrow();
         unit.hoisted_functions
             .iter()
@@ -654,7 +654,7 @@ fn stack_size(s: StackOf, done: &[Done]) -> u32 {
 /// compiled CV and temporary counts (`last_var`, `T`). Until
 /// `zend_adjust_fcall_stack_size_graph` runs after the DFA pass, that is
 /// the size every `INIT_FCALL` holds.
-pub(super) fn compiled_stack_size(s: StackOf, funcs: &[Rc<UserFunction>]) -> u32 {
+pub(super) fn compiled_stack_size(s: StackOf, funcs: &[Fun]) -> u32 {
     const FRAME_SLOTS: u32 = 5;
     match s {
         StackOf::Internal(n) => (FRAME_SLOTS + n) * 16,

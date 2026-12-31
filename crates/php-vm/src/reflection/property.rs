@@ -666,7 +666,7 @@ fn rp_get_default(vm: &mut Vm, a: &mut Args) -> VmResult<Value> {
 fn hook_method(
     vm: &Vm,
     m: &PropMeta,
-    f: &Rc<crate::func::UserFunction>,
+    f: &crate::func::Fun,
     is_final: bool,
 ) -> Option<(Rc<Method>, Rc<Class>)> {
     let cn = f

@@ -36,7 +36,7 @@ use crate::class::{
 };
 use crate::compiler::CompiledUnit;
 use crate::few::{Few, One};
-use crate::func::{ClosureUse, UserFunction};
+use crate::func::{ClosureUse, Fun, UserFunction};
 use crate::opcode::{Code, DeclTable, OpArray, ParamInfo};
 use crate::persistence::{PersistentDeclarations, PreloadInfo};
 use crate::types::{TypeDecl, TypeMember};
@@ -477,8 +477,8 @@ impl<'w> Encoder<'w> {
         })
     }
 
-    fn function(&mut self, f: &Rc<UserFunction>) -> EResult {
-        let (id, new) = self.functions.get(Rc::as_ptr(f));
+    fn function(&mut self, f: &Fun) -> EResult {
+        let (id, new) = self.functions.get(crate::func::Fun::as_ptr(f));
         self.w.u32(id);
         if !new {
             return Ok(());
@@ -498,7 +498,7 @@ impl<'w> Encoder<'w> {
         f.hook_prop.encode(self.w)
     }
 
-    fn opt_function(&mut self, f: Option<&Rc<UserFunction>>) -> EResult {
+    fn opt_function(&mut self, f: Option<&Fun>) -> EResult {
         match f {
             None => {
                 self.w.u8(0);
@@ -659,18 +659,18 @@ pub(crate) fn encode_declarations(d: &PersistentDeclarations, w: &mut Writer) ->
 
 /// Objects decoded so far, by id; `None` while an object's body is
 /// being read (a reference to it then would be a cycle).
-struct Slots<T: ?Sized>(Vec<Option<Rc<T>>>);
+struct Slots<T>(Vec<Option<T>>);
 
-impl<T: ?Sized> Default for Slots<T> {
+impl<T> Default for Slots<T> {
     fn default() -> Self {
         Self(Vec::new())
     }
 }
 
-impl<T: ?Sized> Slots<T> {
+impl<T: Clone> Slots<T> {
     /// The object `id` refers to, or `None` when `id` is the next new
     /// one (its slot is then reserved and its body follows).
-    fn lookup(&mut self, id: u32) -> DResult<Option<Rc<T>>> {
+    fn lookup(&mut self, id: u32) -> DResult<Option<T>> {
         let idx = id as usize;
         match idx.cmp(&self.0.len()) {
             std::cmp::Ordering::Less => self.0[idx]
@@ -685,7 +685,7 @@ impl<T: ?Sized> Slots<T> {
         }
     }
 
-    fn fill(&mut self, id: u32, obj: Rc<T>) -> Rc<T> {
+    fn fill(&mut self, id: u32, obj: T) -> T {
         self.0[id as usize] = Some(obj.clone());
         obj
     }
@@ -694,12 +694,12 @@ impl<T: ?Sized> Slots<T> {
 /// Reads a compiled unit.
 struct Decoder<'r, 'a> {
     r: &'r mut Reader<'a>,
-    functions: Slots<UserFunction>,
-    code: Slots<Code>,
-    classes: Slots<ClassDecl>,
-    hooks: Slots<PropHooks>,
-    attr_lists: Slots<Vec<AttributeInfo>>,
-    param_lists: Slots<Few<ParamInfo>>,
+    functions: Slots<Fun>,
+    code: Slots<Rc<Code>>,
+    classes: Slots<Rc<ClassDecl>>,
+    hooks: Slots<Rc<PropHooks>>,
+    attr_lists: Slots<Rc<Vec<AttributeInfo>>>,
+    param_lists: Slots<Rc<Few<ParamInfo>>>,
     lists: Lists,
     /// Where the lists begin, which is where the rest ends.
     end: usize,
@@ -1020,12 +1020,12 @@ impl<'r, 'a> Decoder<'r, 'a> {
         Ok((body, statics))
     }
 
-    fn function(&mut self) -> DResult<Rc<UserFunction>> {
+    fn function(&mut self) -> DResult<Fun> {
         let id = self.r.u32()?;
         if let Some(f) = self.functions.lookup(id)? {
             return Ok(f);
         }
-        let f = Rc::new(UserFunction {
+        let f = Fun::new(UserFunction {
             name: self.r.zstr()?,
             params: self.params()?,
             required: self.r.u32()?,
@@ -1046,13 +1046,13 @@ impl<'r, 'a> Decoder<'r, 'a> {
         // Its code's op array on C's ops, its static variables this
         // function's.
         if let Some(mut oa) = self.zend_pending.remove(&(Rc::as_ptr(&f.code) as usize)) {
-            oa.belongs_to(Rc::as_ptr(&f));
+            oa.belongs_to(crate::func::Fun::as_ptr(&f));
             f.code.zend.fill(oa.into_slot());
         }
         Ok(self.functions.fill(id, f))
     }
 
-    fn opt_function(&mut self) -> DResult<Option<Rc<UserFunction>>> {
+    fn opt_function(&mut self) -> DResult<Option<Fun>> {
         match self.r.u8()? {
             0 => Ok(None),
             1 => Ok(Some(self.function()?)),

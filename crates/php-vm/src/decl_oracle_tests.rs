@@ -812,7 +812,7 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
         let own_c = nf.code.decls.classes.borrow();
         for child_f in own_f.iter() {
             assert!(
-                new_fns.iter().any(|u| Rc::ptr_eq(u, child_f)),
+                new_fns.iter().any(|u| crate::func::Fun::ptr_eq(u, child_f)),
                 "own fn {} must share Rc with unit table",
                 child_f.name.to_string_lossy()
             );
@@ -908,7 +908,7 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
             let nc_own = nm.func.code.decls.classes.borrow();
             for cf in nf_own.iter() {
                 assert!(
-                    new_fns.iter().any(|u| Rc::ptr_eq(u, cf)),
+                    new_fns.iter().any(|u| crate::func::Fun::ptr_eq(u, cf)),
                     "method {}::{} own fn must share Rc with unit table",
                     nc.name.to_string_lossy(),
                     nm.name.to_string_lossy()
@@ -976,7 +976,7 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
                         let nc_own = nf.code.decls.classes.borrow();
                         for cf in nf_own.iter() {
                             assert!(
-                                new_fns.iter().any(|u| Rc::ptr_eq(u, cf)),
+                                new_fns.iter().any(|u| crate::func::Fun::ptr_eq(u, cf)),
                                 "hook {}::${}::{} own fn must share Rc with unit table",
                                 nc.name.to_string_lossy(),
                                 np.name.to_string_lossy(),
@@ -1124,7 +1124,7 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
     // 7. Ownership / cycle-free drop: downgrade unit table, every host, and
     //    every class; drop the unit; verify zero leaked Rcs.
     let weak_table = Rc::downgrade(&new_unit.decls);
-    let weak_fns: Vec<_> = new_fns.iter().map(Rc::downgrade).collect();
+    let weak_fns: Vec<_> = new_fns.iter().map(crate::func::Fun::downgrade).collect();
     let weak_cls: Vec<_> = new_cls.iter().map(Rc::downgrade).collect();
     drop(old_fns);
     drop(new_fns);

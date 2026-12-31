@@ -7,10 +7,10 @@
 //! it.
 
 use super::{compile, CompileOptions, CompiledUnit};
-use crate::func::UserFunction;
+use crate::func::{Fun, WeakFun};
 use crate::opcode::Code;
 use crate::zend_op::op;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 const SRC: &str = "<?php
 function f() {
@@ -38,8 +38,8 @@ fn compile_src(src: &str) -> CompiledUnit {
 
 /// Every user function of the unit: its table lists the nested ones too,
 /// and the methods hang off the class declarations.
-fn functions(unit: &CompiledUnit) -> Vec<Rc<UserFunction>> {
-    let mut out: Vec<Rc<UserFunction>> = unit.decls.functions.borrow().clone();
+fn functions(unit: &CompiledUnit) -> Vec<Fun> {
+    let mut out: Vec<Fun> = unit.decls.functions.borrow().clone();
     for class in unit.decls.classes.borrow().iter() {
         out.extend(class.methods.iter().map(|m| m.func.clone()));
     }
@@ -108,8 +108,10 @@ fn nested_op_arrays_own_their_declarations() {
 #[test]
 fn dropping_a_unit_frees_its_declarations() {
     let unit = compile_src(SRC);
-    let weak_functions: Vec<Weak<UserFunction>> =
-        functions(&unit).iter().map(Rc::downgrade).collect();
+    let weak_functions: Vec<WeakFun> = functions(&unit)
+        .iter()
+        .map(crate::func::Fun::downgrade)
+        .collect();
     let classes: Vec<_> = unit
         .decls
         .classes

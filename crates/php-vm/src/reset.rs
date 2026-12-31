@@ -4,7 +4,7 @@
 //! without rebuilding the VM (for persistent worker SAPIs such as `mod_php`).
 
 use crate::class::{cflags, Class, ClassConst, ClassUpdate, ConstExpr, StaticProp, StaticState};
-use crate::func::{Func, UserFunction};
+use crate::func::{Fun, Func};
 use crate::vm::{Throw, Vm};
 use php_runtime::array::DeepRelease;
 use php_runtime::{Value, ZStr};
@@ -56,7 +56,7 @@ type StaticSlot = (Rc<RefCell<Value>>, Rc<StaticState>);
 /// is no request's memory (`memory_get_usage()`).
 #[derive(Debug, Default)]
 pub(crate) struct Written {
-    functions: RefCell<Vec<Rc<UserFunction>>>,
+    functions: RefCell<Vec<Fun>>,
     statics: RefCell<Vec<StaticSlot>>,
     consts: RefCell<Vec<Rc<ClassConst>>>,
     classes: RefCell<Vec<Rc<Class>>>,
@@ -91,7 +91,7 @@ impl Written {
 
     /// `f` was given a static variable to hold (`Code::mark_used` says once
     /// a request).
-    pub(crate) fn note_function(&self, f: Rc<UserFunction>) {
+    pub(crate) fn note_function(&self, f: Fun) {
         Self::add(&self.functions, f);
     }
 

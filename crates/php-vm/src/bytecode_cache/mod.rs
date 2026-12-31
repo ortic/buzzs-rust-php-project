@@ -183,7 +183,7 @@ mod tests {
     use super::*;
     use crate::compiler::optimizer::DEFAULT_OPTIMIZATION_LEVEL;
     use crate::compiler::{compile, CompileOptions};
-    use crate::func::UserFunction;
+    use crate::func::Fun;
     use crate::zend_opcode::Blocks;
     use std::ptr::NonNull;
     use std::rc::Rc;
@@ -350,7 +350,7 @@ mod tests {
         assert!(!nested.is_empty(), "outer declares functions");
         for f in nested.iter() {
             assert!(
-                unit_fns.iter().any(|g| Rc::ptr_eq(f, g)),
+                unit_fns.iter().any(|g| crate::func::Fun::ptr_eq(f, g)),
                 "nested {:?} is not shared with the unit table",
                 String::from_utf8_lossy(f.name.as_bytes())
             );
@@ -402,7 +402,7 @@ mod tests {
     }
 
     /// The functions of a unit, those of its classes too.
-    fn all_functions(unit: &CompiledUnit) -> Vec<Rc<UserFunction>> {
+    fn all_functions(unit: &CompiledUnit) -> Vec<Fun> {
         let mut all = unit.decls.functions.borrow().clone();
         for class in unit.decls.classes.borrow().iter() {
             all.extend(class.methods.iter().map(|m| m.func.clone()));
@@ -537,7 +537,7 @@ mod tests {
                     std::ptr::eq(oa.arg_info.as_ptr(), f.params.as_ptr()),
                     "one parameter list"
                 );
-                assert!(oa.statics_of.is_null() || oa.statics_of == Rc::as_ptr(f));
+                assert!(oa.statics_of.is_null() || oa.statics_of == Fun::as_ptr(f));
             }
         }
     }
@@ -570,7 +570,7 @@ mod tests {
                     std::ptr::eq(oa.arg_info.as_ptr(), f.params.as_ptr()),
                     "one parameter list"
                 );
-                assert!(oa.statics_of.is_null() || oa.statics_of == Rc::as_ptr(f));
+                assert!(oa.statics_of.is_null() || oa.statics_of == Fun::as_ptr(f));
             }
             let still = functions[0].zend_op_array().expect("on C's ops");
             assert!(std::ptr::eq(asked, still));

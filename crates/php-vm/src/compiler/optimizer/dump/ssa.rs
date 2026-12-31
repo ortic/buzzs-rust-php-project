@@ -341,7 +341,10 @@ pub(super) fn resolver<'a>(
         let table = unit.decls.functions.borrow();
         for &i in &unit.hoisted_functions {
             if let Some(f) = table.get(i as usize) {
-                if let Some(pos) = entries.iter().position(|e| Rc::ptr_eq(&e.func, f)) {
+                if let Some(pos) = entries
+                    .iter()
+                    .position(|e| crate::func::Fun::ptr_eq(&e.func, f))
+                {
                     fn_index.insert(f.name.as_bytes().to_ascii_lowercase(), (pos, f.clone()));
                 }
             }
@@ -352,7 +355,10 @@ pub(super) fn resolver<'a>(
     for c in unit.decls.classes.borrow().iter() {
         let mut methods = HashMap::new();
         for m in &c.methods {
-            if let Some(pos) = entries.iter().position(|e| Rc::ptr_eq(&e.func, &m.func)) {
+            if let Some(pos) = entries
+                .iter()
+                .position(|e| crate::func::Fun::ptr_eq(&e.func, &m.func))
+            {
                 methods.insert(m.name.as_bytes().to_ascii_lowercase(), pos);
             }
         }
