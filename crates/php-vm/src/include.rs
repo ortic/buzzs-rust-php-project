@@ -286,7 +286,7 @@ impl compiler::FunctionTable for DumpTable<'_> {
         }
     }
 
-    fn preloaded(&self, lcname: &[u8]) -> Option<Rc<crate::func::UserFunction>> {
+    fn preloaded(&self, lcname: &[u8]) -> Option<crate::func::Fun> {
         match self.functions.get(lcname) {
             Some(crate::func::Func::User(u)) if Vm::is_preloaded_name(lcname) => Some(u.clone()),
             _ => None,
@@ -1965,7 +1965,7 @@ impl Vm {
         src: &[u8],
         filename: &ZStr,
         name: &ZStr,
-    ) -> VmResult<Option<Rc<crate::func::UserFunction>>> {
+    ) -> VmResult<Option<crate::func::Fun>> {
         let src: Rc<[u8]> = Rc::from(src);
         // (The strings its compile interns stay the request's: the closure
         // is cached for the request only.)
@@ -3128,7 +3128,7 @@ pub(crate) fn compile_standalone_core(
             if crate::zend_execute::localize_decls(&mut oa, &unit.decls, &uf.code.decls).is_none() {
                 return None;
             }
-            oa.statics_of = Rc::as_ptr(uf);
+            oa.statics_of = crate::func::Fun::as_ptr(uf);
             oa.fn_flags = uf.flags;
             let string_ret;
             let ret = match uf.return_type.as_ref() {
@@ -3669,7 +3669,7 @@ impl Vm {
                             mark_old();
                             continue;
                         }
-                        oa.statics_of = Rc::as_ptr(&old.func);
+                        oa.statics_of = crate::func::Fun::as_ptr(&old.func);
                         oa.fn_flags = old.func.flags;
                         let string_ret;
                         let ret = match old.func.return_type.as_ref() {
@@ -3768,7 +3768,7 @@ impl Vm {
                         {
                             continue;
                         }
-                        oa.statics_of = Rc::as_ptr(uf);
+                        oa.statics_of = crate::func::Fun::as_ptr(uf);
                         oa.fn_flags = uf.flags;
                         crate::zend_execute::attach_arg_info(
                             &mut oa,

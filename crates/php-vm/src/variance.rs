@@ -223,9 +223,7 @@ impl<'a> Checker<'a> {
     /// when either type names a class.
     fn builtin_only(fe: &TypeDecl, proto: &TypeDecl) -> Option<Status> {
         let builtin = |t: &TypeDecl| {
-            t.classes.is_empty()
-                && t.intersections.is_empty()
-                && t.mask & mask::ITERABLE == 0
+            t.classes.is_empty() && t.intersections.is_empty() && t.mask & mask::ITERABLE == 0
         };
         if !builtin(fe) || !builtin(proto) {
             return None;
@@ -1194,10 +1192,10 @@ fn check_hook_variance(vm: &Vm, cls: &Rc<Class>, out: &mut ClassCheck) {
                 let (Some(child_hook), Some(proto_hook)) = (child_hook, proto_hook) else {
                     continue;
                 };
-                if Rc::ptr_eq(child_hook, proto_hook) {
+                if crate::func::Fun::ptr_eq(child_hook, proto_hook) {
                     continue;
                 }
-                let method = |function: &Rc<crate::func::UserFunction>, scope: &Rc<Class>| {
+                let method = |function: &crate::func::Fun, scope: &Rc<Class>| {
                     Rc::new(Method {
                         name: function.name.clone(),
                         func: Func::User(function.clone()),

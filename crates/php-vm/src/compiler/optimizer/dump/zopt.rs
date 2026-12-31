@@ -17,7 +17,7 @@ use super::passes;
 use crate::compiler::optimizer::{
     is_disabled_function, PASS_1, PASS_14, PASS_16, PASS_2, PASS_3, PASS_4, PASS_5, PASS_6, PASS_8,
 };
-use crate::func::{flags, UserFunction};
+use crate::func::{flags, Fun, UserFunction};
 use crate::zend_op::{op, rt_constant, IS_CONST, IS_UNUSED};
 use php_runtime::error::CollectingContext;
 use php_runtime::{ArrayKey, BinaryOp, Kind, Value, ZArray, ZStr};
@@ -1822,7 +1822,7 @@ fn inline_literal_calls(lines: &mut [ZLine], ctx: &ZOptCtx<'_>) -> bool {
     let mut changed = false;
     let len = lines.len();
     for i in 0..len {
-        let (callee_rc, static_call): (std::rc::Rc<UserFunction>, bool) = match lines[i].op {
+        let (callee_rc, static_call): (Fun, bool) = match lines[i].op {
             "INIT_FCALL" | "INIT_FCALL_BY_NAME" => {
                 let Some(s) = lines[i].op2.const_str() else {
                     continue;

@@ -460,7 +460,13 @@ if (false) { $g = function () {}; }
         .iter()
         .filter(|u| u.main.code.filename.as_bytes() == b"t.php")
     {
-        functions.extend(unit.decls.functions.borrow().iter().map(Rc::downgrade));
+        functions.extend(
+            unit.decls
+                .functions
+                .borrow()
+                .iter()
+                .map(php_vm::func::Fun::downgrade),
+        );
         classes.extend(unit.decls.classes.borrow().iter().map(Rc::downgrade));
     }
     // inner, the arrow function, $f, outer, K::m's closure, mk, $g; K.

@@ -475,7 +475,7 @@ impl OpArray {
 #[derive(Debug, Default)]
 pub struct DeclTable {
     /// User functions (named and closures, by index).
-    pub functions: RefCell<Vec<Rc<crate::func::UserFunction>>>,
+    pub functions: RefCell<Vec<crate::func::Fun>>,
     /// Class declarations.
     pub classes: RefCell<Vec<Rc<crate::class::ClassDecl>>>,
     /// Attributes of `const` statements (PHP 8.5): one list a statement

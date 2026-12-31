@@ -31,7 +31,7 @@ use php_runtime::Value;
 
 use crate::class::{cflags, ClassDecl, ClassKind};
 use crate::compiler::CompiledUnit;
-use crate::func::{flags, Func, UserFunction};
+use crate::func::{flags, Fun, Func, UserFunction};
 use crate::zend_execute::OpArray;
 use crate::zend_op::{op, rt_constant, ZendOp, IS_CONST, IS_UNUSED};
 use crate::Vm;
@@ -78,7 +78,7 @@ struct Found<'a> {
 struct Script<'a> {
     vm: &'a Vm,
     /// `script->function_table`: the functions declared unconditionally.
-    functions: Vec<&'a Rc<UserFunction>>,
+    functions: Vec<&'a Fun>,
     /// `script->class_table` by name: the classes bound as they compiled.
     classes: Vec<&'a Rc<ClassDecl>>,
     level: u32,
@@ -314,7 +314,7 @@ impl Vm {
             let Some(d) = classes.get(i as usize) else {
                 continue;
             };
-            let waits = |f: &Rc<UserFunction>| f.params.first().is_some_and(|p| p.ty.is_some());
+            let waits = |f: &Fun| f.params.first().is_some_and(|p| p.ty.is_some());
             let hooks = |h: &crate::class::PropHooks| h.set.as_ref().is_some_and(waits);
             let lc = d.lc_name.as_bytes();
             let taken = script.bound(lc).is_some()

@@ -35,7 +35,7 @@ use std::rc::Rc;
 use php_runtime::{KeyRef, Obj, Value, ZArray, ZStr};
 
 use crate::class::{AttributeInfo, Class, ConstExpr};
-use crate::func::{flags, Func, UserFunction};
+use crate::func::{flags, Fun, Func};
 use crate::opcode::ParamInfo;
 use crate::types::{mask, TypeDecl, TypeMember};
 use crate::vm::{Vm, VmResult};
@@ -124,7 +124,7 @@ type CacheKey = (Vec<u8>, Vec<u8>, Vec<u8>);
 thread_local! {
     /// `EG(partial_function_application_cache)`: the closures generated in
     /// this request, by their file, name and source.
-    static CACHE: RefCell<HashMap<CacheKey, Rc<UserFunction>>> = RefCell::new(HashMap::new());
+    static CACHE: RefCell<HashMap<CacheKey, Fun>> = RefCell::new(HashMap::new());
 }
 
 /// Empties [`CACHE`] (request shutdown).

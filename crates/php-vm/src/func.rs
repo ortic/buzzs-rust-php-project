@@ -4,6 +4,7 @@
 
 use crate::class::Class;
 use crate::few::Few;
+pub use crate::fun::{Fun, WeakFun};
 use crate::opcode::Code;
 use crate::opcode::ParamInfo;
 use crate::types::TypeDecl;
@@ -161,7 +162,7 @@ pub struct ClosureUse {
 ///
 /// (In this order: what `new`, making a closure and a closure's first call
 /// ask a function for is on the first cache line of its allocation, after
-/// the counts of the `Rc`, 16 bytes.)
+/// the counts, 8 bytes.)
 #[repr(C)]
 pub struct UserFunction {
     /// The code.
@@ -204,12 +205,11 @@ pub struct UserFunction {
 }
 
 /// The first cache line of a function's allocation, and its size (128 bytes
-/// with an `Rc`'s counts): a worker holds a declaration of every function of
+/// with the counts): a worker holds a declaration of every function of
 /// every script it ran.
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(
-    std::mem::offset_of!(UserFunction, name) <= 64 - 16 && size_of::<UserFunction>() <= 112
-);
+const _: () =
+    assert!(std::mem::offset_of!(UserFunction, name) <= 64 - 8 && size_of::<UserFunction>() <= 120);
 
 /// A list of static variables, by slot.
 pub type StaticList = RefCell<Vec<Option<PhpRef>>>;
@@ -261,14 +261,10 @@ pub struct CallShape {
     /// [`UserFunction::use_cv`]: the compiled variable of the first of the
     /// `uses`, plus one; 0 when not worked out.
     first_use: Cell<u16>,
-    /// [`UserFunction::zend_op_array`]'s address, once there is one: the
-    /// code keeps it as long as it lives. (In halves, for the function's
-    /// flags to fit in front of it.)
-    op_array: Cell<AddressHalves>,
+    /// Where [`UserFunction::zend_op_array`] is noted, once there is one:
+    /// the code keeps it as long as it lives.
+    number: crate::fun::Number,
 }
-
-/// An address that is aligned as a `u32`.
-type AddressHalves = [u32; size_of::<usize>() / size_of::<u32>()];
 
 impl CallShape {
     /// Not worked out yet.
@@ -298,13 +294,10 @@ impl UserFunction {
     /// from the trait's when first asked: `Code::zend_op_array_of`).
     #[inline]
     pub(crate) fn zend_op_array(&self) -> Option<&crate::zend_execute::OpArray> {
-        // SAFETY: a word of the same size.
-        let at =
-            unsafe { std::mem::transmute::<AddressHalves, usize>(self.call_shape.op_array.get()) };
         // SAFETY: null, or the op array `first_op_array` found in this
         // function's code: a box in a cell that is set once, so it stays
         // where it is as long as the code, which the function holds.
-        match unsafe { (at as *const crate::zend_execute::OpArray).as_ref() } {
+        match unsafe { self.call_shape.number.own().as_ref() } {
             Some(oa) => Some(oa),
             None => self.first_op_array(),
         }
@@ -314,11 +307,7 @@ impl UserFunction {
     #[inline(never)]
     fn first_op_array(&self) -> Option<&crate::zend_execute::OpArray> {
         let oa = self.code.zend_op_array_of(std::ptr::from_ref(self))?;
-        let at = std::ptr::from_ref(oa) as usize;
-        // SAFETY: as in `zend_op_array`.
-        self.call_shape
-            .op_array
-            .set(unsafe { std::mem::transmute::<usize, AddressHalves>(at) });
+        self.call_shape.number.note(oa);
         Some(oa)
     }
 
@@ -1296,7 +1285,7 @@ impl fmt::Debug for Builtin {
 #[derive(Clone, Debug)]
 pub enum Func {
     /// User code.
-    User(Rc<UserFunction>),
+    User(Fun),
     /// Rust code.
     Builtin(Rc<Builtin>),
 }
@@ -1396,7 +1385,7 @@ impl Func {
     /// Identity comparison.
     pub fn ptr_eq(a: &Func, b: &Func) -> bool {
         match (a, b) {
-            (Func::User(x), Func::User(y)) => Rc::ptr_eq(x, y),
+            (Func::User(x), Func::User(y)) => crate::func::Fun::ptr_eq(x, y),
             (Func::Builtin(x), Func::Builtin(y)) => Rc::ptr_eq(x, y),
             _ => false,
         }

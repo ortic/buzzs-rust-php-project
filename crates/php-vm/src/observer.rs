@@ -128,7 +128,7 @@ enum Identity {
 impl Identity {
     fn key(&self) -> (u8, usize) {
         match self {
-            Self::Function(Func::User(f)) => (0, Rc::as_ptr(f) as usize),
+            Self::Function(Func::User(f)) => (0, crate::func::Fun::as_ptr(f) as usize),
             Self::Function(Func::Builtin(f)) => (1, Rc::as_ptr(f) as usize),
             Self::File(code) => (2, Rc::as_ptr(code) as usize),
         }
@@ -379,8 +379,10 @@ impl Vm {
             let identity = if is_code {
                 None
             } else if !oa.statics_of.is_null() {
-                Rc::increment_strong_count(oa.statics_of);
-                Some(Identity::Function(Func::User(Rc::from_raw(oa.statics_of))))
+                crate::func::Fun::increment_strong_count(oa.statics_of);
+                Some(Identity::Function(Func::User(crate::func::Fun::from_raw(
+                    oa.statics_of,
+                ))))
             } else if !oa.closure_data.is_null() {
                 Some(Identity::Function((*oa.closure_data).func.clone()))
             } else {

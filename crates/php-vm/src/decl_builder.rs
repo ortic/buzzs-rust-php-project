@@ -5,7 +5,7 @@
 //! The C-ops compile pass walks the file once and records every declaration
 //! it compiles ([`DeclRecorder`]). This module derives the declaration
 //! artifacts the old declarations compiler used to produce — the unit's
-//! [`DeclTable`], the `Rc<UserFunction>` hosts, the `Rc<ClassDecl>`s and the
+//! [`DeclTable`], the `Fun` hosts, the `Rc<ClassDecl>`s and the
 //! hoisted lists — from those records, the AST and the per-declaration C-ops
 //! artifacts, so `compile_with_functions` (the old compiler's second AST
 //! walk) comes off the cold path.
@@ -40,7 +40,7 @@ use crate::compiler::{
     ActiveFn, CResult, ClassCtx, CompileError, CompileOptions, CompiledUnit, DeclMeta, FnKind,
     FxMap, UnitMeta,
 };
-use crate::func::{self, flags, ClosureUse, UserFunction};
+use crate::func::{self, flags, ClosureUse, Fun, UserFunction};
 use crate::opcode::{Code, DeclTable, OpArray, ParamInfo, StaticVarDecl};
 use crate::types::mask;
 use crate::zend_compile::{concat_names, DeclRecorder, FnRecord};
@@ -49,11 +49,11 @@ use php_runtime::{Value, ZStr};
 /// One function-shaped record's built artifacts: the host the unit table
 /// carries, and the host's own declaration table.
 pub(crate) struct BuiltFn {
-    /// The `Rc<UserFunction>` placed in the unit table at this record's
+    /// The `Fun` placed in the unit table at this record's
     /// position. Its `code` is a synthesized empty op array (the C-ops body
     /// is attached later, `attach_unit_op_arrays`/`attach_closure_body`);
     /// its `code.decls` is [`Self::own`].
-    pub host: Rc<UserFunction>,
+    pub host: Fun,
     /// The host's own table: the declarations nested in this host's body, in
     /// the order its body compiled them (children before parent, siblings in
     /// source order — the record order restricted to this body). Shares the
@@ -126,7 +126,7 @@ pub(crate) fn hoisted_function_indices(recorder: &DeclRecorder) -> Vec<u32> {
 /// pairs widened to the table's `(u32, u32)`.
 pub(crate) fn place_table(
     recorder: &DeclRecorder,
-    functions: &[Rc<UserFunction>],
+    functions: &[Fun],
     classes: &[Rc<ClassDecl>],
     const_attributes: &[Rc<Vec<AttributeInfo>>],
 ) -> Rc<DeclTable> {
@@ -334,7 +334,7 @@ pub(crate) fn build_fn_host(
     own: Rc<DeclTable>,
     class_name: Option<&ZStr>,
     compiler: &mut DeclMeta,
-) -> CResult<Rc<UserFunction>> {
+) -> CResult<Fun> {
     let is_closure = !matches!(node, FnAst::Func(_));
     if is_closure {
         compiler.closure_depth += 1;
@@ -353,7 +353,7 @@ fn build_fn_host_inner(
     own: Rc<DeclTable>,
     class_name: Option<&ZStr>,
     compiler: &mut DeclMeta,
-) -> CResult<Rc<UserFunction>> {
+) -> CResult<Fun> {
     let line_start = node.line_start();
     // `zend_begin_func_decl` identifier deprecation + forbidden `assert`.
     if let FnAst::Func(fd) = node {
@@ -690,7 +690,7 @@ fn build_fn_host_inner(
     // by CV index (`0..nparams` for params, `nparams..` for `uses`).
     let mut cv_names: Vec<ZStr> = params.iter().map(|p| p.name.clone()).collect();
     cv_names.extend(uses.iter().map(|u| u.name.clone()));
-    Ok(Rc::new(UserFunction {
+    Ok(Fun::new(UserFunction {
         // (Interned: calls hold the same string, `declared_name`.)
         name: ZStr::from(host_name(record)).into_interned(),
         params: params.into(),
@@ -771,12 +771,9 @@ fn collect_static_vars(
 /// Overwrites a freshly built method or property-hook host's own declaration
 /// table (and, when supplied for meta-mode methods, its `static_vars` /
 /// `num_statics`) while its `Rc`s are still unique.
-fn set_host_own_decls(
-    host: &mut Rc<UserFunction>,
-    own: Rc<DeclTable>,
-    static_vars: Option<Vec<StaticVarDecl>>,
-) {
-    let uf = Rc::get_mut(host).expect("freshly built method/hook host must be unique");
+fn set_host_own_decls(host: &mut Fun, own: Rc<DeclTable>, static_vars: Option<Vec<StaticVarDecl>>) {
+    let uf =
+        crate::func::Fun::get_mut(host).expect("freshly built method/hook host must be unique");
     let code = Rc::get_mut(&mut uf.code).expect("freshly built host code must be unique");
     let data = code
         .data_mut()
@@ -1444,7 +1441,7 @@ pub(crate) fn build_decls(
         "const_attributes replay count does not match DeclRecorder"
     );
 
-    let fn_hosts: Vec<Rc<UserFunction>> = functions.iter().map(|b| b.host.clone()).collect();
+    let fn_hosts: Vec<Fun> = functions.iter().map(|b| b.host.clone()).collect();
     let table = place_table(recorder, &fn_hosts, &classes, &walker.const_attributes);
     let hoisted_functions = hoisted_function_indices(recorder);
     let hoisted_classes = hoisted_class_indices(recorder, &classes);
@@ -1517,7 +1514,7 @@ pub(crate) fn build_const_expr_decls(
             })
         })
         .collect();
-    let fn_hosts: Vec<Rc<UserFunction>> = functions.iter().map(|b| b.host.clone()).collect();
+    let fn_hosts: Vec<Fun> = functions.iter().map(|b| b.host.clone()).collect();
     let table = place_table(recorder, &fn_hosts, &classes, &walker.const_attributes);
     Ok(BuiltDecls {
         table,
@@ -1540,8 +1537,8 @@ pub(crate) fn build_main_host(
     filename: ZStr,
     strict_types: bool,
     num_statics: u32,
-) -> Rc<UserFunction> {
-    Rc::new(UserFunction {
+) -> Fun {
+    Fun::new(UserFunction {
         name: ZStr::empty(),
         params: crate::few::Few::default(),
         required: 0,
@@ -1569,11 +1566,7 @@ pub(crate) fn build_main_host(
 
 /// Assembles a [`CompiledUnit`] from [`BuiltDecls`], a synthesized main host,
 /// and the post-unit anonymous-class counter.
-pub(crate) fn build_unit_from_decls(
-    built: BuiltDecls,
-    main: Rc<UserFunction>,
-    anon_end: u32,
-) -> CompiledUnit {
+pub(crate) fn build_unit_from_decls(built: BuiltDecls, main: Fun, anon_end: u32) -> CompiledUnit {
     CompiledUnit {
         main,
         hoisted_functions: built.hoisted_functions,
@@ -1596,8 +1589,8 @@ mod tests {
     use crate::opcode::{Code, OpArray};
     use php_runtime::ZStr;
 
-    fn dummy_host(name: &str) -> Rc<UserFunction> {
-        Rc::new(UserFunction {
+    fn dummy_host(name: &str) -> Fun {
+        Fun::new(UserFunction {
             name: ZStr::from(name),
             params: crate::few::Few::default(),
             required: 0,
@@ -1653,7 +1646,7 @@ mod tests {
             anon_class_starts: vec![(30, 0)],
             warnings: Vec::new(),
         };
-        let hosts: Vec<Rc<UserFunction>> = (0..3).map(|i| dummy_host(&format!("h{i}"))).collect();
+        let hosts: Vec<Fun> = (0..3).map(|i| dummy_host(&format!("h{i}"))).collect();
         let table = place_table(&recorder, &hosts, &[], &[]);
         let names: Vec<Vec<u8>> = table
             .functions
@@ -1680,7 +1673,7 @@ mod tests {
             anon_class_starts: Vec::new(),
             warnings: Vec::new(),
         };
-        let hosts: Vec<Rc<UserFunction>> = (0..2).map(|i| dummy_host(&format!("h{i}"))).collect();
+        let hosts: Vec<Fun> = (0..2).map(|i| dummy_host(&format!("h{i}"))).collect();
         let _ = place_table(&recorder, &hosts, &[], &[]);
     }
 
