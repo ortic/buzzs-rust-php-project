@@ -81,6 +81,19 @@ pub trait SplHost: ArrayContext {
     /// routes the call back to [`crate::call_method`].
     fn call_method(&mut self, obj: &Obj, name: &str, args: &[Value]) -> RtResult<Value>;
 
+    /// A notice raised while an exception is on its way: no error handler
+    /// sees it, and where one would, it is lost.
+    fn notice_while_throwing(&mut self, message: &str) {
+        let _ = self.diagnostic(php_runtime::ErrorLevel::Notice, message);
+    }
+
+    /// [`SplHost::call_method`] for a fetch that writes (`BP_VAR_W`, `RW`,
+    /// `UNSET`): the reference `function &offsetGet()` returns stays one, a
+    /// place to write to.
+    fn call_method_for_write(&mut self, obj: &Obj, name: &str, args: &[Value]) -> RtResult<Value> {
+        self.call_method(obj, name, args)
+    }
+
     /// [`SplHost::call_method`] with one undefined argument (`ZVAL_UNDEF`,
     /// what `spl_array_read_dimension_ex` passes `offsetGet()` for `$o[]`):
     /// a user method reports "Argument #1 (...) not passed".

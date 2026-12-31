@@ -570,7 +570,19 @@ pub fn read_dimension(
     }
     if host.has_user_method(obj, "offsetGet") {
         let off = offset.cloned().unwrap_or_default();
-        return host.call_method(obj, "offsetGet", &[off]);
+        if matches!(kind, DimKind::Read | DimKind::Is) {
+            return host.call_method(obj, "offsetGet", &[off]);
+        }
+        let r = host.call_method_for_write(obj, "offsetGet", &[off]);
+        if r.is_err() {
+            // The engine gets the uninitialized zval and notices the write
+            // fetch.
+            host.notice_while_throwing(&format!(
+                "Indirect modification of overloaded element of {} has no effect",
+                obj.class_name()
+            ));
+        }
+        return r;
     }
     read_helper(st, host, offset)
 }

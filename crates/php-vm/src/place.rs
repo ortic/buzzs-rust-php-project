@@ -1408,6 +1408,37 @@ pub(crate) fn take_rw_throw(vm: &mut Vm) -> Option<Throw> {
     Some(t)
 }
 
+impl Vm {
+    /// An error handler threw `t` while `read_property` made the place it
+    /// answers with ([`crate::ext::PropCtx::Compound`]): the operation goes on
+    /// there with the exception pending, which the opcode throws after it, as
+    /// php-src does with `EG(exception)` set. Anything but an exception is
+    /// given back.
+    pub fn hold_exception_of_place(&mut self, t: Throw) -> VmResult<()> {
+        let Throw::Exception(e) = &t else {
+            return Err(t);
+        };
+        let before = self.eg_exception_pending.replace(e.clone());
+        RW_THROW.with(|c| c.set(Some((t, before))));
+        Ok(())
+    }
+
+    /// `$o->name op= rhs` in the place `r` a native class answered with.
+    #[cold]
+    #[inline(never)]
+    fn assign_op_native_place(&mut self, op: BinaryOp, r: &PhpRef, rhs: &Value) -> VmResult<Value> {
+        let cur = r.get();
+        let done = self.assign_op_value(op, &cur, rhs).and_then(|nv| {
+            cur.release();
+            self.assign_ref(r, nv)
+        });
+        match take_rw_throw(self) {
+            Some(t) => Err(self.assign_op_after_failed_read(t, done)),
+            None => done,
+        }
+    }
+}
+
 /// Runs `f` (a walk binding a property by reference) marked as the
 /// `ZEND_RETURNS_FUNCTION` case whose value is no reference (see
 /// [`take_nonvar_ref`]): the property is fetched first, then the notice.
@@ -1473,7 +1504,7 @@ pub(crate) fn operation_runs_code(op: BinaryOp, a: &Value, b: &Value) -> bool {
 /// string in place (`zend_binary_assign_op_typed_prop()` /
 /// `_typed_ref()`: `concat_function(zptr, zptr, value)`), which a failure
 /// leaves as it was, rather than into a temporary that is checked.
-fn concats_in_place(op: BinaryOp, cur: &Value) -> bool {
+pub(crate) fn concats_in_place(op: BinaryOp, cur: &Value) -> bool {
     op == BinaryOp::Concat && cur.ty_in(php_runtime::tymask::STRING)
 }
 
@@ -1860,7 +1891,12 @@ impl Vm {
     }
 
     /// The binary operation of a compound assignment.
-    fn assign_op_value(&mut self, op: BinaryOp, cur: &Value, rhs: &Value) -> VmResult<Value> {
+    pub(crate) fn assign_op_value(
+        &mut self,
+        op: BinaryOp,
+        cur: &Value,
+        rhs: &Value,
+    ) -> VmResult<Value> {
         ops::binary_op(op, cur, rhs, self).map_err(|e| self.rt_throw(e))
     }
 
@@ -2741,9 +2777,10 @@ impl Vm {
                         WOp::FetchRw => match self.native_read_property(
                             &obj,
                             name,
-                            crate::ext::PropCtx::ReadWrite,
+                            crate::ext::PropCtx::Compound,
                         )? {
-                            Some(v) => Ok(v.deref()),
+                            // (A reference: the place of the result.)
+                            Some(v) => Ok(v),
                             None => {
                                 let obj = self.lazy_object_rw(obj, name)?;
                                 self.fetch_property_rw(&obj, name, RwThrow::IncDec)
@@ -2770,22 +2807,28 @@ impl Vm {
                             // A native class that answers with a reference has
                             // a place for the result (`get_property_ptr_ptr`
                             // returning a zval of its own).
-                            let mut place = None;
                             let (cur, native) = match self.native_read_property(
                                 &obj,
                                 name,
-                                crate::ext::PropCtx::ReadWrite,
+                                crate::ext::PropCtx::Compound,
                             )? {
                                 Some(v) => {
                                     if let Kind::Reference(r) = v.kind() {
-                                        place = Some(r.clone());
+                                        return self.assign_op_native_place(op, r, &rhs);
                                     }
-                                    (v.deref(), true)
+                                    (v, true)
                                 }
-                                None => (
-                                    self.fetch_property_rw(&obj, name, RwThrow::Op(op, &rhs))?,
-                                    false,
-                                ),
+                                None => {
+                                    if let Some(r) =
+                                        self.assign_op_static_named(&obj, name, op, &rhs)?
+                                    {
+                                        return Ok(r);
+                                    }
+                                    (
+                                        self.fetch_property_rw(&obj, name, RwThrow::Op(op, &rhs))?,
+                                        false,
+                                    )
+                                }
                             };
                             let nv = match self.assign_op_value(op, &cur, &rhs) {
                                 Ok(nv) => nv,
@@ -2799,9 +2842,6 @@ impl Vm {
                                 }
                             };
                             cur.release();
-                            if let Some(r) = place {
-                                return self.assign_ref(&r, nv);
-                            }
                             // `zend_binary_assign_op_typed_ref`: checked as
                             // the reference's value, not the property's.
                             if !native {
@@ -2876,10 +2916,14 @@ impl Vm {
                     // sibling: "Attempt to assign property on null"; an
                     // interval's `$i->y[] = 1`: "Cannot use a scalar value
                     // as an array", no property made).
+                    // So it does for any name an `ArrayObject` answers for
+                    // (`ARRAY_AS_PROPS`), an `unset()` too: the object has
+                    // no property of that name.
                     Some(other)
-                        if !matches!(wop, WOp::Unset)
-                            && (Self::native_prop_without_ptr(&obj, name)
-                                || Self::native_prop_listed(&obj, name)) =>
+                        if Self::native_props_by_object(&obj)
+                            || !matches!(wop, WOp::Unset)
+                                && (Self::native_prop_without_ptr(&obj, name)
+                                    || Self::native_prop_listed(&obj, name)) =>
                     {
                         return self.descend_temp(Value::from(other), segs, i + 1, wop);
                     }

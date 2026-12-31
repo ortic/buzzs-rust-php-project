@@ -782,6 +782,9 @@ pub(crate) fn new_internal_iterator(vm: &mut Vm, it: Box<dyn NativeIterator>) ->
     };
     let handle = object::HandleGuard::reserve();
     let o = vm.new_object(&cls)?;
+    if !it.has_dtor() {
+        object::mark_destructed(&o);
+    }
     object::set_internal(
         &o,
         InternalIter {

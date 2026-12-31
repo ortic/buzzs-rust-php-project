@@ -63,7 +63,11 @@ pub fn std_read_dimension(
             return Ok(Value::Null);
         }
     }
-    host.call_method(obj, "offsetGet", &[off])
+    if matches!(kind, DimKind::Read | DimKind::Is) {
+        host.call_method(obj, "offsetGet", &[off])
+    } else {
+        host.call_method_for_write(obj, "offsetGet", &[off])
+    }
 }
 
 /// `zend_std_has_dimension` for `ArrayAccess` objects.
@@ -227,6 +231,15 @@ pub fn read_property(
     match fam {
         Family::Array => crate::array::read_property(host, obj, &st, name, kind),
         _ => Ok(None),
+    }
+}
+
+/// `get_property_ptr_ptr` of `$obj->name = &$v`; returns whether SPL bound a
+/// place of its own to `r`.
+pub fn bind_property(host: &mut dyn SplHost, obj: &Obj, name: &ZStr, r: &PhpRef) -> RtResult<bool> {
+    match state(host, obj)? {
+        Some((st, Family::Array)) => crate::array::bind_property(host, obj, &st, name, r),
+        _ => Ok(false),
     }
 }
 

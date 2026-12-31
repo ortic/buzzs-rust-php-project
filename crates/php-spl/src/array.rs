@@ -350,13 +350,10 @@ fn get_dimension(
             // `spl_array_get_dimension_ptr` hands BP_VAR_UNSET the
             // uninitialized zval with the exception pending, so the
             // engine's write-fetch notice still follows.
-            host.diagnostic(
-                ErrorLevel::Notice,
-                &format!(
-                    "Indirect modification of overloaded element of {} has no effect",
-                    this.class_name()
-                ),
-            )?;
+            host.notice_while_throwing(&format!(
+                "Indirect modification of overloaded element of {} has no effect",
+                this.class_name()
+            ));
         }
         return Err(e);
     };
@@ -519,19 +516,19 @@ fn read_dimension_ex(
             if user_get {
                 // `$o[]` in a write fetch passes an undefined offset.
                 let r = match offset {
+                    Some(off) if !matches!(kind, DimKind::Read | DimKind::Is) => {
+                        host.call_method_for_write(this, "offsetGet", std::slice::from_ref(off))
+                    }
                     Some(off) => host.call_method(this, "offsetGet", std::slice::from_ref(off)),
                     None => host.call_method_undef(this, "offsetGet"),
                 };
                 if r.is_err() && !matches!(kind, DimKind::Read | DimKind::Is) {
                     // `rv` stays undefined: the engine gets the
                     // uninitialized zval and notices the write fetch.
-                    host.diagnostic(
-                        ErrorLevel::Notice,
-                        &format!(
-                            "Indirect modification of overloaded element of {} has no effect",
-                            this.class_name()
-                        ),
-                    )?;
+                    host.notice_while_throwing(&format!(
+                        "Indirect modification of overloaded element of {} has no effect",
+                        this.class_name()
+                    ));
                 }
                 return r;
             }
@@ -1013,11 +1010,37 @@ pub fn read_property(
         return Ok(None);
     }
     let member = Value::Str(name.clone());
-    if kind == DimKind::Write && host.has_user_method(obj, "offsetGet") {
-        // get_property_ptr_ptr returns NULL: falls back to read_property.
-        return read_dimension(host, obj, st, Some(&member), DimKind::Read).map(Some);
+    if !matches!(kind, DimKind::Read | DimKind::Is) && host.has_user_method(obj, "offsetGet") {
+        // `get_property_ptr_ptr` returns NULL: what `read_property` gives,
+        // a value or the reference of `function &offsetGet()`.
+        return host
+            .call_method_for_write(obj, "offsetGet", &[member])
+            .map(Some);
     }
     read_dimension(host, obj, st, Some(&member), kind).map(Some)
+}
+
+/// `get_property_ptr_ptr` handler for `$ao->name = &$v`: the element bound
+/// to `r`; returns whether it was handled.
+pub fn bind_property(
+    host: &mut dyn SplHost,
+    obj: &Obj,
+    st: &Rc<SplObject>,
+    name: &ZStr,
+    r: &PhpRef,
+) -> RtResult<bool> {
+    if !as_props(host, obj, st, name)? {
+        return Ok(false);
+    }
+    let member = Value::Str(name.clone());
+    if assign_ref_dimension(host, obj, st, &member, r)? {
+        return Ok(true);
+    }
+    // The handler returns NULL, `read_property` a temporary.
+    host.call_method(obj, "offsetGet", &[member])?;
+    Err(RuntimeError::Error(
+        "Cannot assign by reference to overloaded object".to_string(),
+    ))
 }
 
 /// `write_property` handler; returns whether it was handled.

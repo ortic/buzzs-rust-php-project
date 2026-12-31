@@ -204,6 +204,7 @@ mod php_cli_tests {
     mod pfa_const_args_opt;
     mod preg_in_place;
     mod preload_as_another_user;
+    mod property_places;
     mod property_reads;
     mod property_unset;
     mod property_writes;

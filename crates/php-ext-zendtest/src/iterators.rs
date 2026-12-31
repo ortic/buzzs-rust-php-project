@@ -63,6 +63,10 @@ impl NativeIterator for TraversableIt {
         vm.output(b"TraversableTest::drop\n");
         Ok(())
     }
+
+    fn has_dtor(&self) -> bool {
+        true
+    }
 }
 
 /// `test_traversable_get_iterator`.
