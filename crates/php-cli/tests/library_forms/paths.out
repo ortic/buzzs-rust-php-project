@@ -1,0 +1,78 @@
+                 same
+/            / / / / same
+//           / / / / same
+///          / / / / same
+.            . . . . same
+..           . . . . same
+a            . . . . same
+a/           . . . . same
+a//          . . . . same
+/a           / / / / same
+/a/          / / / / same
+//a//        / / / / same
+a/b          a . . . same
+a//b         a . . . same
+a/b/         a . . . same
+/a/b         /a / / / same
+/a//b//      /a / / / same
+/a/b/c.d     /a/b /a / / same
+a/b/c//d/    a/b/c a/b a . same
+a\000/b      a\000 . . . same
+./a          . . . . same
+../a         .. . . . same
+a/..         a . . . same
+C:\x\y       . . . . same
+http://h/p   http://h http: . . same
+/ä/ö       /ä / / / same
+dirname(): Argument #2 ($levels) must be greater than or equal to 1
+/etc/passwd: true false true "/etc/passwd"
+//etc/passwd: true false true "/etc/passwd"
+/etc//passwd: true false true "/etc/passwd"
+/etc/./passwd: true false true "/etc/passwd"
+/etc/../etc/passwd: true false true "/etc/passwd"
+/etc/passwd/: false false false false
+/etc/passwd/.: false false false false
+/etc/passwd/..: false false false false
+/etc/: false true true "/etc"
+/etc: false true true "/etc"
+/: false true true "/"
+//: false true true "/"
+/..: false true true "/"
+/.: false true true "/"
+/etc/...: false false false false
+/etc/..passwd: false false false false
+/etc/passwd.: false false false false
+/etc/passwd\000:  is_file(): Argument #1 ($filename) must not contain any null bytes  is_dir(): Argument #1 ($filename) must not contain any null bytes  file_exists(): Argument #1 ($filename) must not contain any null bytes  realpath(): Argument #1 ($path) must not contain any null bytes
+/etc\000/passwd:  is_file(): Argument #1 ($filename) must not contain any null bytes  is_dir(): Argument #1 ($filename) must not contain any null bytes  file_exists(): Argument #1 ($filename) must not contain any null bytes  realpath(): Argument #1 ($path) must not contain any null bytes
+/\000:  is_file(): Argument #1 ($filename) must not contain any null bytes  is_dir(): Argument #1 ($filename) must not contain any null bytes  file_exists(): Argument #1 ($filename) must not contain any null bytes  realpath(): Argument #1 ($path) must not contain any null bytes
+etc/passwd: false false false false
+/etc/!passwd: false false false false
+/etc/pass-wd: false false false false
+/etc/passwd: true false true "/etc/passwd"
+//etc/passwd: true false true "/etc/passwd"
+/etc//passwd: true false true "/etc/passwd"
+/etc/./passwd: true false true "/etc/passwd"
+/etc/../etc/passwd: true false true "/etc/passwd"
+/etc/passwd/: false false false false
+/etc/passwd/.: false false false false
+/etc/passwd/..: false false false false
+/etc/: false true true "/etc"
+/etc: false true true "/etc"
+/: false true true "/"
+//: false true true "/"
+/..: false true true "/"
+/.: false true true "/"
+/etc/...: false false false false
+/etc/..passwd: false false false false
+/etc/passwd.: false false false false
+/etc/passwd\000:  is_file(): Argument #1 ($filename) must not contain any null bytes  is_dir(): Argument #1 ($filename) must not contain any null bytes  file_exists(): Argument #1 ($filename) must not contain any null bytes  realpath(): Argument #1 ($path) must not contain any null bytes
+/etc\000/passwd:  is_file(): Argument #1 ($filename) must not contain any null bytes  is_dir(): Argument #1 ($filename) must not contain any null bytes  file_exists(): Argument #1 ($filename) must not contain any null bytes  realpath(): Argument #1 ($path) must not contain any null bytes
+/\000:  is_file(): Argument #1 ($filename) must not contain any null bytes  is_dir(): Argument #1 ($filename) must not contain any null bytes  file_exists(): Argument #1 ($filename) must not contain any null bytes  realpath(): Argument #1 ($path) must not contain any null bytes
+etc/passwd: false false false false
+/etc/!passwd: false false false false
+/etc/pass-wd: false false false false
+bool(true)
+string(10) "/a b/f.txt"
+bool(true)
+bool(false)
+bool(false)

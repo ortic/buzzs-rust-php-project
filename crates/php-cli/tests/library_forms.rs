@@ -56,3 +56,13 @@ fn defined_vars() {
         include_str!("library_forms/defined_vars.out"),
     );
 }
+
+#[test]
+fn directories_and_files_by_path() {
+    same_as_c("paths.php", include_str!("library_forms/paths.out"));
+}
+
+#[test]
+fn locales_composed_of_subtags() {
+    same_as_c("compose.php", include_str!("library_forms/compose.out"));
+}

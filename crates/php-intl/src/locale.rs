@@ -517,6 +517,17 @@ fn append_private_use_keyword(out: &mut String, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Makes `k` the key of the subtag number `i` (below 100) of `key`:
+/// "variant0", "variant1", ... `k` is `key` or such a key of it already.
+fn number_key(k: &mut String, key: &str, i: usize) {
+    const DIGITS: &[u8; 10] = b"0123456789";
+    k.truncate(key.len());
+    if i > 9 {
+        k.push(char::from(DIGITS[i / 10 % 10]));
+    }
+    k.push(char::from(DIGITS[i % 10]));
+}
+
 /// `Locale::composeLocale($subtags, $flags)`.
 #[allow(clippy::too_many_lines)]
 pub fn compose_with_flags<'a>(
@@ -597,8 +608,9 @@ pub fn compose_with_flags<'a>(
             Some(Subtag::Other) => return Err(not_string()),
             None => {
                 let mut first = true;
+                let mut k = String::from(key);
                 for i in 0..max {
-                    let k = format!("{key}{i}");
+                    number_key(&mut k, key, i);
                     match get(&k) {
                         Some(Subtag::Str(s)) => {
                             if first {
@@ -753,8 +765,9 @@ pub fn compose<'a>(len: usize, get: &dyn Fn(&str) -> Option<Subtag<'a>>) -> Resu
             Some(Subtag::Other) => return Err(not_string()),
             None => {
                 let mut first = true;
+                let mut k = String::from(key);
                 for i in 0..max {
-                    let k = format!("{key}{i}");
+                    number_key(&mut k, key, i);
                     match get(&k) {
                         Some(Subtag::Str(s)) => {
                             if first {
@@ -1181,6 +1194,15 @@ mod tests {
             "i-klingon"
         );
         assert_eq!(canonicalize("EN-us").unwrap().unwrap(), "en_US");
+    }
+
+    #[test]
+    fn keys_of_numbered_subtags() {
+        let mut k = String::from("variant");
+        for i in 0..100 {
+            number_key(&mut k, "variant", i);
+            assert_eq!(k, format!("variant{i}"));
+        }
     }
 
     #[test]

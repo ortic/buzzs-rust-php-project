@@ -1,0 +1,11 @@
+["en_Latn_US_NEDIS_x","U_ZERO_ERROR"]
+["sl_two_ten_last","U_ZERO_ERROR"]
+["zh_yue_two_HK_x_a_b","U_ZERO_ERROR"]
+["de_x_y_z_w_one_two_x_p","U_ZERO_ERROR"]
+["de_x_b_c","U_ZERO_ERROR"]
+["de","U_ZERO_ERROR"]
+[false,"Locale::composeLocale(): parameter array element is not a string: U_ILLEGAL_ARGUMENT_ERROR"]
+ValueError: Locale::composeLocale(): Argument #1 ($subtags) must contain a "language" key
+[false,"U_ZERO_ERROR"]
+[false,"Locale::composeLocale(): parameter array element is not a string: U_ILLEGAL_ARGUMENT_ERROR"]
+["i-klingon","U_ZERO_ERROR"]

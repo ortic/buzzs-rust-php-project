@@ -1984,26 +1984,18 @@ pub fn dirname_once_slice(path: &[u8]) -> &[u8] {
     if path.is_empty() {
         return b"";
     }
-    let mut end = path.len();
-    while end > 0 && path[end - 1] == b'/' {
-        end -= 1;
-    }
-    if end == 0 {
+    let slash = |c: &u8| *c == b'/';
+    let other = |c: &u8| *c != b'/';
+    let Some(last) = path.iter().rposition(other) else {
         return b"/";
-    }
-    while end > 0 && path[end - 1] != b'/' {
-        end -= 1;
-    }
-    if end == 0 {
+    };
+    let Some(cut) = path[..last].iter().rposition(slash) else {
         return b".";
+    };
+    match path[..cut].iter().rposition(other) {
+        Some(last) => &path[..=last],
+        None => b"/",
     }
-    while end > 0 && path[end - 1] == b'/' {
-        end -= 1;
-    }
-    if end == 0 {
-        return b"/";
-    }
-    &path[..end]
 }
 
 /// Zero-copy `dirname(string $path, int $levels = 1)`, borrowing from `path`
