@@ -564,7 +564,7 @@ TypeError: {closure:Foo::closure():4}(): never-returning function must not impli
 fn dnf_declaration_order_and_implicit_nullability() {
     let unit = compile("<?php function f(A|(B&C)|D|(E&F) $x, B&C $y = null): A|(B&C) {}")
         .expect("valid DNF");
-    let functions = unit.decls.functions.borrow();
+    let functions = &unit.decls.functions;
     let f = &functions[unit.hoisted_functions[0] as usize];
     assert_eq!(
         f.params[0].ty.as_ref().expect("type").to_php_string(),

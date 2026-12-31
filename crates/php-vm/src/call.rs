@@ -4849,7 +4849,7 @@ impl Vm {
                     return None;
                 }
                 Some(PlainClosure {
-                    uf: Rc::clone(uf),
+                    uf: crate::func::Fun::clone(uf),
                     this: None,
                     scope: None,
                     called: None,
@@ -4890,7 +4890,7 @@ impl Vm {
             _ => return None,
         };
         Some(PlainClosure {
-            uf: Rc::clone(uf),
+            uf: crate::func::Fun::clone(uf),
             this: call.this.clone(),
             scope: call.scope.clone(),
             called: call.called.clone(),
@@ -4938,7 +4938,7 @@ impl Vm {
             scope: call.scope.clone(),
             called: call.called.clone(),
             closure: call.closure.clone(),
-            ..PendingCall::new(Func::User(Rc::clone(&call.uf)))
+            ..PendingCall::new(Func::User(crate::func::Fun::clone(&call.uf)))
         };
         self.call_prepared(&template, args)
     }

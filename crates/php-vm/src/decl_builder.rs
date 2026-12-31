@@ -5,7 +5,7 @@
 //! The C-ops compile pass walks the file once and records every declaration
 //! it compiles ([`DeclRecorder`]). This module derives the declaration
 //! artifacts the old declarations compiler used to produce — the unit's
-//! [`DeclTable`], the `Rc<UserFunction>` hosts, the `Rc<ClassDecl>`s and the
+//! [`DeclTable`], the `Fun` hosts, the `Rc<ClassDecl>`s and the
 //! hoisted lists — from those records, the AST and the per-declaration C-ops
 //! artifacts, so `compile_with_functions` (the old compiler's second AST
 //! walk) comes off the cold path.
@@ -40,7 +40,7 @@ use crate::compiler::{
     ActiveFn, CResult, ClassCtx, CompileError, CompileOptions, CompiledUnit, DeclMeta, FnKind,
     FxMap, UnitMeta,
 };
-use crate::func::{self, flags, ClosureUse, UserFunction};
+use crate::func::{self, flags, ClosureUse, Fun, UserFunction};
 use crate::opcode::{Code, DeclTable, OpArray, ParamInfo, StaticVarDecl};
 use crate::types::mask;
 use crate::zend_compile::{concat_names, DeclRecorder, FnRecord};
@@ -49,17 +49,17 @@ use php_runtime::{Value, ZStr};
 /// One function-shaped record's built artifacts: the host the unit table
 /// carries, and the host's own declaration table.
 pub(crate) struct BuiltFn {
-    /// The `Rc<UserFunction>` placed in the unit table at this record's
+    /// The `Fun` placed in the unit table at this record's
     /// position. Its `code` is a synthesized empty op array (the C-ops body
     /// is attached later, `attach_unit_op_arrays`/`attach_closure_body`);
     /// its `code.decls` is [`Self::own`].
-    pub host: Rc<UserFunction>,
+    pub host: Fun,
     /// The host's own table: the declarations nested in this host's body, in
     /// the order its body compiled them (children before parent, siblings in
     /// source order — the record order restricted to this body). Shares the
     /// unit table's `Rc`s, so `localize_decls` finds each one by
     /// `Rc::ptr_eq`. An empty table for a body with no nested declarations.
-    pub own: Rc<DeclTable>,
+    pub own: crate::func::Handle<DeclTable>,
 }
 
 /// Everything the builder derives from one file's [`DeclRecorder`]: the
@@ -69,7 +69,7 @@ pub(crate) struct BuiltDecls {
     /// The unit's declaration table: every record in record order. Also the
     /// main op array's own table (`Rc::ptr_eq` — the old compiler's main
     /// context declared into the unit table itself).
-    pub table: Rc<DeclTable>,
+    pub table: crate::func::Handle<DeclTable>,
     /// `CompiledUnit::hoisted_functions`: unit-table indices of the
     /// top-level, unconditional function declarations, in table order.
     pub hoisted_functions: Vec<u32>,
@@ -126,11 +126,10 @@ pub(crate) fn hoisted_function_indices(recorder: &DeclRecorder) -> Vec<u32> {
 /// pairs widened to the table's `(u32, u32)`.
 pub(crate) fn place_table(
     recorder: &DeclRecorder,
-    functions: &[Rc<UserFunction>],
+    functions: &[Fun],
     classes: &[Rc<ClassDecl>],
     const_attributes: &[Rc<Vec<AttributeInfo>>],
-) -> Rc<DeclTable> {
-    let table = Rc::new(DeclTable::default());
+) -> crate::func::Handle<DeclTable> {
     assert_eq!(
         functions.len(),
         recorder.functions.len(),
@@ -141,41 +140,33 @@ pub(crate) fn place_table(
         recorder.classes.len(),
         "one ClassDecl per class record"
     );
-    {
-        let mut tf = table.functions.borrow_mut();
-        for (record, host) in recorder.functions.iter().zip(functions) {
-            if let Some(idx) = record.idx {
-                assert_eq!(
-                    idx as usize,
-                    tf.len(),
-                    "record {} ({}): emitted index {} is not its unit-table position {}",
-                    tf.len(),
-                    php_runtime::message::text(&record.lc),
-                    idx,
-                    tf.len()
-                );
-            }
-            tf.push(host.clone());
+    for (at, record) in recorder.functions.iter().enumerate() {
+        if let Some(idx) = record.idx {
+            assert_eq!(
+                idx as usize,
+                at,
+                "record {} ({}): emitted index {} is not its unit-table position {}",
+                at,
+                php_runtime::message::text(&record.lc),
+                idx,
+                at
+            );
         }
     }
-    table.classes.borrow_mut().extend(classes.iter().cloned());
+    let starts = |of: &[(u32, usize)]| -> Vec<(u32, u32)> {
+        of.iter()
+            .map(|&(start, i)| (start, u32::try_from(i).unwrap_or(u32::MAX)))
+            .collect()
+    };
+    let table = DeclTable::default();
+    table.functions.fill(functions.to_vec());
+    table.classes.fill(classes.to_vec());
+    table.const_attributes.fill(const_attributes.to_vec());
+    table.closure_starts.fill(starts(&recorder.closure_starts));
     table
-        .const_attributes
-        .borrow_mut()
-        .extend(const_attributes.iter().cloned());
-    table.closure_starts.borrow_mut().extend(
-        recorder
-            .closure_starts
-            .iter()
-            .map(|&(start, i)| (start, u32::try_from(i).unwrap_or(u32::MAX))),
-    );
-    table.anon_class_starts.borrow_mut().extend(
-        recorder
-            .anon_class_starts
-            .iter()
-            .map(|&(start, i)| (start, u32::try_from(i).unwrap_or(u32::MAX))),
-    );
-    table
+        .anon_class_starts
+        .fill(starts(&recorder.anon_class_starts));
+    crate::func::Handle::new(table)
 }
 
 /// Whether a built class declaration may be early bound
@@ -331,10 +322,10 @@ impl<'a> FnAst<'a> {
 pub(crate) fn build_fn_host(
     record: &FnRecord,
     node: &FnAst<'_>,
-    own: Rc<DeclTable>,
+    own: crate::func::Handle<DeclTable>,
     class_name: Option<&ZStr>,
     compiler: &mut DeclMeta,
-) -> CResult<Rc<UserFunction>> {
+) -> CResult<Fun> {
     let is_closure = !matches!(node, FnAst::Func(_));
     if is_closure {
         compiler.closure_depth += 1;
@@ -350,10 +341,10 @@ pub(crate) fn build_fn_host(
 fn build_fn_host_inner(
     record: &FnRecord,
     node: &FnAst<'_>,
-    own: Rc<DeclTable>,
+    own: crate::func::Handle<DeclTable>,
     class_name: Option<&ZStr>,
     compiler: &mut DeclMeta,
-) -> CResult<Rc<UserFunction>> {
+) -> CResult<Fun> {
     let line_start = node.line_start();
     // `zend_begin_func_decl` identifier deprecation + forbidden `assert`.
     if let FnAst::Func(fd) = node {
@@ -690,7 +681,7 @@ fn build_fn_host_inner(
     // by CV index (`0..nparams` for params, `nparams..` for `uses`).
     let mut cv_names: Vec<ZStr> = params.iter().map(|p| p.name.clone()).collect();
     cv_names.extend(uses.iter().map(|u| u.name.clone()));
-    Ok(Rc::new(UserFunction {
+    Ok(Fun::new(UserFunction {
         // (Interned: calls hold the same string, `declared_name`.)
         name: ZStr::from(host_name(record)).into_interned(),
         params: params.into(),
@@ -698,7 +689,7 @@ fn build_fn_host_inner(
         return_type: return_type.map(crate::few::One::new),
         flags: fl,
         code: Code::new(OpArray {
-            cv_names,
+            cv_names: cv_names.into(),
             filename: compiler.filename.clone(),
             num_statics,
             static_vars: static_vars.into(),
@@ -709,7 +700,7 @@ fn build_fn_host_inner(
         line_end: node.line_end(),
         held_by: std::cell::Cell::default(),
         doc_comment: node.doc_comment().map(ZStr::from),
-        statics: crate::func::Statics::default(),
+        own_statics: crate::func::Statics::default(),
         uses: uses.into(),
         class_name: class_name.cloned(),
         attributes: attributes.into(),
@@ -772,12 +763,14 @@ fn collect_static_vars(
 /// table (and, when supplied for meta-mode methods, its `static_vars` /
 /// `num_statics`) while its `Rc`s are still unique.
 fn set_host_own_decls(
-    host: &mut Rc<UserFunction>,
-    own: Rc<DeclTable>,
+    host: &mut Fun,
+    own: crate::func::Handle<DeclTable>,
     static_vars: Option<Vec<StaticVarDecl>>,
 ) {
-    let uf = Rc::get_mut(host).expect("freshly built method/hook host must be unique");
-    let code = Rc::get_mut(&mut uf.code).expect("freshly built host code must be unique");
+    let uf =
+        crate::func::Fun::get_mut(host).expect("freshly built method/hook host must be unique");
+    let code =
+        crate::func::Handle::get_mut(&mut uf.code).expect("freshly built host code must be unique");
     let data = code
         .data_mut()
         .expect("freshly built host op array must be unique");
@@ -806,9 +799,9 @@ struct DeclWalker<'a, 'c> {
     built_classes: Vec<Option<Rc<ClassDecl>>>,
     /// Attributes of attributed `const` statements, in statement order.
     const_attributes: Vec<Rc<Vec<AttributeInfo>>>,
-    /// Enclosing declaration bodies' own tables; empty at file/namespace top
-    /// level (where the unit table itself is the scope).
-    scopes: Vec<Rc<DeclTable>>,
+    /// What the enclosing declaration bodies declare; empty at file/namespace
+    /// top level (where the unit table itself is the scope).
+    scopes: Vec<Scope>,
     /// True only for statements directly at file top level or directly inside
     /// a `namespace { ... }` body (controls `cflags::TOP_LEVEL`).
     at_top_level: bool,
@@ -818,9 +811,16 @@ struct DeclWalker<'a, 'c> {
     /// Number of recorded function/class entries not yet joined.
     remaining_decls: usize,
     /// Shared empty own-table for decl-free method bodies.
-    empty_decls: Rc<DeclTable>,
+    empty_decls: crate::func::Handle<DeclTable>,
     /// First compile error encountered during host/class/const-attr replay.
     error: Option<CompileError>,
+}
+
+/// The functions and classes a body declares, so far.
+#[derive(Default)]
+struct Scope {
+    functions: Vec<Fun>,
+    classes: Vec<Rc<ClassDecl>>,
 }
 
 impl<'a, 'c> DeclWalker<'a, 'c> {
@@ -851,9 +851,18 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
             at_top_level: true,
             decl_starts,
             remaining_decls,
-            empty_decls: Rc::new(DeclTable::default()),
+            empty_decls: crate::func::Handle::new(DeclTable::default()),
             error: None,
         }
+    }
+
+    /// The table of the innermost body, which ends here.
+    fn leave_scope(&mut self) -> crate::func::Handle<DeclTable> {
+        let Scope { functions, classes } = self.scopes.pop().unwrap_or_default();
+        let table = DeclTable::default();
+        table.functions.fill(functions);
+        table.classes.fill(classes);
+        crate::func::Handle::new(table)
     }
 
     fn take_fn_record(&mut self, start: u32) -> Option<usize> {
@@ -912,8 +921,7 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
             if matches!(h.body, ast::HookBody::None) {
                 continue;
             }
-            let own = Rc::new(DeclTable::default());
-            self.scopes.push(own.clone());
+            self.scopes.push(Scope::default());
             match &h.body {
                 ast::HookBody::None => {}
                 ast::HookBody::Block(stmts) => {
@@ -926,7 +934,7 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
                 }
                 ast::HookBody::Expr(e) => self.visit_expr(e),
             }
-            self.scopes.pop();
+            let own = self.leave_scope();
             if self.error.is_some() {
                 return;
             }
@@ -1042,15 +1050,14 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
                         let lo = u32::try_from(md.span.lo()).unwrap_or(u32::MAX);
                         let hi = u32::try_from(md.span.hi()).unwrap_or(u32::MAX);
                         let own = if self.has_decl_in_span(lo, hi) {
-                            let own = Rc::new(DeclTable::default());
-                            self.scopes.push(own.clone());
+                            self.scopes.push(Scope::default());
                             for st in body {
                                 self.visit_stmt(st);
                                 if self.error.is_some() {
                                     break;
                                 }
                             }
-                            self.scopes.pop();
+                            let own = self.leave_scope();
                             own
                         } else {
                             self.empty_decls.clone()
@@ -1089,8 +1096,8 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
         self.compiler.note_early_bound(&decl, rec_idx, top_level);
 
         let decl_rc = Rc::new(decl);
-        if let Some(parent_own) = self.scopes.last() {
-            parent_own.classes.borrow_mut().push(decl_rc.clone());
+        if let Some(parent) = self.scopes.last_mut() {
+            parent.classes.push(decl_rc.clone());
         }
         self.built_classes[rec_idx] = Some(decl_rc);
     }
@@ -1099,14 +1106,14 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
         &mut self,
         rec_idx: usize,
         node: &FnAst<'_>,
-        own: Rc<DeclTable>,
+        own: crate::func::Handle<DeclTable>,
         class_name: Option<&ZStr>,
     ) {
         let record = &self.recorder.functions[rec_idx];
         match build_fn_host(record, node, own.clone(), class_name, self.compiler) {
             Ok(host) => {
-                if let Some(parent_own) = self.scopes.last() {
-                    parent_own.functions.borrow_mut().push(host.clone());
+                if let Some(parent) = self.scopes.last_mut() {
+                    parent.functions.push(host.clone());
                 }
                 self.built_fns[rec_idx] = Some(BuiltFn { host, own });
             }
@@ -1207,15 +1214,14 @@ impl Visitor for DeclWalker<'_, '_> {
                     }
                 }
 
-                let own = Rc::new(DeclTable::default());
-                self.scopes.push(own.clone());
+                self.scopes.push(Scope::default());
                 for st in &fd.body {
                     self.visit_stmt(st);
                     if self.error.is_some() {
                         break;
                     }
                 }
-                self.scopes.pop();
+                let own = self.leave_scope();
                 self.at_top_level = saved_top;
 
                 if self.error.is_none() {
@@ -1318,15 +1324,14 @@ impl Visitor for DeclWalker<'_, '_> {
                         self.visit_expr(d);
                     }
                 }
-                let own = Rc::new(DeclTable::default());
-                self.scopes.push(own.clone());
+                self.scopes.push(Scope::default());
                 for st in &c.body {
                     self.visit_stmt(st);
                     if self.error.is_some() {
                         break;
                     }
                 }
-                self.scopes.pop();
+                let own = self.leave_scope();
                 self.at_top_level = saved_top;
 
                 if self.error.is_none() {
@@ -1348,10 +1353,9 @@ impl Visitor for DeclWalker<'_, '_> {
                         self.visit_expr(d);
                     }
                 }
-                let own = Rc::new(DeclTable::default());
-                self.scopes.push(own.clone());
+                self.scopes.push(Scope::default());
                 self.visit_expr(&a.body);
-                self.scopes.pop();
+                let own = self.leave_scope();
                 self.at_top_level = saved_top;
 
                 if self.error.is_none() {
@@ -1444,7 +1448,7 @@ pub(crate) fn build_decls(
         "const_attributes replay count does not match DeclRecorder"
     );
 
-    let fn_hosts: Vec<Rc<UserFunction>> = functions.iter().map(|b| b.host.clone()).collect();
+    let fn_hosts: Vec<Fun> = functions.iter().map(|b| b.host.clone()).collect();
     let table = place_table(recorder, &fn_hosts, &classes, &walker.const_attributes);
     let hoisted_functions = hoisted_function_indices(recorder);
     let hoisted_classes = hoisted_class_indices(recorder, &classes);
@@ -1517,7 +1521,7 @@ pub(crate) fn build_const_expr_decls(
             })
         })
         .collect();
-    let fn_hosts: Vec<Rc<UserFunction>> = functions.iter().map(|b| b.host.clone()).collect();
+    let fn_hosts: Vec<Fun> = functions.iter().map(|b| b.host.clone()).collect();
     let table = place_table(recorder, &fn_hosts, &classes, &walker.const_attributes);
     Ok(BuiltDecls {
         table,
@@ -1536,12 +1540,12 @@ pub(crate) fn build_const_expr_decls(
 /// `line_end: 0`. The C-ops pass attaches the real Zend op array onto
 /// `main.code.zend`.
 pub(crate) fn build_main_host(
-    decls: Rc<DeclTable>,
+    decls: crate::func::Handle<DeclTable>,
     filename: ZStr,
     strict_types: bool,
     num_statics: u32,
-) -> Rc<UserFunction> {
-    Rc::new(UserFunction {
+) -> Fun {
+    Fun::new(UserFunction {
         name: ZStr::empty(),
         params: crate::few::Few::default(),
         required: 0,
@@ -1558,7 +1562,7 @@ pub(crate) fn build_main_host(
         line_end: 0,
         held_by: std::cell::Cell::default(),
         doc_comment: None,
-        statics: crate::func::Statics::default(),
+        own_statics: crate::func::Statics::default(),
         uses: crate::few::Few::default(),
         class_name: None,
         attributes: crate::few::Few::new(),
@@ -1569,11 +1573,7 @@ pub(crate) fn build_main_host(
 
 /// Assembles a [`CompiledUnit`] from [`BuiltDecls`], a synthesized main host,
 /// and the post-unit anonymous-class counter.
-pub(crate) fn build_unit_from_decls(
-    built: BuiltDecls,
-    main: Rc<UserFunction>,
-    anon_end: u32,
-) -> CompiledUnit {
+pub(crate) fn build_unit_from_decls(built: BuiltDecls, main: Fun, anon_end: u32) -> CompiledUnit {
     CompiledUnit {
         main,
         hoisted_functions: built.hoisted_functions,
@@ -1585,6 +1585,7 @@ pub(crate) fn build_unit_from_decls(
         in_script_cache: Cell::new(false),
         brief: std::cell::OnceCell::new(),
         ct_asked: Vec::new(),
+        lease: None,
     }
 }
 
@@ -1596,8 +1597,8 @@ mod tests {
     use crate::opcode::{Code, OpArray};
     use php_runtime::ZStr;
 
-    fn dummy_host(name: &str) -> Rc<UserFunction> {
-        Rc::new(UserFunction {
+    fn dummy_host(name: &str) -> Fun {
+        Fun::new(UserFunction {
             name: ZStr::from(name),
             params: crate::few::Few::default(),
             required: 0,
@@ -1608,7 +1609,7 @@ mod tests {
             line_end: 1,
             held_by: std::cell::Cell::default(),
             doc_comment: None,
-            statics: crate::func::Statics::default(),
+            own_statics: crate::func::Statics::default(),
             uses: crate::few::Few::default(),
             class_name: None,
             attributes: crate::few::Few::new(),
@@ -1653,17 +1654,16 @@ mod tests {
             anon_class_starts: vec![(30, 0)],
             warnings: Vec::new(),
         };
-        let hosts: Vec<Rc<UserFunction>> = (0..3).map(|i| dummy_host(&format!("h{i}"))).collect();
+        let hosts: Vec<Fun> = (0..3).map(|i| dummy_host(&format!("h{i}"))).collect();
         let table = place_table(&recorder, &hosts, &[], &[]);
         let names: Vec<Vec<u8>> = table
             .functions
-            .borrow()
             .iter()
             .map(|h| h.name.as_bytes().to_vec())
             .collect();
         assert_eq!(names, vec![b"h0".to_vec(), b"h1".to_vec(), b"h2".to_vec()]);
-        assert_eq!(*table.closure_starts.borrow(), vec![(10, 0), (20, 1)]);
-        assert_eq!(*table.anon_class_starts.borrow(), vec![(30, 0)]);
+        assert_eq!(*table.closure_starts, vec![(10, 0), (20, 1)]);
+        assert_eq!(*table.anon_class_starts, vec![(30, 0)]);
     }
 
     #[test]
@@ -1680,7 +1680,7 @@ mod tests {
             anon_class_starts: Vec::new(),
             warnings: Vec::new(),
         };
-        let hosts: Vec<Rc<UserFunction>> = (0..2).map(|i| dummy_host(&format!("h{i}"))).collect();
+        let hosts: Vec<Fun> = (0..2).map(|i| dummy_host(&format!("h{i}"))).collect();
         let _ = place_table(&recorder, &hosts, &[], &[]);
     }
 
@@ -1726,8 +1726,8 @@ mod tests {
         panic!("no function statement");
     }
 
-    fn empty_table() -> Rc<DeclTable> {
-        Rc::new(DeclTable::default())
+    fn empty_table() -> crate::func::Handle<DeclTable> {
+        crate::func::Handle::new(DeclTable::default())
     }
 
     #[test]
@@ -1773,8 +1773,11 @@ mod tests {
         )
         .expect("builds");
         let table = &host2.code.decls;
-        assert!(Rc::ptr_eq(table, &own), "the own table is the code's decls");
-        assert!(table.functions.borrow().is_empty());
+        assert!(
+            crate::func::Handle::ptr_eq(table, &own),
+            "the own table is the code's decls"
+        );
+        assert!(table.functions.is_empty());
     }
 
     #[test]

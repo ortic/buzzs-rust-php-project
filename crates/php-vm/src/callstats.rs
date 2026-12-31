@@ -6,7 +6,6 @@
 //! `LazyLock<bool>` read when disabled.
 
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::LazyLock;
 use std::sync::Mutex;
 
@@ -77,7 +76,10 @@ pub(crate) fn enabled() -> bool {
     *ON
 }
 
-pub(crate) fn note_frame(code: &Rc<crate::opcode::Code>, kind: crate::vm::FrameKind) {
+pub(crate) fn note_frame(
+    code: &crate::func::Handle<crate::opcode::Code>,
+    kind: crate::vm::FrameKind,
+) {
     let line = code
         .zend
         .get()
@@ -94,7 +96,7 @@ pub(crate) fn note_frame(code: &Rc<crate::opcode::Code>, kind: crate::vm::FrameK
     note(format!(
         "{k}:{} @L{line} [{:p}]",
         code.filename,
-        Rc::as_ptr(code)
+        crate::func::Handle::as_ptr(code)
     ));
 }
 

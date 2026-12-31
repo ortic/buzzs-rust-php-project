@@ -29,14 +29,15 @@
 
 use super::body::{Bodies, Body, Shared, SharedImage, Stored};
 use super::codec::{prealloc, Codec, DResult, DecodeError, EResult, EncodeError, Reader, Writer};
-use super::lists::{can_be_shared, Lists};
+use super::for_all::Lease;
+use super::lists::{can_be_shared, function_can_be_shared, Lists};
 use crate::class::{
     AttributeInfo, AttributeSource, ClassDecl, ClassKind, ConstDecl, ConstExpr, MethodDecl,
     PropDecl, PropHooks, TraitRule,
 };
 use crate::compiler::CompiledUnit;
 use crate::few::{Few, One};
-use crate::func::{ClosureUse, UserFunction};
+use crate::func::{ClosureUse, Fun, Handle, UserFunction};
 use crate::opcode::{Code, DeclTable, OpArray, ParamInfo};
 use crate::persistence::{PersistentDeclarations, PreloadInfo};
 use crate::types::{TypeDecl, TypeMember};
@@ -101,7 +102,11 @@ struct Encoder<'w> {
     returns: Vec<One<TypeDecl>>,
     tables: Ids,
     /// Tables referenced but not yet written.
-    pending: Vec<(u32, Rc<DeclTable>)>,
+    pending: Vec<(u32, crate::func::Handle<DeclTable>)>,
+    /// The functions written after all else, too: those all processes can
+    /// read once ([`super::lists`]).
+    apart_ids: Ids,
+    apart: Vec<Fun>,
     /// Where each code's op array is written.
     bodies: Bodies,
 }
@@ -122,6 +127,8 @@ impl<'w> Encoder<'w> {
             returns: Vec::new(),
             tables: Ids::default(),
             pending: Vec::new(),
+            apart_ids: Ids::default(),
+            apart: Vec::new(),
             bodies: Bodies::default(),
         }
     }
@@ -158,16 +165,16 @@ impl<'w> Encoder<'w> {
         self.tables()
     }
 
-    fn table(&mut self, table: &Rc<DeclTable>) {
+    fn table(&mut self, table: &crate::func::Handle<DeclTable>) {
         // Most functions declare nothing (`num_dynamic_func_defs`).
-        if table.functions.borrow().is_empty()
-            && table.classes.borrow().is_empty()
-            && table.const_attributes.borrow().is_empty()
+        if table.functions.is_empty()
+            && table.classes.is_empty()
+            && table.const_attributes.is_empty()
         {
             self.w.u32(NO_DECLARATIONS);
             return;
         }
-        let (id, new) = self.tables.get(Rc::as_ptr(table));
+        let (id, new) = self.tables.get(crate::func::Handle::as_ptr(table));
         self.w.u32(id);
         if new {
             self.pending.push((id, table.clone()));
@@ -273,13 +280,61 @@ impl<'w> Encoder<'w> {
     /// What [`Decoder::lists`] reads first: the lists named so far, and where
     /// they begin.
     fn lists(&mut self) -> EResult {
-        let at = self.w.body().len();
+        let small = |at: usize| u32::try_from(at).map_err(|_| EncodeError("too long"));
+        let functions = small(self.w.body().len())?;
+        // (One can name more of them.)
+        let mut next = 0;
+        while let Some(f) = self.apart.get(next).cloned() {
+            self.w.u8(1);
+            self.function_apart(&f)?;
+            next += 1;
+        }
+        self.w.u8(0);
+        let lists = small(self.w.body().len())?;
         let params = std::mem::take(&mut self.params);
         self.w.count(params.len());
         params.iter().try_for_each(|l| self.param_list(l))?;
         std::mem::take(&mut self.returns).encode(self.w)?;
-        let at = u32::try_from(at).map_err(|_| EncodeError("too long"))?;
-        self.w.u32(at);
+        self.w.u32(functions);
+        self.w.u32(lists);
+        Ok(())
+    }
+
+    /// A function [`function_can_be_shared`] holds for, with its code: what
+    /// it has names nothing but lists, functions like it and strings.
+    fn function_apart(&mut self, f: &Fun) -> EResult {
+        self.w.zstr(&f.name);
+        self.params(&f.params)?;
+        self.return_type(f.return_type.as_ref());
+        self.w.u32(f.required);
+        self.w.u32(f.flags);
+        self.w.u32(f.line_start);
+        self.w.u32(f.line_end);
+        f.doc_comment.encode(self.w)?;
+        f.uses.encode(self.w)?;
+        f.class_name.encode(self.w)?;
+        f.hook_prop.encode(self.w)?;
+        let data: &OpArray = &f.code;
+        data.cv_names.encode(self.w)?;
+        self.w.u32(data.num_statics);
+        data.static_vars.encode(self.w)?;
+        self.w.zstr(&data.filename);
+        self.w.bool(data.strict_types);
+        self.w.count(data.decls.functions.len());
+        for g in data.decls.functions.iter() {
+            self.function(g)?;
+        }
+        let written = f.code.zend.look(|oa| {
+            self.w.u8(1);
+            self.w.bool(oa.decls.is_some());
+            self.w.bool(!oa.statics_of.is_null());
+            self.zend_body(oa)
+        });
+        if let Some(body) = written.transpose()? {
+            self.bodies.note(&f.code, body.start, body.len());
+        } else {
+            self.w.u8(0);
+        }
         Ok(())
     }
 
@@ -301,8 +356,8 @@ impl<'w> Encoder<'w> {
         Ok(())
     }
 
-    fn code(&mut self, code: &Rc<Code>) -> EResult {
-        let (id, new) = self.code.get(Rc::as_ptr(code));
+    fn code(&mut self, code: &crate::func::Handle<Code>) -> EResult {
+        let (id, new) = self.code.get(crate::func::Handle::as_ptr(code));
         self.w.u32(id);
         if !new {
             return Ok(());
@@ -347,6 +402,25 @@ impl<'w> Encoder<'w> {
     /// a closure's copy, made when the closure is, is never kept. The place
     /// in the body of what it does not share with the unit.
     fn zend_op_array(&mut self, oa: &ZendOpArray) -> EResult<std::ops::Range<usize>> {
+        match &oa.decls {
+            None => self.w.u8(0),
+            Some(table) => {
+                self.w.u8(1);
+                self.table(table);
+            }
+        }
+        self.params(&oa.arg_info)?;
+        self.return_type(oa.return_type.as_ref());
+        // Its static variables are those of the function whose code this
+        // is (`static_variables_ptr`), found again when that is read back.
+        self.w.bool(!oa.statics_of.is_null());
+        self.zend_body(oa)
+    }
+
+    /// The rest of it, which names nothing of the unit but strings: it can be
+    /// left where it is until the function runs ([`super::body`]).
+    #[allow(clippy::too_many_lines)] // one field after the other
+    fn zend_body(&mut self, oa: &ZendOpArray) -> EResult<std::ops::Range<usize>> {
         // Every field, so a new one is a compile error here until it is
         // encoded (or named as request state).
         let ZendOpArray {
@@ -364,11 +438,11 @@ impl<'w> Encoder<'w> {
             kept_from,
             try_catch,
             live_range,
-            decls,
+            decls: _,
             scope_lc,
-            arg_info,
+            arg_info: _,
             has_type_hints,
-            return_type,
+            return_type: _,
             scope_ptr: _,
             closure_data,
             closure_obj,
@@ -376,7 +450,7 @@ impl<'w> Encoder<'w> {
             return_mask,
             static_variables,
             ref_args,
-            statics_of,
+            statics_of: _,
             fn_flags,
             strict_types,
             returns_ref,
@@ -401,20 +475,6 @@ impl<'w> Encoder<'w> {
         {
             return Err(EncodeError("a C op out of its op array"));
         }
-        match decls {
-            None => self.w.u8(0),
-            Some(table) => {
-                self.w.u8(1);
-                self.table(table);
-            }
-        }
-        self.params(arg_info)?;
-        self.return_type(return_type.as_ref());
-        // Its static variables are those of the function whose code this
-        // is (`static_variables_ptr`), found again when that is read back.
-        self.w.bool(!statics_of.is_null());
-        // The rest names nothing of the unit but strings: it can be left
-        // where it is until the function runs ([`super::body`]).
         self.w.sized(|w| {
             w.u8(*ty);
             let ops = block.ops();
@@ -481,8 +541,18 @@ impl<'w> Encoder<'w> {
         })
     }
 
-    fn function(&mut self, f: &Rc<UserFunction>) -> EResult {
-        let (id, new) = self.functions.get(Rc::as_ptr(f));
+    fn function(&mut self, f: &Fun) -> EResult {
+        let apart = function_can_be_shared(f);
+        self.w.bool(apart);
+        if apart {
+            let (id, new) = self.apart_ids.get(Fun::as_ptr(f));
+            self.w.u32(id);
+            if new {
+                self.apart.push(f.clone());
+            }
+            return Ok(());
+        }
+        let (id, new) = self.functions.get(crate::func::Fun::as_ptr(f));
         self.w.u32(id);
         if !new {
             return Ok(());
@@ -502,7 +572,7 @@ impl<'w> Encoder<'w> {
         f.hook_prop.encode(self.w)
     }
 
-    fn opt_function(&mut self, f: Option<&Rc<UserFunction>>) -> EResult {
+    fn opt_function(&mut self, f: Option<&Fun>) -> EResult {
         match f {
             None => {
                 self.w.u8(0);
@@ -604,17 +674,17 @@ impl<'w> Encoder<'w> {
         while let Some((id, table)) = self.pending.pop() {
             self.w.u8(1);
             self.w.u32(id);
-            let functions = table.functions.borrow().clone();
+            let functions = table.functions.to_vec();
             self.w.count(functions.len());
             for f in &functions {
                 self.function(f)?;
             }
-            let classes = table.classes.borrow().clone();
+            let classes = table.classes.to_vec();
             self.w.count(classes.len());
             for c in &classes {
                 self.class(c)?;
             }
-            let attrs = table.const_attributes.borrow().clone();
+            let attrs = table.const_attributes.to_vec();
             self.w.count(attrs.len());
             for a in &attrs {
                 self.attr_list(a)?;
@@ -663,18 +733,18 @@ pub(crate) fn encode_declarations(d: &PersistentDeclarations, w: &mut Writer) ->
 
 /// Objects decoded so far, by id; `None` while an object's body is
 /// being read (a reference to it then would be a cycle).
-struct Slots<T: ?Sized>(Vec<Option<Rc<T>>>);
+struct Slots<T>(Vec<Option<T>>);
 
-impl<T: ?Sized> Default for Slots<T> {
+impl<T> Default for Slots<T> {
     fn default() -> Self {
         Self(Vec::new())
     }
 }
 
-impl<T: ?Sized> Slots<T> {
+impl<T: Clone> Slots<T> {
     /// The object `id` refers to, or `None` when `id` is the next new
     /// one (its slot is then reserved and its body follows).
-    fn lookup(&mut self, id: u32) -> DResult<Option<Rc<T>>> {
+    fn lookup(&mut self, id: u32) -> DResult<Option<T>> {
         let idx = id as usize;
         match idx.cmp(&self.0.len()) {
             std::cmp::Ordering::Less => self.0[idx]
@@ -689,7 +759,7 @@ impl<T: ?Sized> Slots<T> {
         }
     }
 
-    fn fill(&mut self, id: u32, obj: Rc<T>) -> Rc<T> {
+    fn fill(&mut self, id: u32, obj: T) -> T {
         self.0[id as usize] = Some(obj.clone());
         obj
     }
@@ -698,20 +768,22 @@ impl<T: ?Sized> Slots<T> {
 /// Reads a compiled unit.
 struct Decoder<'r, 'a> {
     r: &'r mut Reader<'a>,
-    functions: Slots<UserFunction>,
-    code: Slots<Code>,
-    classes: Slots<ClassDecl>,
-    hooks: Slots<PropHooks>,
-    attr_lists: Slots<Vec<AttributeInfo>>,
-    param_lists: Slots<Few<ParamInfo>>,
+    functions: Slots<Fun>,
+    code: Slots<crate::func::Handle<Code>>,
+    classes: Slots<Rc<ClassDecl>>,
+    hooks: Slots<Rc<PropHooks>>,
+    attr_lists: Slots<Rc<Vec<AttributeInfo>>>,
+    param_lists: Slots<Rc<Few<ParamInfo>>>,
     lists: Lists,
-    /// Where the lists begin, which is where the rest ends.
+    /// What a unit with functions of the image's holds.
+    lease: Option<Rc<Lease>>,
+    /// Where the functions and lists begin, which is where the rest ends.
     end: usize,
     /// Tables are created empty at first reference and filled later.
-    tables: Vec<Rc<DeclTable>>,
+    tables: Vec<crate::func::Handle<DeclTable>>,
     filled: Vec<bool>,
     /// The table of every code that declares nothing.
-    nothing: Rc<DeclTable>,
+    nothing: crate::func::Handle<DeclTable>,
     /// C's op arrays whose static variables are their function's, by the
     /// address of the code that holds them: each attached when the
     /// function whose code it is has been read (`static_variables_ptr`).
@@ -731,10 +803,11 @@ impl<'r, 'a> Decoder<'r, 'a> {
             attr_lists: Slots::default(),
             param_lists: Slots::default(),
             lists: Lists::default(),
+            lease: None,
             end: 0,
             tables: Vec::new(),
             filled: Vec::new(),
-            nothing: Rc::new(DeclTable::default()),
+            nothing: crate::func::Handle::new(DeclTable::default()),
             zend_pending: rustc_hash::FxHashMap::default(),
             image,
         }
@@ -797,7 +870,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
         })
     }
 
-    fn table(&mut self) -> DResult<Rc<DeclTable>> {
+    fn table(&mut self) -> DResult<crate::func::Handle<DeclTable>> {
         let id = self.r.u32()?;
         if id == NO_DECLARATIONS {
             return Ok(self.nothing.clone());
@@ -806,7 +879,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
         match idx.cmp(&self.tables.len()) {
             std::cmp::Ordering::Less => Ok(self.tables[idx].clone()),
             std::cmp::Ordering::Equal => {
-                let t = Rc::new(DeclTable::default());
+                let t = crate::func::Handle::new(DeclTable::default());
                 self.tables.push(t.clone());
                 self.filled.push(false);
                 Ok(t)
@@ -877,29 +950,136 @@ impl<'r, 'a> Decoder<'r, 'a> {
     fn lists(&mut self) -> DResult<()> {
         const WHERE: DecodeError = DecodeError("where the lists are");
         let start = self.r.position();
-        let end = self.r.len().checked_sub(4).ok_or(WHERE)?;
+        let end = self.r.len().checked_sub(8).ok_or(WHERE)?;
         self.r.go_to(end)?;
         self.end = self.r.u32()? as usize;
-        self.lists = if let Some(lists) = self.image.as_ref().and_then(|i| i.lists()) {
-            lists
+        let lists = self.r.u32()? as usize;
+        if let Some(lists) = self.image.as_ref().and_then(|i| i.lists()) {
+            self.lists = lists;
         } else {
-            self.r.go_to(self.end)?;
+            self.r.go_to(lists)?;
             let n = self.r.count()?;
             let mut params = prealloc(n);
             for _ in 0..n {
                 params.push(self.param_list()?);
             }
-            let own = Lists {
-                params: params.into(),
-                returns: Few::decode(self.r)?,
-            };
+            self.lists.params = params.into();
+            self.lists.returns = Few::decode(self.r)?;
             if self.r.position() != end {
                 return Err(WHERE);
             }
-            let shared = self.image.as_ref().and_then(|i| i.share_lists(&own));
-            shared.unwrap_or(own)
-        };
+            self.r.go_to(self.end)?;
+            self.lists.functions = self.functions_apart()?;
+            if self.r.position() != lists {
+                return Err(WHERE);
+            }
+            if let Some(lists) = (self.image.as_ref()).and_then(|i| i.share_lists(&self.lists)) {
+                self.lists = lists;
+            }
+        }
+        if self.lists.functions.first().is_some_and(|f| f.is_for_all()) {
+            self.lease = self.image.as_ref().map(super::for_all::lease);
+        }
         self.r.go_to(start)
+    }
+
+    /// What [`Encoder::function_apart`] wrote. They are read before the lists
+    /// of functions they declare are filled: these name later ones.
+    fn functions_apart(&mut self) -> DResult<Few<Fun>> {
+        let mut functions = Vec::new();
+        let mut declared = Vec::new();
+        loop {
+            match self.r.u8()? {
+                0 => break,
+                1 => functions.push(self.function_apart(&mut declared)?),
+                _ => return Err(DecodeError("invalid function marker")),
+            }
+        }
+        for (table, numbers) in declared {
+            let list = numbers
+                .into_iter()
+                .map(|n: u32| functions.get(n as usize).cloned());
+            let list: Option<Vec<Fun>> = list.collect();
+            table.functions.fill(list.ok_or(NO_LIST)?);
+        }
+        Ok(functions.into())
+    }
+
+    fn function_apart(
+        &mut self,
+        declared: &mut Vec<(Handle<DeclTable>, Vec<u32>)>,
+    ) -> DResult<Fun> {
+        let name = self.r.zstr()?;
+        let params = self.params()?;
+        let return_type = self.return_type()?;
+        let required = self.r.u32()?;
+        let flags = self.r.u32()?;
+        let line_start = self.r.u32()?;
+        let line_end = self.r.u32()?;
+        let doc_comment = Option::decode(self.r)?;
+        let uses = Vec::<ClosureUse>::decode(self.r)?.into();
+        let class_name = Option::decode(self.r)?;
+        let hook_prop = Option::decode(self.r)?;
+        let mut data = OpArray {
+            cv_names: Few::decode(self.r)?,
+            num_statics: self.r.u32()?,
+            static_vars: Few::decode(self.r)?,
+            filename: self.r.zstr()?,
+            strict_types: self.r.bool()?,
+            decls: self.nothing.clone(),
+            cv_index: std::cell::OnceCell::new(),
+        };
+        let n = self.r.count()?;
+        if n != 0 {
+            let mut numbers = prealloc(n);
+            for _ in 0..n {
+                if !self.r.bool()? {
+                    return Err(NO_LIST);
+                }
+                numbers.push(self.r.u32()?);
+            }
+            data.decls = Handle::new(DeclTable::default());
+            declared.push((data.decls.clone(), numbers));
+        }
+        let mut statics = false;
+        let body = match self.r.u8()? {
+            0 => None,
+            1 => {
+                let shared = Shared {
+                    decls: self.r.bool()?.then(|| data.decls.clone()),
+                    arg_info: params.clone(),
+                    return_type: return_type.clone(),
+                };
+                statics = self.r.bool()?;
+                Some(self.zend_body(shared)?)
+            }
+            _ => return Err(DecodeError("invalid option tag")),
+        };
+        let f = Fun::new(UserFunction {
+            code: Code::with_ops(data, crate::bytecode_cache::body::OpArraySlot::default()),
+            uses,
+            flags,
+            call_shape: crate::func::CallShape::default(),
+            required,
+            line_start,
+            name,
+            params,
+            return_type,
+            doc_comment,
+            own_statics: crate::func::Statics::default(),
+            class_name,
+            attributes: Few::new(),
+            hook_prop,
+            line_end,
+            held_by: std::cell::Cell::default(),
+        });
+        if let Some(mut oa) = body {
+            if statics {
+                oa.belongs_to(Fun::as_ptr(&f));
+            }
+            f.code.zend.fill(oa.into_slot());
+        }
+        Ok(f)
     }
 
     /// Fails unless all was read up to the lists.
@@ -953,13 +1133,13 @@ impl<'r, 'a> Decoder<'r, 'a> {
         Ok(out.into())
     }
 
-    fn code(&mut self) -> DResult<Rc<Code>> {
+    fn code(&mut self) -> DResult<crate::func::Handle<Code>> {
         let id = self.r.u32()?;
         if let Some(c) = self.code.lookup(id)? {
             return Ok(c);
         }
         let code = OpArray {
-            cv_names: Vec::decode(self.r)?,
+            cv_names: Few::decode(self.r)?,
             num_statics: self.r.u32()?,
             static_vars: Few::decode(self.r)?,
             filename: self.r.zstr()?,
@@ -981,7 +1161,8 @@ impl<'r, 'a> Decoder<'r, 'a> {
         let code = Code::with_ops(code, own.map(Body::into_slot).unwrap_or_default());
         let code = self.code.fill(id, code);
         if let Some(oa) = pending {
-            self.zend_pending.insert(Rc::as_ptr(&code) as usize, oa);
+            self.zend_pending
+                .insert(crate::func::Handle::as_ptr(&code) as usize, oa);
         }
         Ok(code)
     }
@@ -1002,6 +1183,11 @@ impl<'r, 'a> Decoder<'r, 'a> {
             return_type: self.return_type()?,
         };
         let statics = self.r.bool()?;
+        Ok((self.zend_body(shared)?, statics))
+    }
+
+    /// Reads what [`Encoder::zend_body`] wrote, or leaves it.
+    fn zend_body(&mut self, shared: Shared) -> DResult<Body> {
         let len = self.r.sized()?;
         let at = self.r.position();
         let small = |n: usize| u32::try_from(n).map_err(|_| DecodeError("length overflow"));
@@ -1021,15 +1207,24 @@ impl<'r, 'a> Decoder<'r, 'a> {
             }
             Body::Made(oa)
         };
-        Ok((body, statics))
+        Ok(body)
     }
 
-    fn function(&mut self) -> DResult<Rc<UserFunction>> {
+    fn function(&mut self) -> DResult<Fun> {
+        let apart = self.r.bool()?;
         let id = self.r.u32()?;
+        if apart {
+            return self
+                .lists
+                .functions
+                .get(id as usize)
+                .cloned()
+                .ok_or(NO_LIST);
+        }
         if let Some(f) = self.functions.lookup(id)? {
             return Ok(f);
         }
-        let f = Rc::new(UserFunction {
+        let f = Fun::new(UserFunction {
             name: self.r.zstr()?,
             params: self.params()?,
             required: self.r.u32()?,
@@ -1040,7 +1235,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
             line_end: self.r.u32()?,
             held_by: std::cell::Cell::default(),
             doc_comment: Option::decode(self.r)?,
-            statics: crate::func::Statics::default(),
+            own_statics: crate::func::Statics::default(),
             uses: Vec::<ClosureUse>::decode(self.r)?.into(),
             class_name: Option::decode(self.r)?,
             attributes: self.attributes()?.into(),
@@ -1049,14 +1244,17 @@ impl<'r, 'a> Decoder<'r, 'a> {
         });
         // Its code's op array on C's ops, its static variables this
         // function's.
-        if let Some(mut oa) = self.zend_pending.remove(&(Rc::as_ptr(&f.code) as usize)) {
-            oa.belongs_to(Rc::as_ptr(&f));
+        if let Some(mut oa) = self
+            .zend_pending
+            .remove(&(crate::func::Handle::as_ptr(&f.code) as usize))
+        {
+            oa.belongs_to(crate::func::Fun::as_ptr(&f));
             f.code.zend.fill(oa.into_slot());
         }
         Ok(self.functions.fill(id, f))
     }
 
-    fn opt_function(&mut self) -> DResult<Option<Rc<UserFunction>>> {
+    fn opt_function(&mut self) -> DResult<Option<Fun>> {
         match self.r.u8()? {
             0 => Ok(None),
             1 => Ok(Some(self.function()?)),
@@ -1201,9 +1399,9 @@ impl<'r, 'a> Decoder<'r, 'a> {
             for _ in 0..n {
                 attrs.push(self.attr_list()?);
             }
-            *table.functions.borrow_mut() = functions;
-            *table.classes.borrow_mut() = classes;
-            *table.const_attributes.borrow_mut() = attrs;
+            table.functions.fill(functions);
+            table.classes.fill(classes);
+            table.const_attributes.fill(attrs);
         }
         if self.filled.iter().all(|&f| f) {
             Ok(())
@@ -1233,6 +1431,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
             // (Compiled for the script cache: nothing substituted from the
             // class table.)
             ct_asked: Vec::new(),
+            lease: self.lease.clone(),
         };
         self.tables()?;
         self.zend_all_attached()?;

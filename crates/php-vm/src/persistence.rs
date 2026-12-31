@@ -9,7 +9,7 @@
 use crate::class::{cflags, AttributeInfo, ClassDecl, ConstExpr, PropHooks};
 use crate::compiler::CompiledUnit;
 use crate::few::{Few, One};
-use crate::func::{Func, UserFunction};
+use crate::func::{Fun, Func, UserFunction};
 use crate::opcode::{Code, DeclTable, OpArray, ParamInfo};
 use crate::{Throw, Vm, VmResult};
 use php_runtime::Owned;
@@ -107,7 +107,7 @@ fn same_class_declaration(existing: &crate::class::Class, decl: &ClassDecl) -> b
 /// Immutable declaration image produced by a completed preload request.
 /// Installation makes an independent graph for every subsequent request.
 pub struct PersistentDeclarations {
-    pub(crate) functions: Vec<(ZStr, Rc<UserFunction>)>,
+    pub(crate) functions: Vec<(ZStr, Fun)>,
     /// In the declaration order, which is each file's own order (php-src's
     /// class table order).
     pub(crate) classes: Vec<Rc<ClassDecl>>,
@@ -137,22 +137,28 @@ impl std::fmt::Debug for PersistentDeclarations {
 /// recursively clone their own declaration table.
 #[derive(Default)]
 struct ImageBuilder {
-    functions: HashMap<usize, Rc<UserFunction>>,
-    code: HashMap<usize, Rc<Code>>,
+    functions: HashMap<usize, Fun>,
+    code: HashMap<usize, crate::func::Handle<Code>>,
     /// A function's parameters, which its op array's `arg_info` shares.
     params: HashMap<usize, Few<ParamInfo>>,
     classes: HashMap<usize, Rc<ClassDecl>>,
-    tables: HashMap<usize, Rc<DeclTable>>,
-    pending: Vec<(Rc<DeclTable>, Rc<DeclTable>)>,
+    tables: HashMap<usize, crate::func::Handle<DeclTable>>,
+    pending: Vec<(
+        crate::func::Handle<DeclTable>,
+        crate::func::Handle<DeclTable>,
+    )>,
 }
 
 impl ImageBuilder {
-    fn table(&mut self, original: &Rc<DeclTable>) -> Rc<DeclTable> {
-        let key = Rc::as_ptr(original) as usize;
+    fn table(
+        &mut self,
+        original: &crate::func::Handle<DeclTable>,
+    ) -> crate::func::Handle<DeclTable> {
+        let key = crate::func::Handle::as_ptr(original) as usize;
         if let Some(table) = self.tables.get(&key) {
             return table.clone();
         }
-        let table = Rc::new(DeclTable::default());
+        let table = crate::func::Handle::new(DeclTable::default());
         self.tables.insert(key, table.clone());
         self.pending.push((original.clone(), table.clone()));
         table
@@ -213,8 +219,8 @@ impl ImageBuilder {
         params
     }
 
-    fn code(&mut self, original: &Rc<Code>) -> Rc<Code> {
-        let key = Rc::as_ptr(original) as usize;
+    fn code(&mut self, original: &crate::func::Handle<Code>) -> crate::func::Handle<Code> {
+        let key = crate::func::Handle::as_ptr(original) as usize;
         if let Some(code) = self.code.get(&key) {
             return code.clone();
         }
@@ -231,12 +237,12 @@ impl ImageBuilder {
         code
     }
 
-    fn function(&mut self, original: &Rc<UserFunction>) -> Rc<UserFunction> {
-        let key = Rc::as_ptr(original) as usize;
+    fn function(&mut self, original: &Fun) -> Fun {
+        let key = crate::func::Fun::as_ptr(original) as usize;
         if let Some(function) = self.functions.get(&key) {
             return function.clone();
         }
-        let function = Rc::new(UserFunction {
+        let function = Fun::new(UserFunction {
             name: original.name.clone(),
             params: self.params(&original.params),
             required: original.required,
@@ -247,7 +253,7 @@ impl ImageBuilder {
             line_end: original.line_end,
             held_by: std::cell::Cell::default(),
             doc_comment: original.doc_comment.clone(),
-            statics: crate::func::Statics::default(),
+            own_statics: crate::func::Statics::default(),
             uses: original.uses.to_vec().into(),
             class_name: original.class_name.clone(),
             attributes: self.attributes(&original.attributes).into(),
@@ -262,7 +268,7 @@ impl ImageBuilder {
                 let statics_of = if oa.statics_of.is_null() {
                     std::ptr::null()
                 } else {
-                    Rc::as_ptr(&function)
+                    crate::func::Fun::as_ptr(&function)
                 };
                 let copy = self.zend_op_array(oa, statics_of);
                 let _ = function.code.zend.set(copy);
@@ -367,29 +373,29 @@ impl ImageBuilder {
             in_script_cache: Cell::new(original.in_script_cache.get()),
             brief: std::cell::OnceCell::new(),
             ct_asked: original.ct_asked.clone(),
+            lease: original.lease.clone(),
         })
     }
 
     fn finish(&mut self) {
         while let Some((original, table)) = self.pending.pop() {
-            *table.functions.borrow_mut() = original
-                .functions
-                .borrow()
-                .iter()
-                .map(|f| self.function(f))
-                .collect();
-            *table.classes.borrow_mut() = original
+            table.functions.fill(
+                original
+                    .functions
+                    .iter()
+                    .map(|f| self.function(f))
+                    .collect(),
+            );
+            table
                 .classes
-                .borrow()
-                .iter()
-                .map(|c| self.class(c))
-                .collect();
-            *table.const_attributes.borrow_mut() = original
-                .const_attributes
-                .borrow()
-                .iter()
-                .map(|a| Rc::new(self.attributes(a)))
-                .collect();
+                .fill(original.classes.iter().map(|c| self.class(c)).collect());
+            table.const_attributes.fill(
+                original
+                    .const_attributes
+                    .iter()
+                    .map(|a| Rc::new(self.attributes(a)))
+                    .collect(),
+            );
         }
     }
 }
@@ -567,7 +573,7 @@ impl Vm {
         // Top-level functions are declared when their file is compiled.
         for unit in &units {
             for &i in &unit.hoisted_functions {
-                let Some(f) = unit.decls.functions.borrow().get(i as usize).cloned() else {
+                let Some(f) = unit.decls.functions.get(i as usize).cloned() else {
                     continue;
                 };
                 let lc = f.name.to_ascii_lowercase();
@@ -581,7 +587,7 @@ impl Vm {
         let mut seen: HashSet<usize> = HashSet::new();
         for unit in &units {
             let mut found: Vec<Rc<ClassDecl>> = Vec::new();
-            for decl in unit.decls.classes.borrow().iter() {
+            for decl in unit.decls.classes.iter() {
                 // `ZEND_ACC_TOP_LEVEL | ZEND_ACC_ANON_CLASS` (preload_link()).
                 let wanted = decl.flags & (cflags::ANON | cflags::TOP_LEVEL) != 0;
                 if wanted && seen.insert(Rc::as_ptr(decl) as usize) {
@@ -729,7 +735,7 @@ impl Vm {
             return Err(status.max(1));
         }
         let mut image = ImageBuilder::default();
-        let mut functions: Vec<(ZStr, Rc<UserFunction>)> = self
+        let mut functions: Vec<(ZStr, Fun)> = self
             .functions
             .iter()
             .filter_map(|(name, f)| match f {
@@ -977,7 +983,7 @@ impl Vm {
 /// are. Holding the class declarations keeps their links
 /// (`classlink`) for the next request, so the classes are not linked again.
 struct InstalledImage {
-    functions: Vec<(ZStr, Rc<UserFunction>)>,
+    functions: Vec<(ZStr, Fun)>,
     classes: Vec<Rc<ClassDecl>>,
     units: Vec<Rc<CompiledUnit>>,
 }

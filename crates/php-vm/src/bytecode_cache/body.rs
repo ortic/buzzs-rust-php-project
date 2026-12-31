@@ -44,6 +44,7 @@
 //! process ([`lost`]).
 
 use super::codec::{CountedStrings, DResult, DecodeError, Reader, StringTable};
+use super::for_all::InImage;
 use super::graph;
 use super::lists::Lists;
 use crate::few::{Few, One};
@@ -163,6 +164,10 @@ impl SharedImage {
 
     /// The lists of its unit that a reader shared.
     pub(super) fn lists(&self) -> Option<Lists> {
+        // (The functions among them need one.)
+        if !crate::fun::has_table() {
+            return None;
+        }
         let block = (self.blocks()?.find)(self.key())?;
         // SAFETY: `find` gives what `share_lists` made of the same image,
         // which stays as the image does.
@@ -176,7 +181,7 @@ impl SharedImage {
 
     /// What the lists are found by: the address of the image. (An op array's
     /// is that of its bytes, which are not the first.)
-    fn key(&self) -> usize {
+    pub(super) fn key(&self) -> usize {
         self.place.image.cast::<u8>().addr().get()
     }
 
@@ -235,7 +240,7 @@ impl SharedImage {
 #[derive(Debug)]
 pub(super) struct Shared {
     /// The functions and classes its code declares.
-    pub(super) decls: Option<Rc<DeclTable>>,
+    pub(super) decls: Option<crate::func::Handle<DeclTable>>,
     /// Its function's parameters and return type.
     pub(super) arg_info: Few<ParamInfo>,
     pub(super) return_type: Option<One<TypeDecl>>,
@@ -254,7 +259,7 @@ pub(super) struct Stored {
 }
 
 impl Stored {
-    fn read(self) -> DResult<Box<OpArray>> {
+    pub(super) fn read(self) -> DResult<Box<OpArray>> {
         let Stored {
             image,
             at,
@@ -314,6 +319,11 @@ impl Body {
     }
 }
 
+/// An address without its `BIT`.
+fn without<const BIT: usize>(at: NonZeroUsize) -> NonZeroUsize {
+    NonZeroUsize::new(at.get() & !BIT).unwrap_or(at)
+}
+
 /// An op array nothing has asked for: nothing has its address.
 enum Unasked {
     /// Compiled in this process, or read with its unit.
@@ -322,21 +332,36 @@ enum Unasked {
     Stored(Box<Stored>),
 }
 
-/// [`Unasked`] or nothing, in one word: the address of either, which is even,
-/// and in its lowest bit which one it is ([`UnaskedCell::MADE`]). (A process
-/// has one for every function it knows, tens of thousands.)
+/// [`Unasked`] or nothing, in one word: the address of either, a multiple of 8,
+/// and in its lowest bit which one it is ([`UnaskedCell::MADE`]). Or, in memory
+/// all processes read, that of an [`InImage`], with [`UnaskedCell::FOR_ALL`]:
+/// then the word stays as it is. (A process has one for every function it
+/// knows, tens of thousands.)
 #[derive(Default)]
 struct UnaskedCell(Cell<Option<NonNull<u8>>>);
 
 impl UnaskedCell {
     const MADE: usize = 1;
+    const FOR_ALL: usize = 2;
+
+    fn is_for_all(&self) -> bool {
+        self.0
+            .get()
+            .is_some_and(|p| p.addr().get() & Self::FOR_ALL != 0)
+    }
+
+    fn in_image(&self) -> Option<&InImage> {
+        let p = self.0.get().filter(|_| self.is_for_all())?;
+        // SAFETY: with the bit, that of one in the block this lies in.
+        Some(unsafe { p.map_addr(without::<{ Self::FOR_ALL }>).cast().as_ref() })
+    }
 
     fn is_some(&self) -> bool {
         self.0.get().is_some()
     }
 
     fn put(&self, unasked: Unasked) {
-        const { assert!(align_of::<OpArray>() > 1 && align_of::<Stored>() > 1) };
+        const { assert!(align_of::<OpArray>() > 3 && align_of::<Stored>() > 3) };
         drop(self.take());
         self.0.set(Some(match unasked {
             Unasked::Made(oa) => NonNull::from(Box::leak(oa))
@@ -347,7 +372,13 @@ impl UnaskedCell {
     }
 
     fn take(&self) -> Option<Unasked> {
-        let p = self.0.take()?;
+        // (Memory all processes read has empty ones too: those of functions
+        // without a body. Not even that is written there again.)
+        let p = self.0.get()?;
+        if self.is_for_all() {
+            return None;
+        }
+        self.0.set(None);
         Some(match NonZeroUsize::new(p.addr().get() & !Self::MADE) {
             Some(at) if at != p.addr() => {
                 // SAFETY: with the bit, the box `put` was given of an `OpArray`,
@@ -413,6 +444,9 @@ impl OpArraySlot {
     #[cold]
     #[inline(never)]
     fn first(&self) -> Option<&OpArray> {
+        if let Some(there) = self.unasked.in_image() {
+            return there.op_array();
+        }
         let oa = match self.unasked.take()? {
             Unasked::Made(oa) => oa,
             // (Not the request's memory: it stays with the kept unit.)
@@ -423,10 +457,38 @@ impl OpArraySlot {
         Some(&**self.made.get_or_init(|| oa))
     }
 
+    /// The slot of a function all processes read.
+    ///
+    /// # Safety
+    /// `there` stays as long as the slot is looked at.
+    pub(super) unsafe fn for_all(there: NonNull<InImage>) -> Self {
+        const { assert!(align_of::<InImage>() > 3) };
+        let slot = OpArraySlot::default();
+        let there = there.cast::<u8>().map_addr(|a| a | UnaskedCell::FOR_ALL);
+        slot.unasked.0.set(Some(there));
+        slot
+    }
+
+    /// Where the op array of a function all processes read is read from.
+    pub(super) fn in_image(&self) -> Option<&InImage> {
+        self.unasked.in_image()
+    }
+
+    /// `f` of where the op array is in an image, while nothing asked for it.
+    pub(super) fn stored<R>(&self, f: impl FnOnce(&Stored) -> R) -> Option<R> {
+        let unasked = self.unasked.take()?;
+        let r = match &unasked {
+            Unasked::Stored(stored) => Some(f(stored)),
+            Unasked::Made(_) => None,
+        };
+        self.unasked.put(unasked);
+        r
+    }
+
     /// `f` of the op array, if the function has one. It counts as not asked
     /// for afterwards, if it did before: `f` keeps no address of it.
     pub(super) fn look<R>(&self, f: impl FnOnce(&OpArray) -> R) -> Option<R> {
-        if self.made.get().is_none() {
+        if self.made.get().is_none() && !self.unasked.is_for_all() {
             match self.unasked.take()? {
                 Unasked::Made(oa) => {
                     let r = f(&oa);
@@ -488,12 +550,12 @@ impl OpArraySlot {
 
 /// Where the op arrays of a unit are in the image it was encoded to.
 #[derive(Debug, Default)]
-pub struct Bodies(Vec<(Rc<Code>, u32, u32)>);
+pub struct Bodies(Vec<(crate::func::Handle<Code>, u32, u32)>);
 
 impl Bodies {
     /// Notes that the op array of `code` is the `len` bytes at `at` of the
     /// image's body. (Past what `u32` holds it is not noted: it stays.)
-    pub(super) fn note(&mut self, code: &Rc<Code>, at: usize, len: usize) {
+    pub(super) fn note(&mut self, code: &crate::func::Handle<Code>, at: usize, len: usize) {
         if let (Ok(at), Ok(len)) = (u32::try_from(at), u32::try_from(len)) {
             self.0.push((code.clone(), at, len));
         }
@@ -521,7 +583,7 @@ impl Bodies {
 /// (`php -S` collects what a request writes to this descriptor, so the message
 /// shows in the other SAPIs only.)
 #[cold]
-fn lost(e: &DecodeError) -> ! {
+pub(super) fn lost(e: &DecodeError) -> ! {
     use std::io::Write;
     let _ = writeln!(
         std::io::stderr(),

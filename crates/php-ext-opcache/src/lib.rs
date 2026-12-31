@@ -1063,6 +1063,15 @@ fn forget_segment_strings(vm: &mut Vm) {
     if !ZCG.with(|g| std::mem::take(&mut g.borrow_mut().knows_strings)) {
         return;
     }
+    // The units first: the functions of theirs that lie in the segment are
+    // forgotten once nothing has them.
+    let units = ZCG.with(|g| {
+        let mut g = g.borrow_mut();
+        g.clear_quick();
+        std::mem::take(&mut g.local_units)
+    });
+    drop(units);
+    vm.forget_shared_functions();
     php_runtime::string::forget_shm_string_addresses();
     php_runtime::array::clear_in_array_side_index();
     #[cfg(debug_assertions)]
@@ -3045,6 +3054,7 @@ fn place_of(image: &[u8]) -> Option<Place> {
                         .is_some_and(|s| s.binary_search(&at).is_ok())
             },
             numbers: |count| SHM.get()?.numbers(count),
+            functions: |count| SHM.get()?.function_numbers(count),
         }),
     })
 }

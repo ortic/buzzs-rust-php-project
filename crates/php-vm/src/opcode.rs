@@ -10,9 +10,9 @@
 
 use crate::bytecode_cache::body::OpArraySlot;
 use crate::few::Few;
+use crate::func::Handle;
 use crate::types::TypeDecl;
 use php_runtime::{Value, ZStr};
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Relative class reference resolved at runtime (`self`, `parent`, `static`).
@@ -237,57 +237,61 @@ pub struct StaticVarDecl {
 #[derive(Debug, Default)]
 pub struct Code {
     /// The compiled metadata.
-    data: Rc<OpArray>,
-    /// The request (`Vm::request_id`) in which the function of this code
-    /// was given something to hold between calls (a static variable bound,
-    /// a closure cached), 0 since that was dropped: the functions without
-    /// the mark are not looked at, nor written, when a request ends or a
-    /// unit is cleared.
-    used: Cell<u64>,
+    data: Handle<OpArray>,
     /// The function's op array on C's ops (`zend_execute::OpArray`).
     pub(crate) zend: OpArraySlot,
     /// A trait method's copy in a class using the trait
     /// (`zend_add_trait_method`): the code the trait declared, and the
     /// lower-case name of the class, its op array's scope.
-    trait_origin: Option<Box<(Rc<Code>, ZStr)>>,
+    trait_origin: Option<Box<(Handle<Code>, ZStr)>>,
 }
 
 impl Code {
     /// `data` as this thread's code.
     #[must_use]
-    pub fn new(data: OpArray) -> Rc<Self> {
-        Self::shared(Rc::new(data))
+    pub fn new(data: OpArray) -> Handle<Self> {
+        Self::shared(Handle::new(data))
     }
 
     /// `data`, already shared, as this thread's code.
     #[must_use]
-    pub fn shared(data: Rc<OpArray>) -> Rc<Self> {
+    pub fn shared(data: Handle<OpArray>) -> Handle<Self> {
         Self::with_origin(data, None)
     }
 
-    fn with_origin(data: Rc<OpArray>, trait_origin: Option<Box<(Rc<Code>, ZStr)>>) -> Rc<Self> {
-        Rc::new(Self {
+    fn with_origin(
+        data: Handle<OpArray>,
+        trait_origin: Option<Box<(Handle<Code>, ZStr)>>,
+    ) -> Handle<Self> {
+        Handle::new(Self {
             data,
-            used: Cell::new(0),
             zend: OpArraySlot::default(),
             trait_origin,
         })
     }
 
     /// `data` with its op array on C's ops, as the script cache reads it.
-    pub(crate) fn with_ops(data: OpArray, zend: OpArraySlot) -> Rc<Self> {
-        Rc::new(Self {
-            data: Rc::new(data),
-            used: Cell::new(0),
+    pub(crate) fn with_ops(data: OpArray, zend: OpArraySlot) -> Handle<Self> {
+        Handle::new(Self {
+            data: Handle::new(data),
             zend,
             trait_origin: None,
         })
     }
 
+    /// The code of a function all processes read.
+    pub(crate) fn for_all(data: Handle<OpArray>, zend: OpArraySlot) -> Self {
+        Self {
+            data,
+            zend,
+            trait_origin: None,
+        }
+    }
+
     /// The code of a trait method copied into the class `scope_lc` names
     /// (`zend_add_trait_method`).
     #[must_use]
-    pub(crate) fn trait_copy(origin: &Rc<Code>, scope_lc: &ZStr) -> Rc<Self> {
+    pub(crate) fn trait_copy(origin: &Handle<Code>, scope_lc: &ZStr) -> Handle<Self> {
         let root = origin
             .trait_origin
             .as_ref()
@@ -303,7 +307,7 @@ impl Code {
     /// method and its copies).
     #[must_use]
     pub(crate) fn same_ops(&self, other: &Code) -> bool {
-        Rc::ptr_eq(&self.data, &other.data)
+        Handle::ptr_eq(&self.data, &other.data)
     }
 
     /// The op array on C's ops of the function `owner` whose code this is:
@@ -335,28 +339,9 @@ impl Code {
         self.zend.get()
     }
 
-    /// Marks the code's function as holding something between calls since
-    /// request `request`; whether that request had not marked it yet.
-    #[inline(always)]
-    #[allow(clippy::inline_always)]
-    pub(crate) fn mark_used(&self, request: u64) -> bool {
-        if self.used.get() == request {
-            return false;
-        }
-        self.used.set(request);
-        true
-    }
-
-    /// Whether the code's function may hold something between calls.
-    #[inline]
-    pub(crate) fn was_used(&self) -> bool {
-        self.used.get() != 0
-    }
-
-    /// The code's function holds nothing any more.
-    #[inline]
-    pub(crate) fn clear_mark(&self) {
-        self.used.set(0);
+    /// Whether it is a trait method's copy.
+    pub(crate) fn is_trait_copy(&self) -> bool {
+        self.trait_origin.is_some()
     }
 
     /// Whether the code has its op array on C's ops.
@@ -371,22 +356,9 @@ impl Code {
         self.zend.get()
     }
 
-    /// Clears the run-time caches so the code carries no request state.
-    pub fn clear_runtime_caches(&self) {
-        self.clear_caches(false);
-    }
-
-    /// [`Code::clear_runtime_caches`].
-    pub(crate) fn clear_caches(&self, keep_marked: bool) {
-        self.data.clear_runtime_caches();
-        if self.was_used() && !keep_marked {
-            self.clear_mark();
-        }
-    }
-
     /// The compiled metadata to change, while nothing else holds it.
     pub fn data_mut(&mut self) -> Option<&mut OpArray> {
-        Rc::get_mut(&mut self.data)
+        Handle::get_mut(&mut self.data)
     }
 }
 
@@ -404,7 +376,7 @@ impl std::ops::Deref for Code {
 #[derive(Debug, Default)]
 pub struct OpArray {
     /// Names of compiled variables.
-    pub cv_names: Vec<ZStr>,
+    pub cv_names: Few<ZStr>,
     /// Number of `static` variables.
     pub num_statics: u32,
     /// The `static` variable declarations, indexed by slot.
@@ -415,9 +387,10 @@ pub struct OpArray {
     pub strict_types: bool,
     /// The functions, closures, classes and constant attributes declared by
     /// this code (`dynamic_func_defs`).
-    pub decls: Rc<DeclTable>,
-    /// [`OpArray::cv_named`]'s index of `cv_names`.
-    pub(crate) cv_index: std::cell::OnceCell<Box<rustc_hash::FxHashMap<ZStr, u32>>>,
+    pub decls: Handle<DeclTable>,
+    /// [`OpArray::cv_named`]'s index of `cv_names`. (`None` in one that all
+    /// processes read: each has its own.)
+    pub(crate) cv_index: std::cell::OnceCell<Option<Box<rustc_hash::FxHashMap<ZStr, u32>>>>,
 }
 
 impl OpArray {
@@ -431,21 +404,24 @@ impl OpArray {
                 .position(|n| n.as_bytes() == name)
                 .and_then(|i| u32::try_from(i).ok());
         }
-        self.cv_index
-            .get_or_init(|| {
-                php_memlimit::persistent(|| {
-                    let mut m = rustc_hash::FxHashMap::default();
-                    m.reserve(self.cv_names.len());
-                    for (i, n) in self.cv_names.iter().enumerate() {
-                        if let Ok(i) = u32::try_from(i) {
-                            m.entry(n.clone()).or_insert(i);
-                        }
-                    }
-                    Box::new(m)
-                })
-            })
-            .get(name)
-            .copied()
+        let index = self
+            .cv_index
+            .get_or_init(|| Some(php_memlimit::persistent(|| Box::new(self.names()))));
+        match index {
+            Some(names) => names.get(name).copied(),
+            None => crate::bytecode_cache::for_all::cv_named(self, name),
+        }
+    }
+
+    /// The place of each compiled variable by its name (its first, should a
+    /// name repeat).
+    pub(crate) fn names(&self) -> rustc_hash::FxHashMap<ZStr, u32> {
+        let mut names = rustc_hash::FxHashMap::default();
+        names.reserve(self.cv_names.len());
+        for (name, at) in self.cv_names.iter().zip(0..) {
+            names.entry(name.clone()).or_insert(at);
+        }
+        names
     }
 
     /// [`OpArray::cv_named`] for a name held as a [`ZStr`].
@@ -458,7 +434,7 @@ impl OpArray {
                 .position(|n| n == name)
                 .and_then(|i| u32::try_from(i).ok());
         }
-        if let Some(index) = self.cv_index.get() {
+        if let Some(Some(index)) = self.cv_index.get() {
             return index.get(name).copied();
         }
         self.cv_named(name.as_bytes())
@@ -470,29 +446,67 @@ impl OpArray {
     }
 }
 
+/// A list that gets its elements once, with [`fill`](Self::fill), and is
+/// empty until then: a table read back is named before its functions are
+/// read. (One word, and looking at it writes nothing.)
+#[derive(Debug)]
+pub struct Filled<T>(std::cell::OnceCell<Few<T>>);
+
+impl<T> Default for Filled<T> {
+    fn default() -> Self {
+        Filled(std::cell::OnceCell::new())
+    }
+}
+
+impl<T> Filled<T> {
+    /// Gives the list its elements.
+    ///
+    /// # Panics
+    /// When it has some.
+    pub fn fill(&self, elements: Vec<T>) {
+        self.set(elements.into());
+    }
+
+    /// [`Self::fill`] with a list that is made already.
+    pub(crate) fn set(&self, elements: Few<T>) {
+        if !elements.is_empty() {
+            assert!(self.0.set(elements).is_ok(), "a list filled twice");
+        }
+    }
+}
+
+impl<T> std::ops::Deref for Filled<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        self.0.get().map_or(&[], |list| list)
+    }
+}
+
+const _: () = assert!(size_of::<DeclTable>() == 5 * size_of::<usize>());
+
 /// Declarations belonging to an op array (functions, closures, classes,
 /// constant attributes).
 #[derive(Debug, Default)]
 pub struct DeclTable {
     /// User functions (named and closures, by index).
-    pub functions: RefCell<Vec<Rc<crate::func::UserFunction>>>,
+    pub functions: Filled<crate::func::Fun>,
     /// Class declarations.
-    pub classes: RefCell<Vec<Rc<crate::class::ClassDecl>>>,
+    pub classes: Filled<Rc<crate::class::ClassDecl>>,
     /// Attributes of `const` statements (PHP 8.5): one list a statement
     /// with attributes, in the file's order.
-    pub const_attributes: RefCell<Vec<Rc<Vec<crate::class::AttributeInfo>>>>,
+    pub const_attributes: Filled<Rc<Vec<crate::class::AttributeInfo>>>,
     /// The closures' source offsets: each closure's start byte and its
     /// index in `functions` (a file's table).
-    pub closure_starts: RefCell<Vec<(u32, u32)>>,
+    pub closure_starts: Filled<(u32, u32)>,
     /// The anonymous classes' source offsets: each one's start byte and its
     /// index in `classes`.
-    pub anon_class_starts: RefCell<Vec<(u32, u32)>>,
+    pub anon_class_starts: Filled<(u32, u32)>,
 }
 
 impl Drop for DeclTable {
     /// A kept link of a class declared here may be of no script any more.
     fn drop(&mut self) {
-        if !self.classes.get_mut().is_empty() {
+        if !self.classes.is_empty() {
             crate::classlink::note_decls_gone();
         }
     }
@@ -509,7 +523,7 @@ impl DeclTable {
     #[must_use]
     pub fn const_attributes_at(&self, offset: u32) -> Option<Rc<Vec<crate::class::AttributeInfo>>> {
         let mut first = 0usize;
-        for list in self.const_attributes.borrow().iter() {
+        for list in self.const_attributes.iter() {
             if first == offset as usize {
                 return Some(Rc::clone(list));
             }

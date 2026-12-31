@@ -5,19 +5,19 @@
 
 use crate::builtins::classbuilder::ClassBuilder;
 use crate::class::{cflags, Class, InternalKind};
-use crate::func::{flags, Args, Builtin, Func, UserFunction};
+use crate::func::{flags, Args, Builtin, Fun, Func, UserFunction, WeakFun};
 use crate::object;
 use crate::opcode::ParamInfo;
 use crate::vm::{FrameKind, PendingCall, PlainClosure, Vm, VmResult};
 use php_runtime::{ArrayKey, HashTable, Obj, PhpRef, Value, ZArray, ZStr};
 use php_runtime::{Kind, Owned};
 use std::cell::RefCell;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 thread_local! {
     /// The functions whose statics hold the closure
     /// [`Vm::zend_make_cached_closure`] made for them in this request.
-    static CACHED_CLOSURES: RefCell<Vec<Weak<UserFunction>>> = const { RefCell::new(Vec::new()) };
+    static CACHED_CLOSURES: RefCell<Vec<WeakFun>> = const { RefCell::new(Vec::new()) };
 }
 
 /// A closure `Closure::call` keeps between two calls
@@ -98,8 +98,8 @@ pub(crate) fn drop_cached_closures() {
             std::mem::take(&mut *c)
         }
     });
-    for f in cached.iter().filter_map(Weak::upgrade) {
-        let st = f.statics.take();
+    for f in cached.iter().filter_map(WeakFun::upgrade) {
+        let st = f.statics().take();
         drop(st);
     }
 }
@@ -264,7 +264,7 @@ pub(crate) fn closure_call_is_own(o: &Obj, this: Option<&Obj>, scope: Option<&Rc
 /// protocol's).
 /// Zero-clone fast-path resolver for plain closures (`zend_call_known_function`
 /// in `array_map`/`array_filter`/`array_reduce`/`array_find*`): returns
-/// `(oa_ptr, this_word, has_this)` without cloning `Rc<UserFunction>`, `Obj`,
+/// `(oa_ptr, this_word, has_this)` without cloning `Fun`, `Obj`,
 /// or `Rc<Class>` when `o` is a real closure whose op array takes no by-ref
 /// args and has a plain call shape.
 ///
@@ -665,7 +665,7 @@ impl Vm {
     #[inline(never)]
     pub(crate) fn zend_new_closure(
         &mut self,
-        f: Rc<UserFunction>,
+        f: Fun,
         this: Option<Obj>,
         scope: Option<Rc<Class>>,
         called: Option<Rc<Class>>,
@@ -694,14 +694,14 @@ impl Vm {
             let this = std::mem::transmute::<Option<Obj>, *mut ()>(this);
             let scope = std::mem::transmute::<Option<Rc<Class>>, *mut ()>(scope);
             let called = std::mem::transmute::<Option<Rc<Class>>, *mut ()>(called);
-            let f = Rc::into_raw(f);
+            let f = Fun::into_raw(f);
             object::new_native_object_from(cls, true, || ClosureData {
                 vars,
                 statics,
                 this: std::mem::transmute::<*mut (), Option<Obj>>(this),
                 scope: std::mem::transmute::<*mut (), Option<Rc<Class>>>(scope),
                 called: std::mem::transmute::<*mut (), Option<Rc<Class>>>(called),
-                func: Func::User(Rc::from_raw(f)),
+                func: Func::User(Fun::from_raw(f)),
                 fake: false,
                 from_callable: false,
                 magic_name: None,
@@ -737,7 +737,7 @@ impl Vm {
     #[inline(never)]
     pub(crate) fn zend_make_cached_closure(
         &mut self,
-        f: Rc<UserFunction>,
+        f: Fun,
         this: Option<Obj>,
         scope: Option<Rc<Class>>,
         called: Option<Rc<Class>>,
@@ -746,7 +746,7 @@ impl Vm {
             return self.zend_new_closure(f, this, scope, called);
         }
         // (Read in place: a handle is taken of the closure handed out only.)
-        if let Some(Some(r)) = f.statics.borrow().first() {
+        if let Some(Some(r)) = f.statics().borrow().first() {
             if let Some(Kind::Object(o)) = r.try_borrow().as_deref().map(Value::kind) {
                 // SAFETY: a class is read of the state, nothing runs.
                 let d = unsafe { object::internal_peek::<ClosureData>(o) };
@@ -755,12 +755,12 @@ impl Vm {
                 }
             }
         }
-        let o = self.zend_new_closure(Rc::clone(&f), this, scope, called);
-        f.code.mark_used(self.request_id);
-        let mut st = f.statics.borrow_mut();
+        let o = self.zend_new_closure(crate::func::Fun::clone(&f), this, scope, called);
+        f.mark_used(self.request_id);
+        let mut st = f.statics().borrow_mut();
         if st.is_empty() {
             st.push(Some(PhpRef::new(Value::Object(o.clone()))));
-            CACHED_CLOSURES.with(|c| c.borrow_mut().push(Rc::downgrade(&f)));
+            CACHED_CLOSURES.with(|c| c.borrow_mut().push(crate::func::Fun::downgrade(&f)));
         }
         drop(st);
         o
@@ -776,7 +776,7 @@ impl Vm {
     /// variables are bound next ([`Vm::zend_closure_bind_var`]).
     pub(crate) fn zend_create_partial_closure(
         &mut self,
-        f: &Rc<UserFunction>,
+        f: &Fun,
         scope: Option<Rc<Class>>,
         called: Option<Rc<Class>>,
         this: Option<Obj>,
@@ -1028,7 +1028,7 @@ impl Vm {
                 return None;
             }
             Some(PlainClosure {
-                uf: Rc::clone(uf),
+                uf: crate::func::Fun::clone(uf),
                 this: d.this.clone(),
                 scope: d.scope.clone(),
                 called: d.called.clone(),
@@ -1107,7 +1107,7 @@ impl Vm {
         let Func::User(uf) = &data.func else {
             return None;
         };
-        let (func, class) = (Rc::as_ptr(uf), Rc::as_ptr(cls));
+        let (func, class) = (crate::func::Fun::as_ptr(uf), Rc::as_ptr(cls));
         let tmp = match take_call_copy(func, class) {
             Some(kept) => kept,
             None => self.closure_call_copy(uf, data, cls)?,
@@ -1187,12 +1187,7 @@ impl Vm {
     /// lets an object be bound to.
     #[cold]
     #[inline(never)]
-    fn closure_call_copy(
-        &mut self,
-        uf: &Rc<UserFunction>,
-        d: &ClosureData,
-        cls: &Rc<Class>,
-    ) -> Option<Obj> {
+    fn closure_call_copy(&mut self, uf: &Fun, d: &ClosureData, cls: &Rc<Class>) -> Option<Obj> {
         if uf.call_shape() <= crate::func::CallShape::NOT_PLAIN
             || uf.flags & (flags::DEPRECATED | flags::STATIC) != 0
             || uf.hook_prop.is_some()
@@ -1784,7 +1779,7 @@ fn closure_debug_table(d: &ClosureData) -> HashTable {
         let names = static_var_names(u);
         if !names.is_empty() {
             let store = d.statics.as_ref().map(|s| s.borrow());
-            let fstore = u.statics.borrow();
+            let fstore = u.statics().borrow();
             let slots: &[Option<PhpRef>] = if d.fake {
                 &fstore
             } else {

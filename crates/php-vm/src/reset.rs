@@ -4,21 +4,21 @@
 //! without rebuilding the VM (for persistent worker SAPIs such as `mod_php`).
 
 use crate::class::{cflags, Class, ClassConst, ClassUpdate, ConstExpr, StaticProp, StaticState};
-use crate::func::{Func, UserFunction};
+use crate::func::{Fun, Func};
 use crate::vm::{Throw, Vm};
 use php_runtime::array::DeepRelease;
 use php_runtime::{Value, ZStr};
 use std::cell::RefCell;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 thread_local! {
     /// The function table the last full pass of [`Vm::request_reset`] on
     /// this thread left: its VM (by the VM's own `empty_code`, which the
     /// `Weak` keeps from being reused by another VM) and its length.
-    static CLEAN_FUNCTIONS: RefCell<Option<(Weak<crate::opcode::Code>, usize)>> =
+    static CLEAN_FUNCTIONS: RefCell<Option<(crate::func::WeakHandle<crate::opcode::Code>, usize)>> =
         const { RefCell::new(None) };
     /// The same for the class table: what the last full pass left.
-    static CLEAN_CLASSES: RefCell<Option<(Weak<crate::opcode::Code>, usize, usize)>> =
+    static CLEAN_CLASSES: RefCell<Option<(crate::func::WeakHandle<crate::opcode::Code>, usize, usize)>> =
         const { RefCell::new(None) };
 }
 
@@ -56,7 +56,7 @@ type StaticSlot = (Rc<RefCell<Value>>, Rc<StaticState>);
 /// is no request's memory (`memory_get_usage()`).
 #[derive(Debug, Default)]
 pub(crate) struct Written {
-    functions: RefCell<Vec<Rc<UserFunction>>>,
+    functions: RefCell<Vec<Fun>>,
     statics: RefCell<Vec<StaticSlot>>,
     consts: RefCell<Vec<Rc<ClassConst>>>,
     classes: RefCell<Vec<Rc<Class>>>,
@@ -89,9 +89,9 @@ impl Written {
         *list.borrow_mut() = entries;
     }
 
-    /// `f` was given a static variable to hold (`Code::mark_used` says once
+    /// `f` was given a static variable to hold (`UserFunction::mark_used` says once
     /// a request).
-    pub(crate) fn note_function(&self, f: Rc<UserFunction>) {
+    pub(crate) fn note_function(&self, f: Fun) {
         Self::add(&self.functions, f);
     }
 
@@ -120,8 +120,8 @@ impl Written {
     fn clear_functions(&self) {
         let mut old = DeepRelease::new();
         Self::take_each(&self.functions, |f| {
-            f.code.clear_mark();
-            let held = f.statics.take();
+            f.clear_mark();
+            let held = f.statics().take();
             for r in held.into_iter().flatten() {
                 old.push(Value::Reference(r));
             }
@@ -206,7 +206,7 @@ impl Vm {
     fn classes_clean(&self) -> bool {
         CLEAN_CLASSES.with(|c| {
             c.borrow().as_ref().is_some_and(|(vm, len, _)| {
-                std::ptr::eq(vm.as_ptr(), Rc::as_ptr(&self.empty_code))
+                std::ptr::eq(vm.as_ptr(), crate::func::Handle::as_ptr(&self.empty_code))
                     && *len == self.classes.len()
             })
         })
@@ -217,7 +217,8 @@ impl Vm {
     fn clean_class_lens(&self) -> Option<(usize, usize)> {
         CLEAN_CLASSES.with(|c| {
             c.borrow().as_ref().and_then(|(vm, len, order)| {
-                std::ptr::eq(vm.as_ptr(), Rc::as_ptr(&self.empty_code)).then_some((*len, *order))
+                std::ptr::eq(vm.as_ptr(), crate::func::Handle::as_ptr(&self.empty_code))
+                    .then_some((*len, *order))
             })
         })
     }
@@ -227,7 +228,8 @@ impl Vm {
     fn clean_functions_len(&self) -> Option<usize> {
         CLEAN_FUNCTIONS.with(|c| {
             c.borrow().as_ref().and_then(|(vm, len)| {
-                std::ptr::eq(vm.as_ptr(), Rc::as_ptr(&self.empty_code)).then_some(*len)
+                std::ptr::eq(vm.as_ptr(), crate::func::Handle::as_ptr(&self.empty_code))
+                    .then_some(*len)
             })
         })
     }
@@ -352,10 +354,13 @@ impl Vm {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
         };
-        let fn_stamp = (Rc::downgrade(&self.empty_code), self.functions.len());
+        let fn_stamp = (
+            crate::func::Handle::downgrade(&self.empty_code),
+            self.functions.len(),
+        );
         CLEAN_FUNCTIONS.with(|c| *c.borrow_mut() = Some(fn_stamp));
         let cls_stamp = (
-            Rc::downgrade(&self.empty_code),
+            crate::func::Handle::downgrade(&self.empty_code),
             self.classes.len(),
             self.class_order.len(),
         );
@@ -514,7 +519,10 @@ impl Vm {
         if clean != self.functions.len() {
             self.forget_functions(clean);
             crate::func::bump_func_table_version();
-            let stamp = (Rc::downgrade(&self.empty_code), self.functions.len());
+            let stamp = (
+                crate::func::Handle::downgrade(&self.empty_code),
+                self.functions.len(),
+            );
             CLEAN_FUNCTIONS.with(|c| *c.borrow_mut() = Some(stamp));
         }
 
@@ -563,7 +571,11 @@ impl Vm {
             if internal_alias_dropped {
                 self.internal_class_gen += 1;
             }
-            let stamp = (Rc::downgrade(&self.empty_code), self.classes.len(), 0);
+            let stamp = (
+                crate::func::Handle::downgrade(&self.empty_code),
+                self.classes.len(),
+                0,
+            );
             CLEAN_CLASSES.with(|c| *c.borrow_mut() = Some(stamp));
         }
         // Then the internal classes' static properties go back to their
@@ -1269,9 +1281,9 @@ echo substr($c, strrpos($c, '$')), ",";
         let Some(crate::func::Func::User(f)) = vm.functions.get(&ZStr::from("f")).cloned() else {
             panic!("f is declared");
         };
-        assert!(!f.statics.borrow().is_empty());
+        assert!(!f.statics().borrow().is_empty());
         drop(vm);
-        assert!(f.statics.borrow().is_empty() && !f.code.was_used());
+        assert!(f.statics().borrow().is_empty() && !f.was_used());
     }
 
     /// The static variables of a method start over with each request, and

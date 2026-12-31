@@ -3,7 +3,7 @@
 //! Classes: compiled declarations and linked runtime class entries.
 
 use crate::few::Few;
-use crate::func::{Func, Method, UserFunction};
+use crate::func::{Fun, Func, Method};
 pub use crate::name_map::{NameMap, NameQuery};
 use crate::opcode::Code;
 pub use crate::resetcell::ResetCell;
@@ -157,7 +157,7 @@ pub enum ConstExpr {
     /// Already a value.
     Value(Value),
     /// Code computing the value (ends with `Return`).
-    Code(Rc<Code>),
+    Code(crate::func::Handle<Code>),
     /// An internal class constant's value, computed when the constant is
     /// first read, as a `CONSTANT_AST` value is by
     /// `zend_update_class_constant`: a value only a library can give (say
@@ -215,9 +215,9 @@ pub enum OwnConstant {
 #[derive(Clone, Debug, Default)]
 pub struct PropHooks {
     /// The `get` hook.
-    pub get: Option<Rc<UserFunction>>,
+    pub get: Option<Fun>,
     /// The `set` hook.
-    pub set: Option<Rc<UserFunction>>,
+    pub set: Option<Fun>,
     /// `final` flags of the hooks (get, set).
     pub final_get: bool,
     /// `final` on the set hook.
@@ -262,7 +262,7 @@ pub struct MethodDecl {
     /// fresh lower-case copy per method and request, hashed again).
     pub lc_name: ZStr,
     /// The compiled function.
-    pub func: Rc<UserFunction>,
+    pub func: Fun,
     /// Flags.
     pub flags: u32,
 }

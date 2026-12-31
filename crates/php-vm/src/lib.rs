@@ -51,6 +51,7 @@ mod exec;
 pub mod ext;
 pub mod few;
 mod fiber;
+mod fun;
 pub mod func;
 pub mod gc;
 mod generator;
@@ -555,6 +556,7 @@ impl Vm {
         self.classes.epoch = self.cache_epoch;
         // (What the run-time caches keep of earlier requests.)
         self.kept_caches.activate(self.internal_fn_gen);
+        self.forget_functions_of_gone_units();
         self.request_time = current_epoch_secs();
         // `PG(connection_status) = PHP_CONNECTION_NORMAL`.
         php_sapi::connection::request_startup();

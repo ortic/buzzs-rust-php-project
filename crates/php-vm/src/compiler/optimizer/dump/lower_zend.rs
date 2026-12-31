@@ -12,7 +12,7 @@
 use super::model::{StackOf, ZLine, Z};
 use crate::class::ClassDecl;
 use crate::compiler::{FunctionInfo, FunctionTable};
-use crate::func::UserFunction;
+use crate::func::{Fun, UserFunction};
 use crate::types::TypeDecl;
 use crate::zend_execute::{OpArray as ZendOpArray, FLF_FUNCTIONS};
 use crate::zend_op::{
@@ -44,7 +44,7 @@ pub(crate) struct Resolver<'a> {
     pub table: &'a dyn FunctionTable,
     /// The script's function table (unconditional top-level functions), by
     /// lower-case name, with their index among the dumped op arrays.
-    pub functions: HashMap<Vec<u8>, (usize, Rc<UserFunction>)>,
+    pub functions: HashMap<Vec<u8>, (usize, Fun)>,
     /// The script's top-level classes by lower-case name, with the dumped
     /// index of each method by lower-case method name.
     pub classes: HashMap<Vec<u8>, (Rc<ClassDecl>, HashMap<Vec<u8>, usize>)>,
@@ -61,7 +61,7 @@ pub(crate) struct Resolver<'a> {
     /// (conditional declarations): which one a name means is unknown.
     pub ambiguous: Vec<Vec<u8>>,
     /// The dumped op arrays' functions, by dumped index.
-    pub funcs: Vec<Rc<UserFunction>>,
+    pub funcs: Vec<Fun>,
     /// The return type `zend_ssa_inference` gave each op array analysed so
     /// far (`func_info->return_info`), by dumped index: what a call to it
     /// from an op array analysed later returns (`zend_get_func_info`; the
@@ -484,7 +484,6 @@ pub(crate) fn early_bound_classes_zend(main: &UserFunction) -> Vec<Vec<u8>> {
             .code
             .decls
             .classes
-            .borrow()
             .get(o.extended_value as usize)
             .cloned()
         else {
@@ -755,7 +754,6 @@ impl<'a> LowerZend<'a> {
                 .code
                 .decls
                 .classes
-                .borrow()
                 .get(o.extended_value as usize)
                 .cloned()
             {
@@ -1178,7 +1176,6 @@ impl<'a> LowerZend<'a> {
                     .code
                     .decls
                     .classes
-                    .borrow()
                     .get(o.extended_value as usize)
                     .cloned()
                 {

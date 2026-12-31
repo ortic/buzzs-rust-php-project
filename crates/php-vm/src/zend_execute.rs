@@ -110,7 +110,7 @@ pub struct OpArray {
     /// `dynamic_func_defs`: the first of `decls`' functions, once the code
     /// made a closure of one (null before): the table is complete before
     /// any code of its file runs, and lives as long as this holds it.
-    pub lambdas: std::cell::Cell<*const std::rc::Rc<crate::func::UserFunction>>,
+    pub lambdas: std::cell::Cell<*const crate::func::Fun>,
     // What compiling, errors, reflection and rarer ops read.
     /// `static_variables_ptr`: the function whose static variables these
     /// are (the store the old ops share), null before it is attached.
@@ -127,7 +127,7 @@ pub struct OpArray {
     pub live_range: Few<crate::zend_opcode::LiveRange>,
     /// The old unit's declarations, whose classes `ZEND_DECLARE_CLASS`
     /// binds.
-    pub decls: Option<std::rc::Rc<crate::opcode::DeclTable>>,
+    pub decls: Option<crate::func::Handle<crate::opcode::DeclTable>>,
     /// `scope`: the lower-case name of a method's class (looked up when
     /// needed: the class is linked after its methods are compiled).
     pub scope_lc: Option<ZStr>,
@@ -165,7 +165,6 @@ impl OpArray {
         let declares = first.opcode == crate::zend_op::op::DECLARE_CLASS
             && self.decls.as_ref().is_some_and(|t| {
                 t.classes
-                    .borrow()
                     .get(first.extended_value as usize)
                     .is_some_and(|c| std::rc::Rc::ptr_eq(c, d))
             });
@@ -11922,8 +11921,8 @@ unsafe fn zend_call_notices(
         // The function: the op array's, or a closure's own copy's
         // (`&closure->func`).
         let func = if !oa.statics_of.is_null() {
-            std::rc::Rc::increment_strong_count(oa.statics_of);
-            crate::func::Func::User(std::rc::Rc::from_raw(oa.statics_of))
+            crate::func::Fun::increment_strong_count(oa.statics_of);
+            crate::func::Func::User(crate::func::Fun::from_raw(oa.statics_of))
         } else if !oa.closure_data.is_null() {
             (*oa.closure_data).func.clone()
         } else {
@@ -11985,8 +11984,8 @@ unsafe fn zend_closure_from_frame(
             if oa.statics_of.is_null() {
                 return None;
             }
-            std::rc::Rc::increment_strong_count(oa.statics_of);
-            Some(Func::User(std::rc::Rc::from_raw(oa.statics_of)))
+            crate::func::Fun::increment_strong_count(oa.statics_of);
+            Some(Func::User(crate::func::Fun::from_raw(oa.statics_of)))
         };
         let pending = match *(*call).func {
             ZEND_USER_FUNCTION => {
@@ -12180,8 +12179,8 @@ unsafe fn pfa_target(vm: &mut Vm, call: *mut ExecuteData) -> Option<crate::pfa::
             if oa.statics_of.is_null() {
                 return None;
             }
-            std::rc::Rc::increment_strong_count(oa.statics_of);
-            Some(Func::User(std::rc::Rc::from_raw(oa.statics_of)))
+            crate::func::Fun::increment_strong_count(oa.statics_of);
+            Some(Func::User(crate::func::Fun::from_raw(oa.statics_of)))
         };
         match *(*call).func {
             ZEND_USER_FUNCTION => {
@@ -15645,12 +15644,11 @@ unsafe fn zend_declare_class_handler(
     unsafe {
         (*ex).opline = opline.cast();
         let oa: &OpArray = &*(*ex).func.cast::<OpArray>();
-        let Some(d) = oa.decls.as_ref().and_then(|t| {
-            t.classes
-                .borrow()
-                .get((*opline).extended_value as usize)
-                .cloned()
-        }) else {
+        let Some(d) = oa
+            .decls
+            .as_ref()
+            .and_then(|t| t.classes.get((*opline).extended_value as usize).cloned())
+        else {
             return Err(vm.throw_error("Error", "class declaration not found"));
         };
         vm.declare_class_stmt(&d)?;
@@ -15684,7 +15682,6 @@ unsafe fn zend_declare_anon_class_handler(
                 .unwrap_or_else(ZStr::empty);
             let Some(d) = oa.decls.as_ref().and_then(|t| {
                 t.classes
-                    .borrow()
                     .iter()
                     .find(|d| d.name.as_bytes() == key.as_bytes())
                     .cloned()
@@ -15941,14 +15938,14 @@ unsafe fn static_store<'o>(
         // Listed for the end of the request, which clears its static
         // variables; a file's own code (it has no name) starts without any
         // at every include (`CompiledUnit::clear_runtime_caches`).
-        if uf.code.mark_used(vm.request_id) && (uf.hook_prop.is_some() || !uf.name.is_empty()) {
+        if uf.mark_used(vm.request_id) && (uf.hook_prop.is_some() || !uf.name.is_empty()) {
             // (A function's address is its `Rc`'s, held by its class, the
             // function table or its unit.)
-            std::rc::Rc::increment_strong_count(oa.statics_of);
+            crate::func::Fun::increment_strong_count(oa.statics_of);
             vm.written
-                .note_function(std::rc::Rc::from_raw(oa.statics_of));
+                .note_function(crate::func::Fun::from_raw(oa.statics_of));
         }
-        Some((&*uf.statics, 0))
+        Some((&**uf.statics(), 0))
     }
 }
 
@@ -16325,7 +16322,7 @@ unsafe fn zend_declare_function_handler(
         let Some(f) = oa
             .decls
             .as_ref()
-            .and_then(|t| t.functions.borrow().get((*opline).op2 as usize).cloned())
+            .and_then(|t| t.functions.get((*opline).op2 as usize).cloned())
         else {
             return Err(vm.throw_error("Error", "function declaration not found"));
         };
@@ -16380,9 +16377,9 @@ unsafe fn zend_declare_lambda_function_handler(
         };
         let scope = frame_scope(vm, ex);
         let o = if (*opline).extended_value == u32::MAX {
-            vm.zend_new_closure(std::rc::Rc::clone(f), this, scope, called)
+            vm.zend_new_closure(crate::func::Fun::clone(f), this, scope, called)
         } else {
-            vm.zend_make_cached_closure(std::rc::Rc::clone(f), this, scope, called)
+            vm.zend_make_cached_closure(crate::func::Fun::clone(f), this, scope, called)
         };
         ptr::write(ex_var(ex, (*opline).result), Value::Object(o));
         next(opline)
@@ -16395,17 +16392,10 @@ unsafe fn zend_declare_lambda_function_handler(
 /// is a closure's copy of it.
 #[cold]
 #[inline(never)]
-fn first_lambda<'a>(
-    vm: &mut Vm,
-    oa: &'a OpArray,
-    idx: usize,
-) -> VmResult<&'a std::rc::Rc<crate::func::UserFunction>> {
-    // SAFETY: the table is written while its file is compiled only, and
-    // lives as long as the op array, which holds it.
-    let found = oa
-        .decls
-        .as_ref()
-        .and_then(|t| unsafe { t.functions.try_borrow_unguarded() }.ok());
+fn first_lambda<'a>(vm: &mut Vm, oa: &'a OpArray, idx: usize) -> VmResult<&'a crate::func::Fun> {
+    // (The table lives as long as the op array, which holds it, and gets its
+    // functions once.)
+    let found = oa.decls.as_ref().map(|t| &t.functions);
     let Some((functions, f)) = found.and_then(|t| Some((t, t.get(idx)?))) else {
         return Err(vm.throw_error("Error", "closure declaration not found"));
     };
@@ -37514,7 +37504,7 @@ fn build_op_array_with_decls(
         let oa = build_op_array_with_decls(f, filename, functions, decls, &inlines)?;
         if collect_inlines && crate::zend_compile::closure_key_index(&lc).is_none() {
             if let Some(decls) = decls {
-                let funcs = decls.functions.borrow();
+                let funcs = &decls.functions;
                 let mut found = None;
                 let mut count = 0usize;
                 for u in funcs.iter() {
@@ -38277,7 +38267,7 @@ pub(crate) fn attach_unit_op_arrays(
     let mut functions = Vec::new();
     let mut oa = build_op_array_with_decls(c, filename, &mut functions, Some(&decls), &[])?;
     oa.decls = Some(decls.clone());
-    oa.statics_of = std::rc::Rc::as_ptr(&unit.main);
+    oa.statics_of = crate::func::Fun::as_ptr(&unit.main);
     for (lc, f) in functions {
         if let Some(idx) = crate::zend_compile::closure_key_index(&lc) {
             attach_closure_body(Some(&decls), idx, f);
@@ -38286,10 +38276,9 @@ pub(crate) fn attach_unit_op_arrays(
         // A body under its name is a top-level declaration's: one nested in
         // a function or a block, by its index above, may have the name too.
         let u = {
-            let all = decls.functions.borrow();
-            let named = |u: &&std::rc::Rc<crate::func::UserFunction>| {
-                u.name.as_bytes().eq_ignore_ascii_case(lc.as_bytes())
-            };
+            let all = &decls.functions;
+            let named =
+                |u: &&crate::func::Fun| u.name.as_bytes().eq_ignore_ascii_case(lc.as_bytes());
             let mut top = unit.hoisted_functions.iter();
             top.find_map(|&i| all.get(i as usize).filter(named))
                 .or_else(|| all.iter().find(named))
@@ -38300,7 +38289,7 @@ pub(crate) fn attach_unit_op_arrays(
             if localize_decls(&mut f, &decls, &u.code.decls).is_none() {
                 continue;
             }
-            f.statics_of = std::rc::Rc::as_ptr(&u);
+            f.statics_of = crate::func::Fun::as_ptr(&u);
             f.fn_flags = u.flags;
             attach_arg_info(&mut f, &u.params, u.return_type.as_ref());
             let _ = u.code.zend.set(f);
@@ -38326,7 +38315,7 @@ pub(crate) fn build_unit_op_array(
     // main function keeps its static variables (cleared with the unit's
     // run-time caches each request).
     if let Some(u) = unit {
-        oa.statics_of = std::rc::Rc::as_ptr(&u.main);
+        oa.statics_of = crate::func::Fun::as_ptr(&u.main);
     }
     // The functions the file declares, compiled again to C's ops: each
     // attached to the declared function (hoisted by the old compiler's
@@ -38342,7 +38331,7 @@ pub(crate) fn build_unit_op_array(
             None => {
                 // Not declared by an old unit (a script compiled to C's ops
                 // alone): declared here, its old op array empty.
-                let u = std::rc::Rc::new(crate::func::UserFunction {
+                let u = crate::func::Fun::new(crate::func::UserFunction {
                     name: f.function_name.clone(),
                     params: crate::few::Few::default(),
                     required: f.required_num_args,
@@ -38353,7 +38342,7 @@ pub(crate) fn build_unit_op_array(
                     line_end: 0,
                     held_by: std::cell::Cell::default(),
                     doc_comment: None,
-                    statics: crate::func::Statics::default(),
+                    own_statics: crate::func::Statics::default(),
                     uses: crate::few::Few::new(),
                     class_name: None,
                     attributes: crate::few::Few::new(),
@@ -38374,7 +38363,7 @@ pub(crate) fn build_unit_op_array(
                 Some(_) => f.decls.clone_from(&decls),
                 None => {}
             }
-            f.statics_of = std::rc::Rc::as_ptr(&u);
+            f.statics_of = crate::func::Fun::as_ptr(&u);
             f.fn_flags = u.flags;
             attach_arg_info(&mut f, &u.params, u.return_type.as_ref());
             let _ = u.code.zend.set(f);
@@ -38393,7 +38382,7 @@ pub(crate) fn build_unit_op_array(
 pub(crate) fn localize_decls(
     oa: &mut OpArray,
     unit: &crate::opcode::DeclTable,
-    own: &std::rc::Rc<crate::opcode::DeclTable>,
+    own: &crate::func::Handle<crate::opcode::DeclTable>,
 ) -> Option<()> {
     // SAFETY: the block's ops, written only through this view, before
     // anything runs them.
@@ -38402,13 +38391,13 @@ pub(crate) fn localize_decls(
     };
     let mut moved = Vec::new();
     {
-        let (uf, of) = (unit.functions.borrow(), own.functions.borrow());
-        let (uc, oc) = (unit.classes.borrow(), own.classes.borrow());
+        let (uf, of) = (&unit.functions, &own.functions);
+        let (uc, oc) = (&unit.classes, &own.classes);
         for (i, o) in ops.iter().enumerate() {
             match o.opcode {
                 op::DECLARE_FUNCTION | op::DECLARE_LAMBDA_FUNCTION => {
                     let f = uf.get(o.op2 as usize)?;
-                    let at = of.iter().position(|g| std::rc::Rc::ptr_eq(g, f))?;
+                    let at = of.iter().position(|g| crate::func::Fun::ptr_eq(g, f))?;
                     moved.push((i, false, u32::try_from(at).ok()?));
                 }
                 op::DECLARE_CLASS => {
@@ -38445,12 +38434,12 @@ pub(crate) fn localize_decls(
 /// file's function `idx`): its parameters' `arg_info`, its name, and its
 /// static variables' store.
 pub(crate) fn attach_closure_body(
-    decls: Option<&std::rc::Rc<crate::opcode::DeclTable>>,
+    decls: Option<&crate::func::Handle<crate::opcode::DeclTable>>,
     idx: u32,
     mut f: Box<OpArray>,
 ) {
     let Some(d) = decls else { return };
-    let Some(u) = d.functions.borrow().get(idx as usize).cloned() else {
+    let Some(u) = d.functions.get(idx as usize).cloned() else {
         return;
     };
     if u.code.zend.is_set() {
@@ -38460,7 +38449,7 @@ pub(crate) fn attach_closure_body(
         return;
     }
     f.function_name = u.name.clone();
-    f.statics_of = std::rc::Rc::as_ptr(&u);
+    f.statics_of = crate::func::Fun::as_ptr(&u);
     f.fn_flags = u.flags;
     attach_arg_info(&mut f, &u.params, u.return_type.as_ref());
     let _ = u.code.zend.set(f);
@@ -38471,7 +38460,7 @@ pub(crate) fn attach_closure_body(
 /// unit may be kept for the next include, and they would be with it. A file
 /// that includes itself has other ones in each run.
 struct FileStatics {
-    main: std::rc::Rc<crate::func::UserFunction>,
+    main: crate::func::Fun,
     /// Those of a run further out.
     outer: Vec<Option<php_runtime::PhpRef>>,
 }
@@ -38488,17 +38477,17 @@ impl FileStatics {
         // SAFETY: the caller's; held from here on, as the file may take its
         // own unit out of the script cache.
         let main = unsafe {
-            std::rc::Rc::increment_strong_count(oa.statics_of);
-            std::rc::Rc::from_raw(oa.statics_of)
+            crate::func::Fun::increment_strong_count(oa.statics_of);
+            crate::func::Fun::from_raw(oa.statics_of)
         };
-        let outer = main.statics.take();
+        let outer = main.statics().take();
         Some(Self { main, outer })
     }
 }
 
 impl Drop for FileStatics {
     fn drop(&mut self) {
-        let own = self.main.statics.replace(std::mem::take(&mut self.outer));
+        let own = self.main.statics().replace(std::mem::take(&mut self.outer));
         // (With nothing borrowed: a destructor may include the file.)
         drop(own);
     }

@@ -16,6 +16,7 @@
 
 pub mod body;
 pub mod codec;
+pub(crate) mod for_all;
 mod graph;
 mod lists;
 
@@ -178,7 +179,7 @@ mod tests {
     use super::*;
     use crate::compiler::optimizer::DEFAULT_OPTIMIZATION_LEVEL;
     use crate::compiler::{compile, CompileOptions};
-    use crate::func::UserFunction;
+    use crate::func::Fun;
     use crate::zend_opcode::Blocks;
     use std::ptr::NonNull;
     use std::rc::Rc;
@@ -333,25 +334,28 @@ mod tests {
         let unit = compile_src(PROGRAM, DEFAULT_OPTIMIZATION_LEVEL);
         let back = decode(&encode(&unit).expect("encode")).expect("decode");
         // The unit's table is the main op array's table.
-        assert!(Rc::ptr_eq(&back.decls, &back.main.code.decls));
+        assert!(crate::func::Handle::ptr_eq(
+            &back.decls,
+            &back.main.code.decls
+        ));
         // A function declared inside `outer` is in `outer`'s table and in
         // the unit's table: both must be the same decoded function.
-        let unit_fns = back.decls.functions.borrow();
+        let unit_fns = &back.decls.functions;
         let outer = unit_fns
             .iter()
             .find(|f| f.name.as_bytes().eq_ignore_ascii_case(b"app\\outer"))
             .expect("outer");
-        let nested = outer.code.decls.functions.borrow();
+        let nested = &outer.code.decls.functions;
         assert!(!nested.is_empty(), "outer declares functions");
         for f in nested.iter() {
             assert!(
-                unit_fns.iter().any(|g| Rc::ptr_eq(f, g)),
+                unit_fns.iter().any(|g| crate::func::Fun::ptr_eq(f, g)),
                 "nested {:?} is not shared with the unit table",
                 String::from_utf8_lossy(f.name.as_bytes())
             );
         }
         // Runtime state starts empty.
-        assert!(back.main.statics.borrow().is_empty());
+        assert!(back.main.statics().borrow().is_empty());
     }
 
     /// `image` as a segment of its own holds it, at the generation 7.
@@ -371,6 +375,9 @@ mod tests {
         let &(_, at, _) = made.iter().find(|m| m.0 == key)?;
         NonNull::new(std::ptr::with_exposed_provenance_mut(at))
     }
+    /// Pages of its own, which nobody can write to once it is made, as with
+    /// `opcache.protect_memory=1`: who does, if only what is there already,
+    /// ends the tests with a SIGSEGV.
     #[allow(clippy::unnecessary_wraps)] // as `Blocks::share` is
     fn share(
         _: i64,
@@ -378,28 +385,62 @@ mod tests {
         len: usize,
         write: &mut dyn FnMut(NonNull<u8>),
     ) -> Option<NonNull<u8>> {
-        let block = Vec::leak(vec![0_u128; len.div_ceil(16)]);
-        let block = NonNull::from(block).cast::<u8>();
+        let len = len.next_multiple_of(PAGE);
+        let layout = std::alloc::Layout::from_size_align(len, PAGE).unwrap();
+        // SAFETY: not empty.
+        let block = NonNull::new(unsafe { std::alloc::alloc_zeroed(layout) }).unwrap();
         write(block);
+        read_only(block, len, true);
         let at = block.as_ptr().expose_provenance();
         MADE.lock().unwrap().push((key, at, len));
         Some(block)
     }
+    /// (Or several.)
+    const PAGE: usize = 1 << 16;
+
+    fn read_only(block: NonNull<u8>, len: usize, is: bool) {
+        #[cfg(unix)]
+        {
+            let write = if is { 0 } else { libc::PROT_WRITE };
+            // SAFETY: a leaked block of whole pages.
+            let r = unsafe { libc::mprotect(block.as_ptr().cast(), len, libc::PROT_READ | write) };
+            assert_eq!(r, 0, "mprotect");
+        }
+        #[cfg(not(unix))]
+        let _ = (block, len, is);
+    }
+
+    /// What a restart does to the blocks of the image at `place`: the memory
+    /// is others'.
+    fn restart(place: body::Place) {
+        let within = place.image.cast::<u8>().addr().get();
+        let within = within..within + place.image.len();
+        for &(key, at, len) in MADE.lock().unwrap().iter() {
+            if within.contains(&key) {
+                let block = NonNull::new(std::ptr::with_exposed_provenance_mut::<u8>(at)).unwrap();
+                read_only(block, len, false);
+                // SAFETY: the leaked block; nothing looks at it from here on.
+                unsafe { block.write_bytes(0xa5, len) };
+            }
+        }
+    }
 
     fn blocks() -> Blocks {
         static NEXT: AtomicU32 = AtomicU32::new(1 << 31);
+        static FUNCTIONS: AtomicU32 = AtomicU32::new(1);
         Blocks {
             find,
             share,
             same: |_| false,
             numbers: |n| Some(NEXT.fetch_add(n, Ordering::Relaxed)),
+            functions: |n| Some(FUNCTIONS.fetch_add(n, Ordering::Relaxed)),
         }
     }
 
     /// The functions of a unit, those of its classes too.
-    fn all_functions(unit: &CompiledUnit) -> Vec<Rc<UserFunction>> {
-        let mut all = unit.decls.functions.borrow().clone();
-        for class in unit.decls.classes.borrow().iter() {
+    fn all_functions(unit: &CompiledUnit) -> Vec<Fun> {
+        let mut all = unit.decls.functions.to_vec();
+        for class in unit.decls.classes.iter() {
             all.extend(class.methods.iter().map(|m| m.func.clone()));
         }
         all
@@ -448,17 +489,125 @@ mod tests {
         // (Not the image's bytes: a string read in place has other flags.)
         let [one, other] = units.each_ref().map(|u| encode(u).expect("encode"));
         assert!(one == other, "the units differ");
-        // A restart gives the memory to others; the units go after that.
-        let within = place.image.cast::<u8>().addr().get();
-        let within = within..within + image.len();
-        for &(key, at, len) in MADE.lock().unwrap().iter() {
-            if within.contains(&key) {
-                let at = std::ptr::with_exposed_provenance_mut::<u8>(at);
-                // SAFETY: the leaked block; nothing looks at it from here on.
-                unsafe { at.write_bytes(0xa5, len) };
-            }
-        }
+        // The units go after a restart.
+        restart(place);
         drop((first, second, units));
+    }
+
+    /// The functions one reader makes are every later one's, nothing writes
+    /// them, and what each thread has of its own of them goes when they do.
+    #[test]
+    #[allow(clippy::too_many_lines)] // a script and what holds for its functions
+    fn functions_are_made_once_for_all_readers() {
+        let source = "<?php namespace N; trait T { function t() { static $n = 0; return ++$n; } }
+        class A { use T;
+            /** a comment that is long enough */
+            function m(self $a, int ...$more): ?static { return $a; }
+            function many() { $a = $b = $c = $d = $e = $f = $g = $h = $i = $the_last_one = 1;
+                return compact('a', 'the_last_one') + [$b, $c, $d, $e, $f, $g, $h, $i]; }
+            #[\\Deprecated] function attribute() {}
+            function names_a_class() { return new class { function inner() { return 1; } }; }
+        }
+        interface I { function nothing(string $of = 'a default'): iterable; }
+        function counts(int $by) { static $n = 0, $list = [], $s = 'a longer string'; return $n += $by; }
+        function not_plain() { static $n = [1, 2]; return $n; }
+        function outer($x) {
+            $f = function () use ($x, &$y) { return fn () => $x . $y; };
+            function declared() { return 'declared'; }
+            return $f;
+        }";
+        let image = encode(&compile_src(source, 0)).expect("encode");
+        let len = image.len();
+        let own = decode(&image).expect("decode");
+        let mut place = placed(image, |g| g == 7);
+        place.blocks = Some(blocks());
+        // SAFETY: the image was leaked, and nothing writes it.
+        let read = || unsafe { decode_in_place(place) }.expect("decode");
+        let units = [read(), read()];
+        let [first, second] = units.each_ref().map(all_functions);
+        let private = all_functions(&own);
+        assert_eq!(first.len(), private.len());
+        for ((f, g), p) in first.iter().zip(&second).zip(&private) {
+            let name = f.name.to_string_lossy();
+            let shared = !matches!(&*name, "attribute" | "names_a_class" | "N\\not_plain");
+            assert_eq!(f.is_for_all(), shared, "{name}");
+            assert_eq!(Fun::ptr_eq(f, g), shared, "{name}");
+            assert!(!p.is_for_all());
+            // The same function in every way.
+            assert_eq!(format!("{:?}", f.params), format!("{:?}", p.params));
+            assert_eq!(format!("{:?}", f.uses), format!("{:?}", p.uses));
+            assert_eq!(
+                format!("{:?}", f.doc_comment),
+                format!("{:?}", p.doc_comment)
+            );
+            assert_eq!(format!("{:?}", f.class_name), format!("{:?}", p.class_name));
+            assert_eq!(f.return_type, p.return_type, "{name}");
+            assert_eq!((f.flags, f.required), (p.flags, p.required), "{name}");
+            assert_eq!((f.line_start, f.line_end), (p.line_start, p.line_end));
+            assert_eq!(f.call_shape(), p.call_shape(), "{name}");
+            assert_eq!(f.has_statics(), p.has_statics(), "{name}");
+            assert_eq!(f.code.decls.functions.len(), p.code.decls.functions.len());
+            assert_eq!(
+                format!("{:?}", f.code.cv_names),
+                format!("{:?}", p.code.cv_names)
+            );
+            for cv in &p.code.cv_names {
+                let (at, there) = (
+                    p.code.cv_named(cv.as_bytes()),
+                    f.code.cv_named(cv.as_bytes()),
+                );
+                assert!(at.is_some() && at == there, "{name}: {cv:?}");
+            }
+            assert_eq!(f.code.cv_named(b"no such variable"), None);
+            // Its own op array, where the table says, with its own variables.
+            assert!(!f.was_used());
+            let (oa, other) = (f.zend_op_array(), p.zend_op_array());
+            assert_eq!(oa.is_some(), other.is_some(), "{name}");
+            if let (Some(oa), Some(other)) = (oa, other) {
+                assert!(std::ptr::eq(oa, f.zend_op_array().unwrap()));
+                assert_eq!(oa.block.ops().len(), other.block.ops().len());
+                assert!(f.mark_used(3) && !f.mark_used(3) && f.was_used());
+                f.clear_mark();
+                f.statics().borrow_mut().push(None);
+                assert_eq!(g.statics().borrow().len(), usize::from(shared));
+                f.clear_statics();
+            }
+            assert!(!f.was_used() && f.statics().borrow().is_empty());
+        }
+        let [one, other] = units.each_ref().map(|u| encode(u).expect("encode"));
+        assert!(one == other, "the units differ");
+        // Another reader has the same functions, and op arrays of its own.
+        let addresses = |unit: &CompiledUnit| {
+            let counts = |f: &&Fun| f.name.as_bytes().ends_with(b"counts");
+            let f = unit.decls.functions.iter().find(counts).expect("counts");
+            let oa = f.zend_op_array().expect("on C's ops");
+            (Fun::as_ptr(f).addr(), std::ptr::from_ref(oa).addr())
+        };
+        let (at, blocks) = (place.image.expose_provenance().get(), place.blocks);
+        let there = std::thread::scope(|s| {
+            let other = s.spawn(move || {
+                let image = std::ptr::with_exposed_provenance_mut::<u8>(at);
+                let image = std::ptr::slice_from_raw_parts_mut(image, len);
+                let place = body::Place {
+                    image: NonNull::new(image).unwrap(),
+                    generation: 7,
+                    is_current: |g| g == 7,
+                    blocks,
+                };
+                // SAFETY: as above.
+                addresses(&unsafe { decode_in_place(place) }.expect("decode"))
+            });
+            other.join().unwrap()
+        });
+        let here = addresses(&units[0]);
+        assert!(there.0 == here.0 && there.1 != here.1);
+        // The units go after a restart.
+        restart(place);
+        assert!(!for_all::sweep(), "the units are there");
+        drop((first, second, units));
+        assert!(for_all::sweep(), "op arrays of units that went");
+        assert!(!for_all::sweep());
+        for_all::give_up();
     }
 
     /// What one reader makes of a function, its ops, literals and constant
@@ -478,7 +627,7 @@ mod tests {
         let read = || {
             // SAFETY: the image was leaked, and nothing writes it.
             let unit = unsafe { decode_in_place(place) }.expect("decode");
-            let f = unit.decls.functions.borrow()[0].clone();
+            let f = unit.decls.functions[0].clone();
             let block = &f.zend_op_array().expect("on C's ops").block;
             assert!(block.is_shared());
             let array = |v: &php_runtime::Value| v.as_array().cloned();
@@ -518,7 +667,7 @@ mod tests {
             place.image = std::ptr::NonNull::from(unsafe { &place.image.as_ref()[4..] });
             // SAFETY: the image was leaked, and nothing writes it.
             let back = unsafe { decode_in_place(place) }.expect("decode");
-            for f in back.decls.functions.borrow().iter() {
+            for f in back.decls.functions.iter() {
                 assert!(
                     format!("{:?}", f.code.zend).starts_with('('),
                     "not read yet"
@@ -526,13 +675,13 @@ mod tests {
             }
             let again = encode(&back).expect("re-encode");
             assert_eq!(image, again, "level {level}: re-encoding differs");
-            for f in back.decls.functions.borrow().iter() {
+            for f in back.decls.functions.iter() {
                 let oa = f.zend_op_array().expect("on C's ops");
                 assert!(
                     std::ptr::eq(oa.arg_info.as_ptr(), f.params.as_ptr()),
                     "one parameter list"
                 );
-                assert!(oa.statics_of.is_null() || oa.statics_of == Rc::as_ptr(f));
+                assert!(oa.statics_of.is_null() || oa.statics_of == Fun::as_ptr(f));
             }
         }
     }
@@ -545,7 +694,7 @@ mod tests {
             let unit = compile_src(PROGRAM, level);
             let Encoded { image, bodies } = encode_in_two(&[0; 4], &unit).expect("encode");
             let image = image.concat();
-            let functions = unit.decls.functions.borrow();
+            let functions = &unit.decls.functions;
             let left = || functions.iter().filter(|f| f.code.zend.is_left()).count();
             assert_eq!(left(), 0);
             let asked = std::ptr::from_ref(functions[0].zend_op_array().expect("on C's ops"));
@@ -565,7 +714,7 @@ mod tests {
                     std::ptr::eq(oa.arg_info.as_ptr(), f.params.as_ptr()),
                     "one parameter list"
                 );
-                assert!(oa.statics_of.is_null() || oa.statics_of == Rc::as_ptr(f));
+                assert!(oa.statics_of.is_null() || oa.statics_of == Fun::as_ptr(f));
             }
             let still = functions[0].zend_op_array().expect("on C's ops");
             assert!(std::ptr::eq(asked, still));
@@ -581,11 +730,8 @@ mod tests {
         let unit = compile_src(src, 0);
         let image = encode(&unit).expect("encode");
         let docs = |u: &CompiledUnit| {
-            let f = u.decls.functions.borrow()[0].doc_comment.clone();
-            let m = u.decls.classes.borrow()[0].methods[0]
-                .func
-                .doc_comment
-                .clone();
+            let f = u.decls.functions[0].doc_comment.clone();
+            let m = u.decls.classes[0].methods[0].func.doc_comment.clone();
             [f.expect("comment"), m.expect("comment")]
         };
         let copied = docs(&decode(&image).expect("decode"));

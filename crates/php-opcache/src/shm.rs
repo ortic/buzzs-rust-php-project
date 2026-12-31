@@ -434,6 +434,9 @@ struct Globals {
     num_blocks: AtomicU32,
     /// The next of [`Shm::numbers`]; a restart does not set it back.
     next_number: AtomicU32,
+    /// The next of [`Shm::function_numbers`]; 1 again once the blocks that
+    /// have the functions are given up.
+    next_function: AtomicU32,
     /// The processes [`Shm::forked`] was told of, or 0.
     children: [AtomicI32; 64],
     /// Counts the changes of what a key leads to ([`Shm::changes`]).
@@ -621,6 +624,18 @@ impl std::fmt::Debug for Locked<'_> {
     }
 }
 
+/// The first of `count` numbers in a row from `numbers`, the next one to give.
+fn in_a_row(numbers: &AtomicU32, count: u32) -> Option<u32> {
+    let next = |at: u32| at.checked_add(count).filter(|&end| end < u32::MAX);
+    let mut at = numbers.load(Ordering::Relaxed);
+    loop {
+        match numbers.compare_exchange_weak(at, next(at)?, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(first) => return Some(first),
+            Err(now) => at = now,
+        }
+    }
+}
+
 impl Shm {
     /// `zend_shared_alloc_startup` and `zend_accel_init_shm`: maps the
     /// segment and sets up the shared globals and the hash table, at
@@ -786,6 +801,7 @@ impl Shm {
                 block_slots,
                 num_blocks: AtomicU32::new(0),
                 next_number: AtomicU32::new(1 << 31),
+                next_function: AtomicU32::new(1),
                 children: [const { AtomicI32::new(0) }; 64],
                 changes: AtomicU64::new(0),
                 preload: AtomicUsize::new(0),
@@ -1797,16 +1813,13 @@ impl Shm {
     /// The first of `count` numbers in a row, from 2^31 on, none of which any
     /// process is ever given again; `None` when they are used up.
     pub fn numbers(&self, count: u32) -> Option<u32> {
-        let next = |at: u32| at.checked_add(count).filter(|&end| end < u32::MAX);
-        let numbers = &self.g().next_number;
-        let mut at = numbers.load(Ordering::Relaxed);
-        loop {
-            match numbers.compare_exchange_weak(at, next(at)?, Ordering::Relaxed, Ordering::Relaxed)
-            {
-                Ok(first) => return Some(first),
-                Err(now) => at = now,
-            }
-        }
+        in_a_row(&self.g().next_number, count)
+    }
+
+    /// The same from 1 on, for the functions in the segment's blocks: none is
+    /// given again as long as these stay.
+    pub fn function_numbers(&self, count: u32) -> Option<u32> {
+        in_a_row(&self.g().next_function, count)
     }
 
     /// Debug builds: nothing may read what a restart gives up, so it is no
@@ -2399,6 +2412,7 @@ impl Shm {
             self.overwrite_payloads(&lock);
             g.payload_top
                 .store(g.payload_keep.load(Ordering::Relaxed), Ordering::Relaxed);
+            g.next_function.store(1, Ordering::Relaxed);
         }
         if g.num_blocks.swap(0, Ordering::Relaxed) != 0 {
             for slot in self.block_slots() {

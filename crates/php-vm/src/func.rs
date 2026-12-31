@@ -4,6 +4,7 @@
 
 use crate::class::Class;
 use crate::few::Few;
+pub use crate::fun::{Fun, Handle, WeakFun, WeakHandle};
 use crate::opcode::Code;
 use crate::opcode::ParamInfo;
 use crate::types::TypeDecl;
@@ -161,11 +162,11 @@ pub struct ClosureUse {
 ///
 /// (In this order: what `new`, making a closure and a closure's first call
 /// ask a function for is on the first cache line of its allocation, after
-/// the counts of the `Rc`, 16 bytes.)
+/// the counts, 8 bytes.)
 #[repr(C)]
 pub struct UserFunction {
     /// The code.
-    pub code: Rc<Code>,
+    pub code: crate::func::Handle<Code>,
     /// Closure `use` variables.
     pub uses: Few<ClosureUse>,
     /// `ZEND_ACC_*` flags (visibility etc. for methods).
@@ -187,8 +188,8 @@ pub struct UserFunction {
     pub return_type: Option<crate::few::One<TypeDecl>>,
     /// Doc comment.
     pub doc_comment: Option<ZStr>,
-    /// Static variables (`static $x`), shared by all calls.
-    pub statics: Statics,
+    /// [`UserFunction::statics`] of a function in this process's memory.
+    pub own_statics: Statics,
     /// Name of the class the function was declared in (methods, closures in
     /// methods), as written.
     pub class_name: Option<ZStr>,
@@ -204,12 +205,11 @@ pub struct UserFunction {
 }
 
 /// The first cache line of a function's allocation, and its size (128 bytes
-/// with an `Rc`'s counts): a worker holds a declaration of every function of
+/// with the counts): a worker holds a declaration of every function of
 /// every script it ran.
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(
-    std::mem::offset_of!(UserFunction, name) <= 64 - 16 && size_of::<UserFunction>() <= 112
-);
+const _: () =
+    assert!(std::mem::offset_of!(UserFunction, name) <= 64 - 8 && size_of::<UserFunction>() <= 120);
 
 /// A list of static variables, by slot.
 pub type StaticList = RefCell<Vec<Option<PhpRef>>>;
@@ -217,28 +217,42 @@ pub type StaticList = RefCell<Vec<Option<PhpRef>>>;
 /// The static variables of a function: most functions have none, so the
 /// list is made when the first is asked for.
 #[derive(Debug, Default)]
-pub struct Statics(OnceCell<Box<StaticList>>);
+pub struct Statics(OnceCell<Box<Marked>>);
+
+#[derive(Debug, Default)]
+struct Marked {
+    list: StaticList,
+    /// The request (`Vm::request_id`) in which the function was given
+    /// something to hold between calls (a static variable bound, a closure
+    /// cached), 0 since that was dropped: the functions without the mark are
+    /// not looked at, nor written, when a request ends or a unit is cleared.
+    used: Cell<u64>,
+}
 
 impl Statics {
     /// Drops them.
     pub fn clear(&self) {
-        if let Some(list) = self.0.get() {
-            list.borrow_mut().clear();
+        if let Some(it) = self.0.get() {
+            it.list.borrow_mut().clear();
         }
     }
 
     /// Takes them out.
     pub fn take(&self) -> Vec<Option<PhpRef>> {
-        self.0.get().map_or_else(Vec::new, |list| list.take())
+        self.0.get().map_or_else(Vec::new, |it| it.list.take())
+    }
+
+    fn made(&self) -> &Marked {
+        // (It stays with the function, past the request.)
+        self.0
+            .get_or_init(|| php_memlimit::persistent(Box::default))
     }
 }
 
 impl std::ops::Deref for Statics {
     type Target = StaticList;
     fn deref(&self) -> &StaticList {
-        // (It stays with the function, past the request.)
-        self.0
-            .get_or_init(|| php_memlimit::persistent(Box::default))
+        &self.made().list
     }
 }
 
@@ -261,16 +275,28 @@ pub struct CallShape {
     /// [`UserFunction::use_cv`]: the compiled variable of the first of the
     /// `uses`, plus one; 0 when not worked out.
     first_use: Cell<u16>,
-    /// [`UserFunction::zend_op_array`]'s address, once there is one: the
-    /// code keeps it as long as it lives. (In halves, for the function's
-    /// flags to fit in front of it.)
-    op_array: Cell<AddressHalves>,
+    /// Where [`UserFunction::zend_op_array`] is noted, once there is one:
+    /// the code keeps it as long as it lives.
+    number: crate::fun::Number,
 }
 
-/// An address that is aligned as a `u32`.
-type AddressHalves = [u32; size_of::<usize>() / size_of::<u32>()];
-
 impl CallShape {
+    /// That of `f` for a copy all processes read, which nobody writes.
+    pub(crate) fn for_all(f: &UserFunction, number: u32) -> Self {
+        let (kind, statics) = (f.call_shape(), f.has_statics());
+        let _ = f.use_cv(0);
+        CallShape {
+            kind: Cell::new(kind),
+            statics: Cell::new(if statics {
+                Self::STATICS
+            } else {
+                Self::NO_STATICS
+            }),
+            first_use: f.call_shape.first_use.clone(),
+            number: crate::fun::Number::of_all(number),
+        }
+    }
+
     /// Not worked out yet.
     const UNKNOWN: u8 = 0;
     /// Deprecated, `#[\NoDiscard]`, body-less or a generator, with static
@@ -298,27 +324,83 @@ impl UserFunction {
     /// from the trait's when first asked: `Code::zend_op_array_of`).
     #[inline]
     pub(crate) fn zend_op_array(&self) -> Option<&crate::zend_execute::OpArray> {
-        // SAFETY: a word of the same size.
-        let at =
-            unsafe { std::mem::transmute::<AddressHalves, usize>(self.call_shape.op_array.get()) };
         // SAFETY: null, or the op array `first_op_array` found in this
         // function's code: a box in a cell that is set once, so it stays
         // where it is as long as the code, which the function holds.
-        match unsafe { (at as *const crate::zend_execute::OpArray).as_ref() } {
+        match unsafe { self.call_shape.number.own().as_ref() } {
             Some(oa) => Some(oa),
             None => self.first_op_array(),
+        }
+    }
+
+    /// Its place in the thread's table.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // an address
+    pub(crate) fn number(&self) -> &crate::fun::Number {
+        &self.call_shape.number
+    }
+
+    /// Whether it lies in the script cache's segment, for all processes:
+    /// nothing in it is ever written.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // a load and a comparison
+    pub(crate) fn is_for_all(&self) -> bool {
+        self.number().is_for_all()
+    }
+
+    /// Static variables (`static $x`), shared by all calls.
+    #[inline]
+    pub fn statics(&self) -> &Statics {
+        if self.is_for_all() {
+            return crate::bytecode_cache::for_all::statics(self);
+        }
+        &self.own_statics
+    }
+
+    /// [`Self::statics`], if there can be any: a function all processes read
+    /// may not have been asked for its own yet.
+    #[inline]
+    fn statics_made(&self) -> Option<&Statics> {
+        if self.is_for_all() {
+            return crate::bytecode_cache::for_all::statics_made(self);
+        }
+        Some(&self.own_statics)
+    }
+
+    /// Drops the static variables.
+    pub(crate) fn clear_statics(&self) {
+        if let Some(statics) = self.statics_made() {
+            statics.clear();
+        }
+    }
+
+    /// Marks the function as holding something between calls since request
+    /// `request`; whether that request had not marked it yet.
+    pub(crate) fn mark_used(&self, request: u64) -> bool {
+        self.statics().made().used.replace(request) != request
+    }
+
+    /// Whether the function may hold something between calls.
+    pub(crate) fn was_used(&self) -> bool {
+        let made = self.statics_made().and_then(|s| s.0.get());
+        made.is_some_and(|m| m.used.get() != 0)
+    }
+
+    /// The function holds nothing any more.
+    pub(crate) fn clear_mark(&self) {
+        if let Some(made) = self.statics_made().and_then(|s| s.0.get()) {
+            made.used.set(0);
         }
     }
 
     /// [`Self::zend_op_array`] until there is one.
     #[inline(never)]
     fn first_op_array(&self) -> Option<&crate::zend_execute::OpArray> {
+        if self.is_for_all() {
+            return crate::bytecode_cache::for_all::op_array(self);
+        }
         let oa = self.code.zend_op_array_of(std::ptr::from_ref(self))?;
-        let at = std::ptr::from_ref(oa) as usize;
-        // SAFETY: as in `zend_op_array`.
-        self.call_shape
-            .op_array
-            .set(unsafe { std::mem::transmute::<usize, AddressHalves>(at) });
+        self.call_shape.number.note(oa);
         Some(oa)
     }
 
@@ -1296,7 +1378,7 @@ impl fmt::Debug for Builtin {
 #[derive(Clone, Debug)]
 pub enum Func {
     /// User code.
-    User(Rc<UserFunction>),
+    User(Fun),
     /// Rust code.
     Builtin(Rc<Builtin>),
 }
@@ -1396,7 +1478,7 @@ impl Func {
     /// Identity comparison.
     pub fn ptr_eq(a: &Func, b: &Func) -> bool {
         match (a, b) {
-            (Func::User(x), Func::User(y)) => Rc::ptr_eq(x, y),
+            (Func::User(x), Func::User(y)) => crate::func::Fun::ptr_eq(x, y),
             (Func::Builtin(x), Func::Builtin(y)) => Rc::ptr_eq(x, y),
             _ => false,
         }

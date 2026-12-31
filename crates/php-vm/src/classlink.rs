@@ -9,7 +9,7 @@ use crate::class::{
     InternalKind, Magic, NameMap, PropInfo, StaticProp, TraitRule,
 };
 use crate::class_table::KEPT_NUMBERS;
-use crate::func::{flags, Func, Method, UserFunction};
+use crate::func::{flags, Fun, Func, Method, UserFunction};
 use crate::name_map::NameQuery;
 use crate::object;
 use crate::opcode::ClassSpec;
@@ -1064,7 +1064,7 @@ impl Vm {
     // ------------------------------------------------------------------
 
     /// Declares a user function.
-    pub(crate) fn declare_function(&mut self, f: &Rc<UserFunction>) -> VmResult<()> {
+    pub(crate) fn declare_function(&mut self, f: &Fun) -> VmResult<()> {
         self.declare_function_as(f, f.name.to_ascii_lowercase())
     }
 
@@ -1072,7 +1072,7 @@ impl Vm {
     /// as the compiler has it (`do_bind_function`'s `lcname`, the literal
     /// of `ZEND_DECLARE_FUNCTION`): the same string in every request, with
     /// its hash, where lower-casing the name makes a new one each time.
-    pub(crate) fn declare_function_as(&mut self, f: &Rc<UserFunction>, lc: ZStr) -> VmResult<()> {
+    pub(crate) fn declare_function_as(&mut self, f: &Fun, lc: ZStr) -> VmResult<()> {
         debug_assert_eq!(lc, f.name.to_ascii_lowercase());
         if let Some(existing) = self.functions.get(&lc) {
             // `preload_remove_declares`: a preloaded declaration is gone.
@@ -2359,7 +2359,7 @@ impl Vm {
                     continue;
                 }
                 if let Some(h) = &pi.hooks {
-                    let declaring = |hook: &Option<Rc<crate::func::UserFunction>>| {
+                    let declaring = |hook: &Option<crate::func::Fun>| {
                         let name = hook
                             .as_ref()
                             .and_then(|g| g.class_name.as_ref())
@@ -2873,8 +2873,7 @@ fn trait_hooks_copy(
     class: &ZStr,
     scope_lc: &ZStr,
 ) -> Rc<crate::class::PropHooks> {
-    let copy =
-        |u: &Rc<UserFunction>| trait_function_copy(u, &u.name, scope_lc, Some(class.clone()));
+    let copy = |u: &Fun| trait_function_copy(u, &u.name, scope_lc, Some(class.clone()));
     Rc::new(crate::class::PropHooks {
         get: h.get.as_ref().map(copy),
         set: h.set.as_ref().map(copy),
@@ -2884,13 +2883,8 @@ fn trait_hooks_copy(
 }
 
 /// The function `u` of a trait copied into the class `scope_lc` names.
-fn trait_function_copy(
-    u: &Rc<UserFunction>,
-    name: &ZStr,
-    scope_lc: &ZStr,
-    class_name: Option<ZStr>,
-) -> Rc<UserFunction> {
-    Rc::new(UserFunction {
+fn trait_function_copy(u: &Fun, name: &ZStr, scope_lc: &ZStr, class_name: Option<ZStr>) -> Fun {
+    Fun::new(UserFunction {
         // `new_fn->common.function_name = name` (an alias).
         name: name.clone(),
         params: u.params.clone(),
@@ -2904,7 +2898,7 @@ fn trait_function_copy(
         line_end: u.line_end,
         held_by: std::cell::Cell::default(),
         doc_comment: u.doc_comment.clone(),
-        statics: crate::func::Statics::default(),
+        own_statics: crate::func::Statics::default(),
         uses: u.uses.clone(),
         class_name,
         attributes: u.attributes.clone(),
@@ -4940,7 +4934,7 @@ struct FreshState {
     /// static variables: its own code. The others hold nothing between
     /// calls, and a class
     /// using a few traits has dozens of them, each two objects to look at.
-    trait_methods: Vec<Rc<crate::func::UserFunction>>,
+    trait_methods: Vec<crate::func::Fun>,
 }
 
 /// An own static property as linking left it.
@@ -5092,9 +5086,9 @@ impl FreshState {
         // unit's functions' do (`CompiledUnit::clear_runtime_caches`; the
         // run-time caches start every request empty by themselves).
         for u in &self.trait_methods {
-            if u.code.was_used() {
-                u.code.clear_mark();
-                u.statics.clear();
+            if u.was_used() {
+                u.clear_mark();
+                u.clear_statics();
             }
         }
     }
@@ -5244,6 +5238,13 @@ pub(crate) fn end_request() {
     if DECLS_GONE.with(|g| g.replace(false)) || epoch.is_multiple_of(SWEEP_EVERY) {
         LINKED.with(|l| l.borrow_mut().retain(|_, e| e.is_of_a_script()));
     }
+}
+
+/// Drops the links of declarations no script holds any more: before opcache's
+/// segment, where their functions lie, is another generation's.
+pub(crate) fn drop_links_of_no_script() {
+    DECLS_GONE.with(|g| g.set(false));
+    LINKED.with(|l| l.borrow_mut().retain(|_, e| e.is_of_a_script()));
 }
 
 /// Leaks this thread's kept links: [`Vm::discard`], for a process that

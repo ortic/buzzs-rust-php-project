@@ -468,7 +468,7 @@ impl Vm {
     pub(crate) fn call_hook(
         &mut self,
         o: &Obj,
-        f: &Rc<crate::func::UserFunction>,
+        f: &crate::func::Fun,
         pi: &PropInfo,
         args: Vec<Value>,
     ) -> VmResult<Value> {

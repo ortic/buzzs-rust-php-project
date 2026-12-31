@@ -16,7 +16,7 @@ pub(crate) mod stack;
 pub use stack::CompileStackLimit;
 
 use crate::ast::{self, Expr, ExprKind};
-use crate::func::UserFunction;
+use crate::func::Fun;
 use crate::opcode::DeclTable;
 use php_runtime::{KeyRef, Kind, KindMut, Value, ZStr};
 use std::collections::HashMap;
@@ -146,7 +146,7 @@ pub struct CompiledUnit {
     /// `Vm::compile_source_default`; empty for `eval` and fresh units.
     pub meta: UnitMeta,
     /// The top-level code.
-    pub main: Rc<UserFunction>,
+    pub main: Fun,
     /// Functions to declare before execution (unconditional top-level).
     pub hoisted_functions: Vec<u32>,
     /// Classes to try to declare before execution (top-level).
@@ -154,13 +154,15 @@ pub struct CompiledUnit {
     /// The unit's declaration table: the main op array's declarations
     /// (which `hoisted_functions` and `hoisted_classes` index), followed in
     /// compile order by every declaration nested deeper in the unit.
-    pub decls: Rc<DeclTable>,
+    pub decls: crate::func::Handle<DeclTable>,
     /// Compile-time warnings (level bits, message, line) to emit before
     /// execution.
     pub warnings: Vec<(i64, String, u32)>,
     /// What its declarations' constant expressions found in the class table
     /// ([`ct_eval::CtAsked`]), for a cache serving it again to check.
     pub(crate) ct_asked: Vec<ct_eval::CtAsked>,
+    /// Held while the unit has functions in the script cache's segment.
+    pub(crate) lease: Option<Rc<crate::bytecode_cache::for_all::Lease>>,
 }
 
 /// The side effects of compiling a file that a cache hit has to repeat.
@@ -553,7 +555,7 @@ pub trait FunctionTable {
     fn find(&self, lcname: &[u8]) -> Option<FunctionInfo>;
 
     /// The preloaded user function `lcname` (`ZEND_ACC_PRELOADED`).
-    fn preloaded(&self, _lcname: &[u8]) -> Option<Rc<UserFunction>> {
+    fn preloaded(&self, _lcname: &[u8]) -> Option<Fun> {
         None
     }
 
@@ -603,7 +605,7 @@ pub struct TableWithPreloaded<F, P>(pub F, pub P);
 impl<F, P> std::fmt::Debug for TableWithPreloaded<F, P>
 where
     F: Fn(&[u8]) -> Option<FunctionInfo>,
-    P: Fn(&[u8]) -> Option<Rc<UserFunction>>,
+    P: Fn(&[u8]) -> Option<Fun>,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("TableWithPreloaded")
@@ -613,13 +615,13 @@ where
 impl<F, P> FunctionTable for TableWithPreloaded<F, P>
 where
     F: Fn(&[u8]) -> Option<FunctionInfo>,
-    P: Fn(&[u8]) -> Option<Rc<UserFunction>>,
+    P: Fn(&[u8]) -> Option<Fun>,
 {
     fn find(&self, lcname: &[u8]) -> Option<FunctionInfo> {
         (self.0)(lcname)
     }
 
-    fn preloaded(&self, lcname: &[u8]) -> Option<Rc<UserFunction>> {
+    fn preloaded(&self, lcname: &[u8]) -> Option<Fun> {
         (self.1)(lcname)
     }
 }

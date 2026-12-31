@@ -30,7 +30,7 @@
 //! functions.
 
 use crate::class::Class;
-use crate::func::{Func, UserFunction};
+use crate::func::{Fun, Func, WeakFun};
 use crate::name_map::NameMap;
 use crate::zend_execute::OpArray;
 use std::cell::{Cell, RefCell};
@@ -75,16 +75,42 @@ const SWEEP_AT: usize = 1024;
 /// Addresses held weakly: what was there may go, its memory is not given to
 /// another.
 #[derive(Debug)]
-struct Held<T> {
+struct Held<W> {
     /// All got since the last sweep, some more than once, and those alive
     /// then.
-    list: RefCell<Vec<Weak<T>>>,
+    list: RefCell<Vec<W>>,
     /// The length of the list the next sweep waits for ([`SWEEP_AT`] at
     /// least).
     sweep_at: Cell<usize>,
 }
 
-impl<T> Default for Held<T> {
+/// A held address of what may be gone.
+trait Address {
+    /// The address.
+    fn at(&self) -> usize;
+    /// Whether what was there still lives.
+    fn alive(&self) -> bool;
+}
+
+impl Address for Weak<Class> {
+    fn at(&self) -> usize {
+        self.as_ptr() as usize
+    }
+    fn alive(&self) -> bool {
+        self.strong_count() > 0
+    }
+}
+
+impl Address for WeakFun {
+    fn at(&self) -> usize {
+        self.as_ptr() as usize
+    }
+    fn alive(&self) -> bool {
+        self.strong_count() > 0
+    }
+}
+
+impl<W> Default for Held<W> {
     fn default() -> Self {
         Held {
             list: RefCell::default(),
@@ -93,15 +119,15 @@ impl<T> Default for Held<T> {
     }
 }
 
-impl<T> Held<T> {
-    fn hold(&self, it: &Rc<T>) {
+impl<W: Address> Held<W> {
+    fn hold(&self, it: W) {
         let mut list = self.list.borrow_mut();
         let len = list.len();
         if len == list.capacity() {
             // (The VM's memory, not the request's.)
             php_memlimit::persistent(|| list.reserve(len.max(64)));
         }
-        list.push(Rc::downgrade(it));
+        list.push(it);
     }
 
     /// Lets go of the ones that are gone, once there are many to look at;
@@ -115,13 +141,13 @@ impl<T> Held<T> {
         // (Frees memory another request allocated: not this one's usage.)
         php_memlimit::persistent(|| {
             list.retain(|c| {
-                let alive = c.strong_count() > 0;
+                let alive = c.alive();
                 gone |= !alive;
                 alive
             });
         });
-        list.sort_unstable_by_key(|c| c.as_ptr() as usize);
-        list.dedup_by(|a, b| Weak::ptr_eq(a, b));
+        list.sort_unstable_by_key(Address::at);
+        list.dedup_by_key(|c| c.at());
         self.sweep_at.set(list.len() * 2);
         gone
     }
@@ -152,7 +178,7 @@ impl KeptFunction {
         let place = (self.function >> ADDRESS_BITS) as usize;
         let address = self.function & ((1 << ADDRESS_BITS) - 1);
         match functions.at(place) {
-            Some(Func::User(f)) if Rc::as_ptr(f) as u64 == address => Some(self.op_array),
+            Some(Func::User(f)) if Fun::as_ptr(f) as u64 == address => Some(self.op_array),
             _ => None,
         }
     }
@@ -167,8 +193,8 @@ pub(crate) struct KeptCaches {
     generation: Cell<u32>,
     /// `Vm::internal_fn_gen` as of the generation.
     internal_fn_gen: Cell<u64>,
-    classes: Held<Class>,
-    functions: Held<UserFunction>,
+    classes: Held<Weak<Class>>,
+    functions: Held<WeakFun>,
 }
 
 impl Default for KeptCaches {
@@ -199,7 +225,7 @@ impl KeptCaches {
     #[cold]
     #[inline(never)]
     pub(crate) fn class_made(&self, cls: &Rc<Class>) {
-        self.classes.hold(cls);
+        self.classes.hold(Rc::downgrade(cls));
     }
 
     /// What a call's site by name keeps of the function at `place` of the
@@ -216,14 +242,16 @@ impl KeptCaches {
             return None;
         };
         let op_array = std::ptr::from_ref(f.zend_op_array()?);
-        let address = Rc::as_ptr(f) as u64;
+        let address = crate::func::Fun::as_ptr(f) as u64;
         let place = u64::from(u16::try_from(place).ok()?);
         if self.id == 0 || address >> ADDRESS_BITS != 0 {
             return None;
         }
-        if f.held_by.get() != self.id {
+        // (One in the script cache's segment stays there until a new generation
+        // begins: `Vm::forget_shared_functions`.)
+        if !f.is_for_all() && f.held_by.get() != self.id {
             f.held_by.set(self.id);
-            self.functions.hold(f);
+            self.functions.hold(Fun::downgrade(f));
         }
         Some(KeptFunction {
             function: address | place << ADDRESS_BITS,
@@ -237,7 +265,21 @@ impl KeptCaches {
     pub(crate) fn activate(&self, internal_fn_gen: u64) {
         let swept = self.classes.sweep() | self.functions.sweep();
         let internal = self.internal_fn_gen.replace(internal_fn_gen) != internal_fn_gen;
-        if swept || internal || self.generation.get() == 0 {
+        if swept || internal {
+            self.generation.set(0);
+        }
+        self.begin();
+    }
+
+    /// A new generation begins with this request: addresses it may know are
+    /// given up. (No code of the VM has run in it.)
+    pub(crate) fn start_over(&self) {
+        self.generation.set(0);
+        self.begin();
+    }
+
+    fn begin(&self) {
+        if self.generation.get() == 0 {
             self.generation.set(new_generation());
         }
         let generation = self.generation.get();

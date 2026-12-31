@@ -86,7 +86,7 @@ impl Vm {
         // (`zend_objects_store_free_object_storage()`).
         for f in functions.values() {
             if let Func::User(u) = f {
-                u.statics.clear();
+                u.clear_statics();
             }
         }
         for c in classes.values() {
@@ -95,12 +95,12 @@ impl Vm {
             }
             for m in c.methods.values() {
                 if let Func::User(u) = &m.func {
-                    u.statics.clear();
+                    u.clear_statics();
                 }
             }
             for h in c.props.iter().filter_map(|p| p.hooks.as_ref()) {
                 for u in [&h.get, &h.set].into_iter().flatten() {
-                    u.statics.clear();
+                    u.clear_statics();
                 }
             }
             for p in &c.static_props {

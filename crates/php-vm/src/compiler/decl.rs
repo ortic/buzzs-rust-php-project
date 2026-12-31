@@ -1503,7 +1503,7 @@ impl DeclMeta {
                     methods.push(MethodDecl {
                         lc_name: zname.to_ascii_lowercase().into_interned(),
                         name: zname,
-                        func: Rc::new(uf),
+                        func: crate::func::Fun::new(uf),
                         flags: fl,
                     });
                 }
@@ -1865,7 +1865,7 @@ impl DeclMeta {
             if has_body && hook_body_uses_backing(&h.body, is_get, prop) {
                 is_virtual = false;
             }
-            let uf = Rc::new(uf);
+            let uf = crate::func::Fun::new(uf);
             if is_get {
                 out.get = Some(uf);
                 out.final_get = is_final;

@@ -182,7 +182,7 @@ mod type_of_tests {
             php_vm::compiler::CompileOptions::default(),
         )
         .ok()?;
-        let fns = unit.decls.functions.borrow();
+        let fns = &unit.decls.functions;
         part(fns.first()?)
     }
 
