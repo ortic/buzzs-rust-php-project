@@ -1,0 +1,302 @@
+== DateInterval
+int(1)
+int(2)
+int(10)
+float(0)
+bool(false)
+int(0)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+int(1)
+int(2)
+bool(false)
+y=int(1)
+h=int(3)
+i=int(0)
+s=int(0)
+f=float(0)
+days=bool(false)
+invert=int(0)
+own=string(4) "none"
+weeks=string(4) "none"
+Y=string(4) "none"
+== DateInterval
+int(1)
+int(1)
+int(1)
+float(0.25)
+int(397)
+int(1)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+int(1)
+int(1)
+int(397)
+y=int(1)
+h=int(0)
+i=int(0)
+s=int(1)
+f=float(0.25)
+days=int(397)
+invert=int(1)
+own=string(4) "none"
+weeks=string(4) "none"
+Y=string(4) "none"
+== Own
+int(1)
+int(2)
+int(3)
+float(0)
+bool(false)
+int(0)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+int(1)
+int(2)
+bool(false)
+y=int(1)
+h=int(4)
+i=int(5)
+s=int(6)
+f=float(0)
+days=bool(false)
+invert=int(0)
+own=string(3) "own"
+weeks=string(4) "none"
+Y=string(4) "none"
+== Plain
+string(2) "py"
+string(2) "pm"
+NULL
+int(1)
+string(5) "pdays"
+array(0) {
+}
+bool(true)
+bool(true)
+bool(false)
+bool(true)
+string(2) "py"
+string(2) "pm"
+string(5) "pdays"
+y=string(2) "py"
+h=string(4) "none"
+i=string(4) "none"
+s=string(4) "none"
+f=int(1)
+days=string(5) "pdays"
+invert=array(0) {
+}
+own=string(4) "none"
+weeks=string(4) "none"
+Y=string(4) "none"
+== Own
+  [Undefined property: Own::$y]
+  [Undefined property: Own::$m]
+  [Undefined property: Own::$d]
+  [Undefined property: Own::$f]
+  [Undefined property: Own::$days]
+  [Undefined property: Own::$invert]
+NULL
+NULL
+NULL
+NULL
+NULL
+NULL
+  [Undefined property: Own::$m]
+bool(false)
+bool(false)
+bool(false)
+bool(true)
+string(4) "none"
+NULL
+string(4) "none"
+y=string(4) "none"
+h=string(4) "none"
+i=string(4) "none"
+s=string(4) "none"
+f=string(4) "none"
+days=string(4) "none"
+invert=string(4) "none"
+own=string(3) "own"
+weeks=string(4) "none"
+Y=string(4) "none"
+== Magic
+int(9)
+int(0)
+int(0)
+float(0)
+bool(false)
+int(0)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+int(9)
+int(0)
+bool(false)
+y=int(9)
+h=int(0)
+i=int(0)
+s=int(0)
+f=float(0)
+days=bool(false)
+invert=int(0)
+own=isset own
+string(7) "get own"
+weeks=isset weeks
+string(9) "get weeks"
+Y=isset Y
+string(5) "get Y"
+== Magic
+string(5) "get y"
+string(5) "get m"
+string(5) "get d"
+string(5) "get f"
+string(8) "get days"
+string(10) "get invert"
+isset y
+isset days
+isset d
+isset invert
+isset y
+isset days
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+string(5) "get y"
+string(5) "get m"
+string(8) "get days"
+y=isset y
+string(5) "get y"
+h=isset h
+string(5) "get h"
+i=isset i
+string(5) "get i"
+s=isset s
+string(5) "get s"
+f=isset f
+string(5) "get f"
+days=isset days
+string(8) "get days"
+invert=isset invert
+string(10) "get invert"
+own=isset own
+string(7) "get own"
+weeks=isset weeks
+string(9) "get weeks"
+Y=isset Y
+string(5) "get Y"
+== Redeclared
+int(5)
+int(0)
+int(0)
+float(0)
+bool(false)
+int(0)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+int(5)
+int(0)
+bool(false)
+y=int(5)
+h=int(0)
+i=int(0)
+s=int(0)
+f=float(0)
+days=bool(false)
+invert=int(0)
+own=string(4) "none"
+weeks=int(7)
+Y=string(4) "none"
+== DateInterval
+int(0)
+int(0)
+int(-21)
+float(0)
+bool(false)
+int(0)
+bool(true)
+bool(true)
+bool(true)
+bool(true)
+int(0)
+int(0)
+bool(false)
+y=int(0)
+h=int(0)
+i=int(0)
+s=int(0)
+f=float(0)
+days=bool(false)
+invert=int(0)
+own=string(4) "none"
+weeks=string(4) "none"
+Y=string(4) "none"
+== DateInterval
+int(1)
+int(1)
+int(1)
+float(0.25)
+int(397)
+int(1)
+bool(true)
+bool(true)
+bool(true)
+bool(false)
+int(1)
+int(1)
+int(397)
+y=int(1)
+h=int(0)
+i=int(0)
+s=int(1)
+f=float(0.25)
+days=int(397)
+invert=int(1)
+own=string(4) "none"
+weeks=string(4) "none"
+Y=string(4) "none"
+array(5) {
+  [0]=>
+  float(0)
+  [1]=>
+  float(4.125)
+  [2]=>
+  float(9.25)
+  [3]=>
+  float(15.375)
+  [4]=>
+  float(22.5)
+}
+int(8)
+int(10)
+int(10)
+  [Creation of dynamic property DateInterval::$added is deprecated]
+  [Undefined property: DateInterval::$from_string]
+  [Undefined property: DateInterval::$nothing]
+int(5)
+NULL
+NULL
+int(10)
+int(77)
+string(2) "no"
+string(2) "no"
+int(10)
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  bool(false)
+  [2]=>
+  string(3) "own"
+}

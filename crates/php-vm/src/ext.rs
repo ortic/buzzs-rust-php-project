@@ -1422,6 +1422,12 @@ pub trait NativeIterator {
     }
 }
 
+/// Reads one property a class's native handlers answer for
+/// ([`ClassHooks::native_read`]): what `read_property` gives for its name,
+/// `None` when that declines. It runs no user code and does not depend on
+/// the kind of read.
+pub type NativeRead = fn(&Obj) -> Option<Value>;
+
 /// Object handlers of a native class (`zend_object_handlers`). Every hook
 /// is optional; `Ok(None)` from a hook means "use the default behaviour".
 /// Hooks are inherited by subclasses (including user classes).
@@ -1469,6 +1475,10 @@ pub struct ClassHooks {
     /// (`get_property_ptr_ptr` returning NULL). `read_property` must not
     /// run user code for a listed name.
     pub native_props: Option<&'static [&'static [u8]]>,
+    /// For a class with [`Self::native_props`]: the function `read_property`
+    /// reads the listed name with, `None` for a name without one of its
+    /// own. A site that read the name keeps it and calls it at once.
+    pub native_read: Option<fn(&ZStr) -> Option<NativeRead>>,
     /// For a class whose property handlers depend on the object
     /// (`ARRAY_AS_PROPS`): whether they decline every name of this one, so
     /// that its properties are the standard handlers'. It must not run

@@ -6,7 +6,9 @@ use php_date::api::{self, DateStringIntervalError, Interval, IntervalKind};
 use php_date::{RelTime, UNSET};
 use php_runtime::{ArrayKey, Obj, PropertyPurpose, Value, ZArray, ZStr};
 use php_runtime::{Kind, Owned};
-use php_vm::ext::{acc, Args, ClassBuilder, ClassHooks, ModuleBuilder, PropCtx, VmResult};
+use php_vm::ext::{
+    acc, Args, ClassBuilder, ClassHooks, ModuleBuilder, NativeRead, PropCtx, VmResult,
+};
 use php_vm::object;
 use php_vm::Vm;
 
@@ -252,55 +254,39 @@ fn get_properties(_vm: &mut Vm, o: &Obj) -> VmResult<Option<ZArray>> {
 /// the standard handlers'.
 const NATIVE_PROPS: &[&[u8]] = &[b"y", b"m", b"d", b"h", b"i", b"s", b"f", b"invert", b"days"];
 
+/// The function that reads the property `name` where it is, the interval
+/// neither cloned nor its value built twice (Carbon reads these a thousand
+/// times a page); `None` for the names of the standard handler.
+fn native_read(name: &ZStr) -> Option<NativeRead> {
+    /// `None` of an object never constructed (`!obj->initialized`).
+    fn of(o: &Obj, f: impl FnOnce(&RelTime) -> Value) -> Option<Value> {
+        object::internal::<IntervalObj, _>(o, |s| s.iv.as_ref().map(|iv| f(&iv.rel))).flatten()
+    }
+    Some(match name.as_bytes() {
+        b"y" => |o| of(o, |r| Value::Int(r.y)),
+        b"m" => |o| of(o, |r| Value::Int(r.m)),
+        b"d" => |o| of(o, |r| Value::Int(r.d)),
+        b"h" => |o| of(o, |r| Value::Int(r.h)),
+        b"i" => |o| of(o, |r| Value::Int(r.i)),
+        b"s" => |o| of(o, |r| Value::Int(r.s)),
+        // (As `Interval::read_prop`: the fraction of a second.)
+        #[allow(clippy::cast_precision_loss)]
+        b"f" => |o| of(o, |r| Value::Float(r.us as f64 / 1_000_000.0)),
+        b"invert" => |o| of(o, |r| Value::Int(i64::from(r.invert))),
+        // (`date_interval_read_property`: no day count is `false`.)
+        b"days" => |o| {
+            of(o, |r| match r.days {
+                UNSET => Value::Bool(false),
+                days => Value::Int(days),
+            })
+        },
+        _ => return None,
+    })
+}
+
 /// `date_interval_read_property()`.
 fn read_property(_vm: &mut Vm, o: &Obj, name: &ZStr) -> VmResult<Option<Value>> {
-    // The names the interval answers for, told by their bytes in one look
-    // (checking every name for UTF-8 first cost more than the read: Carbon
-    // reads these a thousand times a page), and the field read where it
-    // is: the interval is not cloned, nor its value built twice.
-    #[derive(Clone, Copy)]
-    enum Field {
-        Y,
-        M,
-        D,
-        H,
-        I,
-        S,
-        F,
-        Invert,
-        Days,
-    }
-    let field = match name.as_bytes() {
-        [b'y'] => Field::Y,
-        [b'm'] => Field::M,
-        [b'd'] => Field::D,
-        [b'h'] => Field::H,
-        [b'i'] => Field::I,
-        [b's'] => Field::S,
-        [b'f'] => Field::F,
-        b"invert" => Field::Invert,
-        b"days" => Field::Days,
-        _ => return Ok(None),
-    };
-    Ok(object::internal::<IntervalObj, _>(o, |s| {
-        let iv = s.iv.as_ref()?;
-        let r = &iv.rel;
-        Some(match field {
-            Field::Y => Value::Int(r.y),
-            Field::M => Value::Int(r.m),
-            Field::D => Value::Int(r.d),
-            Field::H => Value::Int(r.h),
-            Field::I => Value::Int(r.i),
-            Field::S => Value::Int(r.s),
-            // (As `Interval::read_prop`: the fraction of a second.)
-            #[allow(clippy::cast_precision_loss)]
-            Field::F => Value::Float(r.us as f64 / 1_000_000.0),
-            Field::Invert => Value::Int(i64::from(r.invert)),
-            // An unset day count reads `false`: the library's rule.
-            Field::Days => return iv.read_prop("days").map(|v| to_php(&v)),
-        })
-    })
-    .flatten())
+    Ok(native_read(name).and_then(|read| read(o)))
 }
 
 /// `date_interval_write_property()`.
@@ -415,6 +401,7 @@ pub(crate) fn register(m: &mut ModuleBuilder<'_>) {
             write_property: Some(write_property),
             has_property: Some(has_property),
             native_props: Some(NATIVE_PROPS),
+            native_read: Some(native_read),
             compare: Some(compare),
             ..ClassHooks::default()
         })

@@ -41,3 +41,10 @@ fn strtr_of_bytes_and_pairs() {
 fn matches_with_names_of_groups() {
     same_as_c("names.php", include_str!("library_forms/names.out"));
 }
+
+/// Each `$o->y` sees intervals, one never constructed, one with `__get()`
+/// and objects of other classes by turns.
+#[test]
+fn properties_of_an_interval() {
+    same_as_c("interval.php", include_str!("library_forms/interval.out"));
+}

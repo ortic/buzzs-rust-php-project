@@ -13844,6 +13844,14 @@ fn native_prop_word(cls: &crate::class::Class, name: &ZStr, write: bool) -> Opti
     })
 }
 
+/// The function a site of [`NATIVE_READ_WORD`] keeps for `name` in its third
+/// word ([`crate::ext::ClassHooks::native_read`]).
+#[cold]
+#[inline(never)]
+fn native_reader(cls: &crate::class::Class, name: &ZStr) -> Option<crate::ext::NativeRead> {
+    (cls.hooks.as_ref()?.native_read?)(name)
+}
+
 /// [`DYN_UNKNOWN`]'s inverse: the position a dynamic word encodes.
 #[inline(always)]
 const fn dyn_encode(pos: u32) -> usize {
@@ -14375,7 +14383,11 @@ unsafe fn prop_cache_look_up(
             if word != 0 {
                 *pair = cls_word;
                 *pair.add(1) = word;
-                *pair.add(2) = u32::MAX as usize;
+                *pair.add(2) = if write {
+                    u32::MAX as usize
+                } else {
+                    native_reader(cls, name).map_or(0, |read| read as usize)
+                };
                 return Some((word, u32::MAX));
             }
         }
@@ -14582,6 +14594,18 @@ unsafe fn prop_cache_read(
                 } else {
                     prop_cache_read_magic::<false>(vm, opline, owned)
                 };
+            }
+            // The native word with the name's own reader, which runs no
+            // user code: the object stays where it is.
+            let reader = *pair.add(2);
+            if slot == NATIVE_READ_WORD && reader != 0 {
+                if !crate::object::data_unchecked(&*o_ptr).not_lazy() {
+                    return Ok(None);
+                }
+                // (`prop_cache_look_up` put it there.)
+                let read =
+                    std::mem::transmute::<*const (), crate::ext::NativeRead>(reader as *const ());
+                return Ok(read(&*o_ptr));
             }
             // (The native word; any other is no slot: the slow path's.)
             let owned = (*o_ptr).clone();
