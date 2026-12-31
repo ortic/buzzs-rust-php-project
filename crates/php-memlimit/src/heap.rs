@@ -91,9 +91,22 @@ pub const BINS: usize = 30;
 
 /// The largest alignment a bin element is guaranteed to have for a
 /// request rounded up to it: runs start on a page, and every bin size that
-/// a multiple of 16 rounds to (16, 32, 48 and all bins from 64 bytes up)
-/// is itself a multiple of 16.
-pub const MAX_SMALL_ALIGN: usize = 16;
+/// a multiple of 16, 32 or 64 rounds to is itself one. (Op arrays are aligned
+/// to 64 bytes, classes to 32.)
+pub const MAX_SMALL_ALIGN: usize = 64;
+
+const _: () = {
+    let (mut size, mut bin) = (16, 0);
+    while size <= MAX_SMALL_SIZE {
+        while (BIN_SIZE[bin] as usize) < size {
+            bin += 1;
+        }
+        // The largest power of two in `size`, at most `MAX_SMALL_ALIGN`.
+        let align = 1 << (size | MAX_SMALL_ALIGN).trailing_zeros();
+        assert!((BIN_SIZE[bin] as usize).is_multiple_of(align));
+        size += 16;
+    }
+};
 
 /// `ZEND_MM_MIN_USEABLE_BIN_SIZE` with `ZEND_MM_HEAP_PROTECTION`, which
 /// is on by default (`Zend/zend_alloc.c` lines 150-168): two pointers.
@@ -188,7 +201,7 @@ const INFO_SIZE_SHIFT: u32 = 8;
 /// request, and nearly all of Rust's) that is `(size + 7) >> 3`, an add
 /// and a shift; the table's bounds check is the size test
 /// (`(size + 7) >> 3 <= MAX_SMALL_SIZE / 8` exactly when `size <=
-/// MAX_SMALL_SIZE`). A 16-byte alignment rounds to 16 first.
+/// MAX_SMALL_SIZE`). A larger alignment rounds to itself first.
 #[inline(always)]
 #[allow(clippy::inline_always)] // in every allocation's fast path
 fn small_info(size: usize, align: usize) -> Option<u32> {
@@ -197,7 +210,7 @@ fn small_info(size: usize, align: usize) -> Option<u32> {
     let index = if align <= 8 {
         (size + 7) >> 3
     } else if align <= MAX_SMALL_ALIGN {
-        ((size + (MAX_SMALL_ALIGN - 1)) & !(MAX_SMALL_ALIGN - 1)) >> 3
+        ((size + (align - 1)) & !(align - 1)) >> 3
     } else {
         return None;
     };
@@ -1795,7 +1808,7 @@ mod tests {
 
     #[test]
     fn aligned_requests_get_bins_of_aligned_elements() {
-        for align in [1, 2, 4, 8, 16] {
+        for align in [1, 2, 4, 8, 16, 32, 64] {
             for size in 1..=MAX_SMALL_SIZE {
                 let b = small_bin(layout(size, align)).expect("served");
                 let elem = usize::from(BIN_SIZE[b]);
@@ -1804,7 +1817,7 @@ mod tests {
                 assert_eq!(elem % align, 0, "{size}/{align}");
             }
         }
-        assert_eq!(small_bin(layout(8, 32)), None, "over-aligned");
+        assert_eq!(small_bin(layout(8, 128)), None, "over-aligned");
         assert_eq!(small_bin(layout(64, 4096)), None, "page-aligned");
     }
 
