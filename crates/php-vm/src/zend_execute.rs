@@ -9271,9 +9271,11 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
                 take_tmp(vp)
             } else if T3 == IS_CV && (*vp).is_undef() {
                 match zval_undefined_cv(vm, ex, opline, (*data).op1) {
-                    // `ASSIGN_STATIC_PROP_OP` goes on with null, the
-                    // exception pending, as C's.
-                    Err(first) if OP => pending.set(Some((first, vm.diagnostics_lost_begin()))),
+                    // Both ops go on with null, the exception pending, as
+                    // C's.
+                    Err(first @ Throw::Exception(_)) => {
+                        pending.set(Some((first, vm.diagnostics_lost_begin())));
+                    }
                     r => r?,
                 }
                 Value::Null
@@ -9296,7 +9298,8 @@ unsafe fn zend_assign_static_prop_slow<const T3: u8, const OP: bool>(
         let r = match pending.take() {
             Some((first, lost)) => {
                 vm.diagnostics_lost_end(lost);
-                Err(vm.assign_op_after_failed_read(first, r))
+                let t = vm.assign_op_after_failed_read(first, r);
+                Err(destructors_after_throw(vm, t))
             }
             None => r,
         };
@@ -13387,6 +13390,116 @@ unsafe fn zend_assign_obj_handler<const T1: u8, const T2: u8, const T3: u8>(
     }
 }
 
+/// [`zend_assign_obj_to`]'s way for a property the object does not have yet:
+/// one a `stdClass` gets. The value back when it needs the full write.
+///
+/// # Safety
+/// `opline` is an `ASSIGN_OBJ` with a literal name of the live frame `ex`.
+#[inline(never)]
+unsafe fn assign_obj_new_property(
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    o: &php_runtime::Obj,
+    value: Value,
+    used: bool,
+) -> Result<(), Value> {
+    // SAFETY: the caller's.
+    unsafe {
+        let Some(name) = (*rt_constant(opline, (*opline).op2)).as_str() else {
+            return Err(value);
+        };
+        if let Some(r) = Vm::add_dynamic_property(o, name, value, used)? {
+            ptr::write(ex_var(ex, (*opline).result), r);
+        }
+        Ok(())
+    }
+}
+
+/// `ZEND_ASSIGN_OBJ` once reading its value or its name threw `first` (the
+/// error handler's exception for an undefined variable): C looks at
+/// `EG(exception)` when it is done, so `value` is stored all the same
+/// ([`Vm::write_property_after_throw`]). Returns the exception to throw.
+///
+/// # Safety
+/// `opline` is an `ASSIGN_OBJ` of the live frame `ex`, `t1` its first
+/// operand's type.
+#[cold]
+#[inline(never)]
+unsafe fn assign_obj_after_throw(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    t1: u8,
+    value: Value,
+    first: Throw,
+) -> Throw {
+    if !matches!(first, Throw::Exception(_)) {
+        return first;
+    }
+    // SAFETY: the caller's.
+    unsafe {
+        let name = if (*opline).op2_type == IS_CONST {
+            (*rt_constant(opline, (*opline).op2)).deref()
+        } else {
+            (*ex_var(ex, (*opline).op2)).deref()
+        };
+        let name = match name.kind() {
+            php_runtime::Kind::Str(s) => s.clone(),
+            php_runtime::Kind::Undef | php_runtime::Kind::Null => ZStr::empty(),
+            // (`__toString()` is not called: there is no name.)
+            php_runtime::Kind::Object(_) => return first,
+            _ => match vm.with_diagnostics_lost(|vm| vm.to_zstr(&name)) {
+                Ok(s) => s,
+                Err(_) => return first,
+            },
+        };
+        let mut null = Value::Null;
+        let slot = if t1 == IS_UNUSED {
+            ptr::null_mut()
+        } else if t1 == IS_VAR {
+            var_ptr(ex_var(ex, (*opline).op1))
+        } else {
+            ex_var(ex, (*opline).op1)
+        };
+        let object = if t1 == IS_UNUSED {
+            frame_this(ex).cloned()
+        } else {
+            (*slot).deref().as_object().cloned()
+        };
+        let t = if let Some(o) = object {
+            vm.write_property_after_throw(&o, &name, value, first)
+        } else {
+            // "Attempt to assign property on null".
+            let slot = if slot.is_null() || (*slot).is_undef() {
+                &raw mut null
+            } else {
+                slot
+            };
+            let seg = crate::place::RSeg::Prop(name);
+            vm.go_on_after_throw(first, |vm| {
+                vm.descend_slot(
+                    slot,
+                    std::slice::from_ref(&seg),
+                    crate::place::WOp::Assign(value),
+                )
+            })
+        };
+        destructors_after_throw(vm, t)
+    }
+}
+
+/// The destructors an op queued that throws `t`, run as C runs them while
+/// `EG(exception)` is set. Returns the exception to throw.
+#[cold]
+#[inline(never)]
+fn destructors_after_throw(vm: &mut Vm, t: Throw) -> Throw {
+    if !crate::object::has_pending_destructors() {
+        return t;
+    }
+    let Err(t) = vm.run_due_after::<std::convert::Infallible>(Err(t));
+    t
+}
+
 /// [`zend_assign_obj_handler`]'s assignment.
 #[inline(always)]
 unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
@@ -13402,9 +13515,18 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
         let value = if T3 == IS_TMP_VAR {
             take_tmp(vp)
         } else if T3 == IS_CV && (*vp).is_undef() {
-            beside_object::<T1, _>(vm, ex, opline, |vm| {
+            if let Err(first) = beside_object::<T1, _>(vm, ex, opline, |vm| {
                 zval_undefined_cv(vm, ex, opline, (*data).op1)
-            })?;
+            }) {
+                return Err(assign_obj_after_throw(
+                    vm,
+                    ex,
+                    opline,
+                    T1,
+                    Value::Null,
+                    first,
+                ));
+            }
             Value::Null
         } else {
             (*vp).deref()
@@ -13428,14 +13550,7 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
             }
             .map(ptr::from_ref);
             match target {
-                Some(o) => match match prop_cache_write(vm, ex, opline, o, value, used)? {
-                    // A property a `stdClass` does not have yet.
-                    Err(v) => match (*rt_constant(opline, (*opline).op2)).as_str() {
-                        Some(name) => Vm::add_dynamic_property(&*o, name, v, used),
-                        None => Err(v),
-                    },
-                    done => done,
-                } {
+                Some(o) => match prop_cache_write(vm, ex, opline, o, value, used)? {
                     Ok(r) => {
                         if let Some(r) = r {
                             ptr::write(ex_var(ex, (*opline).result), r);
@@ -13443,7 +13558,10 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
                         poll_destructors(vm)?;
                         return Ok(Flow::Next(opline.add(2)));
                     }
-                    Err(v) => v,
+                    Err(v) => match assign_obj_new_property(ex, opline, &*o, v, used) {
+                        Ok(()) => return Ok(Flow::Next(opline.add(2))),
+                        Err(v) => v,
+                    },
                 },
                 None => value,
             }
@@ -13489,13 +13607,15 @@ unsafe fn zend_assign_obj_to<const T1: u8, const T2: u8, const T3: u8>(
             let np = ex_var(ex, (*opline).op2);
             match (*np).kind() {
                 php_runtime::Kind::Str(s) => s.clone(),
-                _ => beside_object::<T1, _>(vm, ex, opline, |vm| {
-                    if T2 == IS_CV && (*np).is_undef() {
-                        zval_undefined_cv(vm, ex, opline, (*opline).op2)?;
-                        return Ok(ZStr::empty());
+                _ if T2 == IS_CV && (*np).is_undef() => {
+                    if let Err(first) = beside_object::<T1, _>(vm, ex, opline, |vm| {
+                        zval_undefined_cv(vm, ex, opline, (*opline).op2)
+                    }) {
+                        return Err(assign_obj_after_throw(vm, ex, opline, T1, value, first));
                     }
-                    vm.to_zstr(&(*np).deref())
-                })?,
+                    ZStr::empty()
+                }
+                _ => beside_object::<T1, _>(vm, ex, opline, |vm| vm.to_zstr(&(*np).deref()))?,
             }
         };
         let c = if T1 == IS_VAR && T2 != IS_CONST {
@@ -19471,6 +19591,45 @@ unsafe fn assign_through_ref<const T2: u8>(
     }
 }
 
+/// `ZEND_ASSIGN` of an undefined variable whose warning threw `first`: null
+/// is assigned all the same, with the exception pending. Returns the
+/// exception to throw.
+///
+/// # Safety
+/// `opline` is an `ASSIGN` of the live frame `ex`, its first operand of type
+/// `T1`.
+#[cold]
+#[inline(never)]
+unsafe fn assign_after_throw<const T1: u8>(
+    vm: &mut Vm,
+    ex: *mut ExecuteData,
+    opline: *const ZendOp,
+    first: Throw,
+) -> Throw {
+    if !matches!(first, Throw::Exception(_)) {
+        return first;
+    }
+    // SAFETY: the caller's; the old value is released once the variable has
+    // the new one.
+    unsafe {
+        let variable_ptr = assign_target::<T1>(ex, opline);
+        let t = if let Some(r) = (*variable_ptr).as_php_ref().cloned() {
+            let t = vm.go_on_after_throw(first, |vm| vm.assign_ref(&r, Value::Null));
+            // (C holds no handle: no possible root.)
+            Value::Reference(r).drop_nogc();
+            t
+        } else {
+            let old = php_runtime::Slot::from_mut(&mut *variable_ptr).replace(Value::Null);
+            zval_ptr_dtor(old);
+            first
+        };
+        if T1 == IS_VAR {
+            free_var_ptr(ex_var(ex, (*opline).op1));
+        }
+        destructors_after_throw(vm, t)
+    }
+}
+
 /// Out-of-line general path for `ZEND_ASSIGN` (references, result used,
 /// counted old values for CONST/CV RHS, undefined CV RHS, `IS_VAR` target).
 #[inline(never)]
@@ -19487,9 +19646,11 @@ unsafe fn zend_assign_slow<const T1: u8, const T2: u8>(
         } else if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
             zval_take(src)
         } else if (*src).is_undef() {
-            beside_op1::<T1, _>(vm, ex, opline, |vm| {
+            if let Err(first) = beside_op1::<T1, _>(vm, ex, opline, |vm| {
                 zval_undefined_cv(vm, ex, opline, (*opline).op2)
-            })?;
+            }) {
+                return Err(assign_after_throw::<T1>(vm, ex, opline, first));
+            }
             Value::Null
         } else {
             (*src).deref()

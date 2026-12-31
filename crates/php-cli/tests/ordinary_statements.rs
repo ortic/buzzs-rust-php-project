@@ -2,7 +2,8 @@
 // Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
 //! Statements of ordinary PHP that are run where their values are: casts, `==`
 //! of strings, dynamic properties, `clone`, `extract()`, references.
-//! Expected: `/usr/bin/php8.5 -n` with the same options.
+//! Expected: `/usr/bin/php8.5 -n` with the same options (the error for a
+//! property without a set hook as php-src master words it).
 
 use std::path::Path;
 use std::process::Command;
@@ -43,6 +44,14 @@ fn dynamic_properties() {
 #[test]
 fn clones() {
     check("clone.php", include_str!("ordinary_statements/clone.out"));
+}
+
+#[test]
+fn undefined_values() {
+    check(
+        "undefined.php",
+        include_str!("ordinary_statements/undefined.out"),
+    );
 }
 
 #[test]

@@ -1600,6 +1600,68 @@ impl Vm {
             .unwrap_or(Value::Null))
     }
 
+    /// `$o->name = v` with the exception `first` pending
+    /// (`zend_std_write_property()` while `EG(exception)` is set): no PHP
+    /// code runs (`zend_call_function()` returns at once), so where
+    /// `__set()`, a set hook or a lazy object's initializer would have the
+    /// value nothing is stored. Returns the exception to throw.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn write_property_after_throw(
+        &mut self,
+        o: &Obj,
+        name: &ZStr,
+        v: Value,
+        first: crate::vm::Throw,
+    ) -> crate::vm::Throw {
+        let d = object::data(o);
+        let lazy = !d.not_lazy();
+        let uninit = lazy
+            && d.extra().is_some_and(|e| {
+                e.lazy
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|i| !i.initialized && !i.initializing)
+            });
+        if lazy && !uninit {
+            // The instance a proxy has made.
+            if let Ok(real) = self.lazy_object_for_write(o, name, LazyOp::Write) {
+                if !Obj::ptr_eq(&real, o) {
+                    return self.write_property_after_throw(&real, name, v, first);
+                }
+            }
+        }
+        let magic = d.class.magic.set.is_some() && self.has_magic(o, name, G_SET);
+        // SAFETY: the scope is the class of a running function, alive for
+        // this lookup.
+        let scope = self.scope_ptr().map(|p| unsafe { &*p });
+        let calls = match self.lookup_prop_ref(&d.class, name, scope) {
+            PropLookupRef::Found(pi) => match &pi.hooks {
+                Some(h) if h.set.is_some() && !self.in_hook(pi, o) => {
+                    pi.flags & flags::SET_MASK == 0 || self.has_set_access(pi)
+                }
+                _ => {
+                    let idx = pi.slot as usize;
+                    d.slots.borrow().get(idx).is_some_and(Value::is_undef)
+                        && (uninit || (magic && !d.slot_uninit(idx, pi.ty.is_some())))
+                }
+            },
+            PropLookupRef::Inaccessible(_) => magic,
+            PropLookupRef::NotFound => {
+                (uninit || magic)
+                    && !d
+                        .dynamic
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|t| t.get_str(name).is_some())
+            }
+        };
+        if calls {
+            return first;
+        }
+        self.go_on_after_throw(first, |vm| vm.write_property_assign(o, name, v, false))
+    }
+
     /// Writes `$o->name = v`, skipping the result clone when `!need_result`.
     pub(crate) fn write_property_assign(
         &mut self,
