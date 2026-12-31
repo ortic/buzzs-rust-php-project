@@ -1,0 +1,672 @@
+shows pre outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW1=1 us:N4=4 us:N4=4&4 dy:DW1=1 dy:4=4 dy:4=4&4
+ PlainChild ps:DW1=1 ps:4=4 ps:4=4&4 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW1=1 us:N4=4 us:N4=4&4 dy:DW1=1 dy:4=4 dy:4=4&4
+ Gets ps:gD6=6 ps:4=4 ps:4=4&4 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gND6=6 us:4=4 us:4=4&4 dy:gD6=6 dy:4=4 dy:4=4&4
+ Sets ps:DW1=1 ps:4=4 ps:4=4&4 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW1=1 us:N4=4 us:N4=4&4 dy:DW1=1 dy:4=4 dy:4=4&4
+ Both ps:gs66="-" ps:4=4 ps:4=4&4 qs:gs66="-" qs:gs66=3 qs:gs66=3&3 us:gs66="-" us:4=4 us:4=4&4 dy:gs66="-" dy:4=4 dy:4=4&4
+ Inside ps:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>"io"="io" ps:4=4 ps:4=4&4 qs:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected ="in" qs:g<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected ="3in" qs:g<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected ="3in"&3in us:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>N"io"="io" us:4=4 us:4=4&4 dy:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>"io"="io" dy:4=4 dy:4=4&4
+shows pre Plain
+ Plain ps:NDW1=1 ps:N4=4 ps:N4=4&4 qs:NDW1=1 qs:N4=4 qs:N4=4&4 us:NDW1=1 us:N4=4 us:N4=4&4 dy:DW1=1 dy:4=4 dy:4=4&4
+ PlainChild ps:NDW1=1 ps:N4=4 ps:N4=4&4 qs:NDW1=1 qs:N4=4 qs:N4=4&4 us:NDW1=1 us:N4=4 us:N4=4&4 dy:DW1=1 dy:4=4 dy:4=4&4
+ Gets ps:gND6=6 ps:4=4 ps:4=4&4 qs:gND6=6 qs:4=4 qs:4=4&4 us:gND6=6 us:4=4 us:4=4&4 dy:gD6=6 dy:4=4 dy:4=4&4
+ Sets ps:NDW1=1 ps:N4=4 ps:N4=4&4 qs:NDW1=1 qs:N4=4 qs:N4=4&4 us:NDW1=1 us:N4=4 us:N4=4&4 dy:DW1=1 dy:4=4 dy:4=4&4
+ Both ps:gs66="-" ps:4=4 ps:4=4&4 qs:gs66="-" qs:4=4 qs:4=4&4 us:gs66="-" us:4=4 us:4=4&4 dy:gs66="-" dy:4=4 dy:4=4&4
+ Inside ps:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>N"io"="io" ps:4=4 ps:4=4&4 qs:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>N"io"="io" qs:4=4 qs:4=4&4 us:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>N"io"="io" us:4=4 us:4=4&4 dy:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>"io"="io" dy:4=4 dy:4=4&4
+shows post outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" us:N3=2 us:N3=2&2 dy:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" dy:3=2 dy:3=2&2
+ PlainChild ps:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" ps:3=2 ps:3=2&2 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" us:N3=2 us:N3=2&2 dy:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" dy:3=2 dy:3=2&2
+ Gets ps:gD5=4 ps:3=2 ps:3=2&2 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gND5=4 us:3=2 us:3=2&2 dy:gD5=4 dy:3=2 dy:3=2&2
+ Sets ps:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" ps:3=2 ps:3=2&2 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" us:N3=2 us:N3=2&2 dy:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" dy:3=2 dy:3=2&2
+ Both ps:gs45="-" ps:3=2 ps:3=2&2 qs:gs45="-" qs:gs45=3 qs:gs45=3&3 us:gs45="-" us:3=2 us:3=2&2 dy:gs45="-" dy:3=2 dy:3=2&2
+ Inside ps:gDW<Decrement on non-numeric string has no effect and is deprecated>"in"="in" ps:3=2 ps:3=2&2 qs:gDW<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected ="in" qs:g<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected ="3in" qs:g<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected ="3in"&3in us:gDW<Decrement on non-numeric string has no effect and is deprecated>N"in"="in" us:3=2 us:3=2&2 dy:gDW<Decrement on non-numeric string has no effect and is deprecated>"in"="in" dy:3=2 dy:3=2&2
+shows post Plain
+ Plain ps:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" ps:N3=2 ps:N3=2&2 qs:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" qs:N3=2 qs:N3=2&2 us:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" us:N3=2 us:N3=2&2 dy:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" dy:3=2 dy:3=2&2
+ PlainChild ps:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" ps:N3=2 ps:N3=2&2 qs:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" qs:N3=2 qs:N3=2&2 us:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" us:N3=2 us:N3=2&2 dy:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" dy:3=2 dy:3=2&2
+ Gets ps:gND5=4 ps:3=2 ps:3=2&2 qs:gND5=4 qs:3=2 qs:3=2&2 us:gND5=4 us:3=2 us:3=2&2 dy:gD5=4 dy:3=2 dy:3=2&2
+ Sets ps:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" ps:N3=2 ps:N3=2&2 qs:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" qs:N3=2 qs:N3=2&2 us:NDW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" us:N3=2 us:N3=2&2 dy:DW<Decrement on type null has no effect, this will change in the next major version of PHP>null="-" dy:3=2 dy:3=2&2
+ Both ps:gs45="-" ps:3=2 ps:3=2&2 qs:gs45="-" qs:3=2 qs:3=2&2 us:gs45="-" us:3=2 us:3=2&2 dy:gs45="-" dy:3=2 dy:3=2&2
+ Inside ps:gDW<Decrement on non-numeric string has no effect and is deprecated>N"in"="in" ps:3=2 ps:3=2&2 qs:gDW<Decrement on non-numeric string has no effect and is deprecated>N"in"="in" qs:3=2 qs:3=2&2 us:gDW<Decrement on non-numeric string has no effect and is deprecated>N"in"="in" us:3=2 us:3=2&2 dy:gDW<Decrement on non-numeric string has no effect and is deprecated>"in"="in" dy:3=2 dy:3=2&2
+shows catres outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW"7"="7" us:N"37"="37" us:N"37"="37"&37 dy:DW"7"="7" dy:"37"="37" dy:"37"="37"&37
+ PlainChild ps:DW"7"="7" ps:"37"="37" ps:"37"="37"&37 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW"7"="7" us:N"37"="37" us:N"37"="37"&37 dy:DW"7"="7" dy:"37"="37" dy:"37"="37"&37
+ Gets ps:gD"57"="57" ps:"37"="37" ps:"37"="37"&37 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gND"57"="57" us:"37"="37" us:"37"="37"&37 dy:gD"57"="57" dy:"37"="37" dy:"37"="37"&37
+ Sets ps:DW"7"="7" ps:"37"="37" ps:"37"="37"&37 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW"7"="7" us:N"37"="37" us:N"37"="37"&37 dy:DW"7"="7" dy:"37"="37" dy:"37"="37"&37
+ Both ps:gs"57""57"="-" ps:"37"="37" ps:"37"="37"&37 qs:gs"57""57"="-" qs:gs"57""57"=3 qs:gs"57""57"=3&3 us:gs"57""57"="-" us:"37"="37" us:"37"="37"&37 dy:gs"57""57"="-" dy:"37"="37" dy:"37"="37"&37
+ Inside ps:gDW"in7"="in7" ps:"37"="37" ps:"37"="37"&37 qs:gDW!Cannot access protected ="in" qs:g!Cannot access protected ="3in" qs:g!Cannot access protected ="3in"&3in us:gDWN"in7"="in7" us:"37"="37" us:"37"="37"&37 dy:gDW"in7"="in7" dy:"37"="37" dy:"37"="37"&37
+shows catres Plain
+ Plain ps:NDW"7"="7" ps:N"37"="37" ps:N"37"="37"&37 qs:NDW"7"="7" qs:N"37"="37" qs:N"37"="37"&37 us:NDW"7"="7" us:N"37"="37" us:N"37"="37"&37 dy:DW"7"="7" dy:"37"="37" dy:"37"="37"&37
+ PlainChild ps:NDW"7"="7" ps:N"37"="37" ps:N"37"="37"&37 qs:NDW"7"="7" qs:N"37"="37" qs:N"37"="37"&37 us:NDW"7"="7" us:N"37"="37" us:N"37"="37"&37 dy:DW"7"="7" dy:"37"="37" dy:"37"="37"&37
+ Gets ps:gND"57"="57" ps:"37"="37" ps:"37"="37"&37 qs:gND"57"="57" qs:"37"="37" qs:"37"="37"&37 us:gND"57"="57" us:"37"="37" us:"37"="37"&37 dy:gD"57"="57" dy:"37"="37" dy:"37"="37"&37
+ Sets ps:NDW"7"="7" ps:N"37"="37" ps:N"37"="37"&37 qs:NDW"7"="7" qs:N"37"="37" qs:N"37"="37"&37 us:NDW"7"="7" us:N"37"="37" us:N"37"="37"&37 dy:DW"7"="7" dy:"37"="37" dy:"37"="37"&37
+ Both ps:gs"57""57"="-" ps:"37"="37" ps:"37"="37"&37 qs:gs"57""57"="-" qs:"37"="37" qs:"37"="37"&37 us:gs"57""57"="-" us:"37"="37" us:"37"="37"&37 dy:gs"57""57"="-" dy:"37"="37" dy:"37"="37"&37
+ Inside ps:gDWN"in7"="in7" ps:"37"="37" ps:"37"="37"&37 qs:gDWN"in7"="in7" qs:"37"="37" qs:"37"="37"&37 us:gDWN"in7"="in7" us:"37"="37" us:"37"="37"&37 dy:gDW"in7"="in7" dy:"37"="37" dy:"37"="37"&37
+shows add outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW5=5 us:N8=8 us:N8=8&8 dy:DW5=5 dy:8=8 dy:8=8&8
+ PlainChild ps:DW5=5 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW5=5 us:N8=8 us:N8=8&8 dy:DW5=5 dy:8=8 dy:8=8&8
+ Gets ps:gD10=10 ps:8=8 ps:8=8&8 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gND10=10 us:8=8 us:8=8&8 dy:gD10=10 dy:8=8 dy:8=8&8
+ Sets ps:DW5=5 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW5=5 us:N8=8 us:N8=8&8 dy:DW5=5 dy:8=8 dy:8=8&8
+ Both ps:gs1010="-" ps:8=8 ps:8=8&8 qs:gs1010="-" qs:gs1010=3 qs:gs1010=3&3 us:gs1010="-" us:8=8 us:8=8&8 dy:gs1010="-" dy:8=8 dy:8=8&8
+ Inside ps:gDW!Unsupported operand type="in" ps:8=8 ps:8=8&8 qs:gDW!Unsupported operand type="in" qs:g<A non-numeric value encountered>!Cannot access protected ="3in" qs:g<A non-numeric value encountered>!Cannot access protected ="3in"&3in us:gDW!Unsupported operand type="in" us:8=8 us:8=8&8 dy:gDW!Unsupported operand type="in" dy:8=8 dy:8=8&8
+shows add Plain
+ Plain ps:NDW5=5 ps:N8=8 ps:N8=8&8 qs:NDW5=5 qs:N8=8 qs:N8=8&8 us:NDW5=5 us:N8=8 us:N8=8&8 dy:DW5=5 dy:8=8 dy:8=8&8
+ PlainChild ps:NDW5=5 ps:N8=8 ps:N8=8&8 qs:NDW5=5 qs:N8=8 qs:N8=8&8 us:NDW5=5 us:N8=8 us:N8=8&8 dy:DW5=5 dy:8=8 dy:8=8&8
+ Gets ps:gND10=10 ps:8=8 ps:8=8&8 qs:gND10=10 qs:8=8 qs:8=8&8 us:gND10=10 us:8=8 us:8=8&8 dy:gD10=10 dy:8=8 dy:8=8&8
+ Sets ps:NDW5=5 ps:N8=8 ps:N8=8&8 qs:NDW5=5 qs:N8=8 qs:N8=8&8 us:NDW5=5 us:N8=8 us:N8=8&8 dy:DW5=5 dy:8=8 dy:8=8&8
+ Both ps:gs1010="-" ps:8=8 ps:8=8&8 qs:gs1010="-" qs:8=8 qs:8=8&8 us:gs1010="-" us:8=8 us:8=8&8 dy:gs1010="-" dy:8=8 dy:8=8&8
+ Inside ps:gDW!Unsupported operand type="in" ps:8=8 ps:8=8&8 qs:gDW!Unsupported operand type="in" qs:8=8 qs:8=8&8 us:gDW!Unsupported operand type="in" us:8=8 us:8=8&8 dy:gDW!Unsupported operand type="in" dy:8=8 dy:8=8&8
+shows read outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NWnull="-" us:N3=3 us:N3=3&3 dy:Wnull="-" dy:3=3 dy:3=3&3
+ PlainChild ps:Wnull="-" ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NWnull="-" us:N3=3 us:N3=3&3 dy:Wnull="-" dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:Wnull="-" ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NWnull="-" us:N3=3 us:N3=3&3 dy:Wnull="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"in"="in" ps:3=3 ps:3=3&3 qs:gDW"in"="in" qs:g"3in"="3in" qs:g"3in"="3in"&3in us:gDW"in"="in" us:3=3 us:3=3&3 dy:gDW"in"="in" dy:3=3 dy:3=3&3
+shows read Plain
+ Plain ps:NWnull="-" ps:N3=3 ps:N3=3&3 qs:NWnull="-" qs:N3=3 qs:N3=3&3 us:NWnull="-" us:N3=3 us:N3=3&3 dy:Wnull="-" dy:3=3 dy:3=3&3
+ PlainChild ps:NWnull="-" ps:N3=3 ps:N3=3&3 qs:NWnull="-" qs:N3=3 qs:N3=3&3 us:NWnull="-" us:N3=3 us:N3=3&3 dy:Wnull="-" dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:NWnull="-" ps:N3=3 ps:N3=3&3 qs:NWnull="-" qs:N3=3 qs:N3=3&3 us:NWnull="-" us:N3=3 us:N3=3&3 dy:Wnull="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"in"="in" ps:3=3 ps:3=3&3 qs:gDW"in"="in" qs:3=3 qs:3=3&3 us:gDW"in"="in" us:3=3 us:3=3&3 dy:gDW"in"="in" dy:3=3 dy:3=3&3
+shows write outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ PlainChild ps:D8=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Gets ps:D8=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Sets ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:s88=3 qs:s88=3&3 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Both ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:s88=3 qs:s88=3&3 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Inside ps:D8=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+shows write Plain
+ Plain ps:ND8=8 ps:N8=8 ps:N8=8&8 qs:ND8=8 qs:N8=8 qs:N8=8&8 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ PlainChild ps:ND8=8 ps:N8=8 ps:N8=8&8 qs:ND8=8 qs:N8=8 qs:N8=8&8 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Gets ps:ND8=8 ps:N8=8 ps:N8=8&8 qs:ND8=8 qs:N8=8 qs:N8=8&8 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Sets ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:8=8 qs:8=8&8 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Both ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:8=8 qs:8=8&8 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Inside ps:ND8=8 ps:N8=8 ps:N8=8&8 qs:ND8=8 qs:N8=8 qs:N8=8&8 us:ND8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+shows ref outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ PlainChild ps:D1=9 ps:1=9 ps:1=9&9 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>1="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1="-" qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1=3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>1="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>1="-" dy:1=9 dy:1=9&9
+ Sets ps:D1=9 ps:1=9 ps:1=9&9 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>1="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Both::$qs has no effect>1="-" qs:g<Indirect modification of overloaded property Both::$qs has no effect>1=3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>1=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>1="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Both::$dy has no effect>1="-" dy:1=9 dy:1=9&9
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>1="in" ps:1=9 ps:1=9&9 qs:gDW<Indirect modification of overloaded property Inside::$qs has no effect>1="in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>1="3in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>1="3in"&3in us:gDW<Indirect modification of overloaded property Inside::$us has no effect>1="in" us:1=9 us:1=9&9 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>1="in" dy:1=9 dy:1=9&9
+shows ref Plain
+ Plain ps:ND1=9 ps:N1=9 ps:N1=9&9 qs:ND1=9 qs:N1=9 qs:N1=9&9 us:ND1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ PlainChild ps:ND1=9 ps:N1=9 ps:N1=9&9 qs:ND1=9 qs:N1=9 qs:N1=9&9 us:ND1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>1="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1="-" qs:1=9 qs:1=9&9 us:g<Indirect modification of overloaded property Gets::$us has no effect>1="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>1="-" dy:1=9 dy:1=9&9
+ Sets ps:ND1=9 ps:N1=9 ps:N1=9&9 qs:ND1=9 qs:N1=9 qs:N1=9&9 us:ND1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>1="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Both::$qs has no effect>1="-" qs:1=9 qs:1=9&9 us:g<Indirect modification of overloaded property Both::$us has no effect>1="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Both::$dy has no effect>1="-" dy:1=9 dy:1=9&9
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>1="in" ps:1=9 ps:1=9&9 qs:gDW<Indirect modification of overloaded property Inside::$qs has no effect>1="in" qs:1=9 qs:1=9&9 us:gDW<Indirect modification of overloaded property Inside::$us has no effect>1="in" us:1=9 us:1=9&9 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>1="in" dy:1=9 dy:1=9&9
+shows unset outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ PlainChild ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Gets ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Sets ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:u1=3 qs:u1=3&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Both ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:u1=3 qs:u1=3&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Inside ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+shows unset Plain
+ Plain ps:N1="-" ps:N1="-" ps:N1="-"&3 qs:N1="-" qs:N1="-" qs:N1="-"&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ PlainChild ps:N1="-" ps:N1="-" ps:N1="-"&3 qs:N1="-" qs:N1="-" qs:N1="-"&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Gets ps:N1="-" ps:N1="-" ps:N1="-"&3 qs:N1="-" qs:N1="-" qs:N1="-"&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Sets ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:1="-" qs:1="-"&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Both ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:1="-" qs:1="-"&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Inside ps:N1="-" ps:N1="-" ps:N1="-"&3 qs:N1="-" qs:N1="-" qs:N1="-"&3 us:N1="-" us:N1="-" us:N1="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+shows fixwrite outside
+ Plain us:ND1=8 us:N1=8 us:N1=8&8
+ PlainChild us:ND1=8 us:N1=8 us:N1=8&8
+ Gets us:ND1=8 us:N1=8 us:N1=8&8
+ Sets us:s81="-" us:1=8 us:1=8&8
+ Both us:s81="-" us:1=8 us:1=8&8
+ Inside us:ND1=8 us:N1=8 us:N1=8&8
+shows fixwrite Plain
+ Plain us:ND1=8 us:N1=8 us:N1=8&8
+ PlainChild us:ND1=8 us:N1=8 us:N1=8&8
+ Gets us:ND1=8 us:N1=8 us:N1=8&8
+ Sets us:s81="-" us:1=8 us:1=8&8
+ Both us:s81="-" us:1=8 us:1=8&8
+ Inside us:ND1=8 us:N1=8 us:N1=8&8
+shows coal outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ PlainChild ps:D6=6 ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:ND6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:s66="-" ps:3=3 ps:3=3&3 qs:s66="-" qs:s66=3 qs:s66=3&3 us:s66="-" us:3=3 us:3=3&3 dy:s66="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"in"="in" ps:3=3 ps:3=3&3 qs:gDW"in"="in" qs:g"3in"="3in" qs:g"3in"="3in"&3in us:gDW"in"="in" us:3=3 us:3=3&3 dy:gDW"in"="in" dy:3=3 dy:3=3&3
+shows coal Plain
+ Plain ps:ND6=6 ps:3=3 ps:3=3&3 qs:ND6=6 qs:3=3 qs:3=3&3 us:ND6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ PlainChild ps:ND6=6 ps:3=3 ps:3=3&3 qs:ND6=6 qs:3=3 qs:3=3&3 us:ND6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:s66="-" ps:3=3 ps:3=3&3 qs:s66="-" qs:3=3 qs:3=3&3 us:s66="-" us:3=3 us:3=3&3 dy:s66="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"in"="in" ps:3=3 ps:3=3&3 qs:gDW"in"="in" qs:3=3 qs:3=3&3 us:gDW"in"="in" us:3=3 us:3=3&3 dy:gDW"in"="in" dy:3=3 dy:3=3&3
+shows arr outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW!Unsupported operand type="-" us:N!Unsupported operand type=3 us:N!Unsupported operand type=3&3 dy:DW!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ PlainChild ps:DW!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW!Unsupported operand type="-" us:N!Unsupported operand type=3 us:N!Unsupported operand type=3&3 dy:DW!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Gets ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:g!Unsupported operand type=3 qs:g!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Sets ps:DW!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW!Unsupported operand type="-" us:N!Unsupported operand type=3 us:N!Unsupported operand type=3&3 dy:DW!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Both ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:g!Unsupported operand type=3 qs:g!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Inside ps:gDW!Unsupported operand type="in" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:gDW!Unsupported operand type="in" qs:g<A non-numeric value encountered>!Unsupported operand type="3in" qs:g<A non-numeric value encountered>!Unsupported operand type="3in"&3in us:gDW!Unsupported operand type="in" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:gDW!Unsupported operand type="in" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+shows arr Plain
+ Plain ps:NDW!Unsupported operand type="-" ps:N!Unsupported operand type=3 ps:N!Unsupported operand type=3&3 qs:NDW!Unsupported operand type="-" qs:N!Unsupported operand type=3 qs:N!Unsupported operand type=3&3 us:NDW!Unsupported operand type="-" us:N!Unsupported operand type=3 us:N!Unsupported operand type=3&3 dy:DW!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ PlainChild ps:NDW!Unsupported operand type="-" ps:N!Unsupported operand type=3 ps:N!Unsupported operand type=3&3 qs:NDW!Unsupported operand type="-" qs:N!Unsupported operand type=3 qs:N!Unsupported operand type=3&3 us:NDW!Unsupported operand type="-" us:N!Unsupported operand type=3 us:N!Unsupported operand type=3&3 dy:DW!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Gets ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Sets ps:NDW!Unsupported operand type="-" ps:N!Unsupported operand type=3 ps:N!Unsupported operand type=3&3 qs:NDW!Unsupported operand type="-" qs:N!Unsupported operand type=3 qs:N!Unsupported operand type=3&3 us:NDW!Unsupported operand type="-" us:N!Unsupported operand type=3 us:N!Unsupported operand type=3&3 dy:DW!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Both ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Inside ps:gDW!Unsupported operand type="in" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:gDW!Unsupported operand type="in" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:gDW!Unsupported operand type="in" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:gDW!Unsupported operand type="in" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+shows dim outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Undefined array key "k">"d"={"k":"d"} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">"d"={"k":"d"} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:DW<Undefined array key "k">"d"={"k":"d"} ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Undefined array key "k">"d"={"k":"d"} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">"d"={"k":"d"} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu="-" qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:DW<Undefined array key "k">"d"={"k":"d"} ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Undefined array key "k">"d"={"k":"d"} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">"d"={"k":"d"} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu="-" qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of ="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDW<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="3in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="3in"&3in us:gDW<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of ="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of ="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+shows dim Plain
+ Plain ps:NDW<Undefined array key "k">"d"={"k":"d"} ps:N!Cannot use a scalar valu=3 ps:N!Cannot use a scalar valu=3&3 qs:NDW<Undefined array key "k">"d"={"k":"d"} qs:N!Cannot use a scalar valu=3 qs:N!Cannot use a scalar valu=3&3 us:NDW<Undefined array key "k">"d"={"k":"d"} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">"d"={"k":"d"} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:NDW<Undefined array key "k">"d"={"k":"d"} ps:N!Cannot use a scalar valu=3 ps:N!Cannot use a scalar valu=3&3 qs:NDW<Undefined array key "k">"d"={"k":"d"} qs:N!Cannot use a scalar valu=3 qs:N!Cannot use a scalar valu=3&3 us:NDW<Undefined array key "k">"d"={"k":"d"} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">"d"={"k":"d"} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:NDW<Undefined array key "k">"d"={"k":"d"} ps:N!Cannot use a scalar valu=3 ps:N!Cannot use a scalar valu=3&3 qs:NDW<Undefined array key "k">"d"={"k":"d"} qs:N!Cannot use a scalar valu=3 qs:N!Cannot use a scalar valu=3&3 us:NDW<Undefined array key "k">"d"={"k":"d"} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">"d"={"k":"d"} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of ="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDW<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="in" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:gDW<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of ="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of ="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+shows diminc outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Undefined array key "k">null={"k":1} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">null={"k":1} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:DW<Undefined array key "k">null={"k":1} ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Undefined array key "k">null={"k":1} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">null={"k":1} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu="-" qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:DW<Undefined array key "k">null={"k":1} ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:NDW<Undefined array key "k">null={"k":1} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">null={"k":1} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu="-" qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of ="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDW<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="3in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="3in"&3in us:gDW<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of ="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of ="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+shows diminc Plain
+ Plain ps:NDW<Undefined array key "k">null={"k":1} ps:N!Cannot use a scalar valu=3 ps:N!Cannot use a scalar valu=3&3 qs:NDW<Undefined array key "k">null={"k":1} qs:N!Cannot use a scalar valu=3 qs:N!Cannot use a scalar valu=3&3 us:NDW<Undefined array key "k">null={"k":1} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">null={"k":1} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:NDW<Undefined array key "k">null={"k":1} ps:N!Cannot use a scalar valu=3 ps:N!Cannot use a scalar valu=3&3 qs:NDW<Undefined array key "k">null={"k":1} qs:N!Cannot use a scalar valu=3 qs:N!Cannot use a scalar valu=3&3 us:NDW<Undefined array key "k">null={"k":1} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">null={"k":1} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:NDW<Undefined array key "k">null={"k":1} ps:N!Cannot use a scalar valu=3 ps:N!Cannot use a scalar valu=3&3 qs:NDW<Undefined array key "k">null={"k":1} qs:N!Cannot use a scalar valu=3 qs:N!Cannot use a scalar valu=3&3 us:NDW<Undefined array key "k">null={"k":1} us:N!Cannot use a scalar valu=3 us:N!Cannot use a scalar valu=3&3 dy:DW<Undefined array key "k">null={"k":1} dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of ="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDW<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of ="in" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:gDW<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of ="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of ="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+shows fixcat outside
+ Plain us:NDWN"c"="c" us:NN"3c"="3c" us:NN"3c"="3c"&3c
+ PlainChild us:NDWN"c"="c" us:NN"3c"="3c" us:NN"3c"="3c"&3c
+ Gets us:gND"5c"="5c" us:"3c"="3c" us:"3c"="3c"&3c
+ Sets us:NDWN"c"="c" us:NN"3c"="3c" us:NN"3c"="3c"&3c
+ Both us:gs"5c"g5="-" us:"3c"="3c" us:"3c"="3c"&3c
+ Inside us:gDWN"inc"="inc" us:"3c"="3c" us:"3c"="3c"&3c
+shows fixcat Plain
+ Plain us:NDWN"c"="c" us:NN"3c"="3c" us:NN"3c"="3c"&3c
+ PlainChild us:NDWN"c"="c" us:NN"3c"="3c" us:NN"3c"="3c"&3c
+ Gets us:gND"5c"="5c" us:"3c"="3c" us:"3c"="3c"&3c
+ Sets us:NDWN"c"="c" us:NN"3c"="3c" us:NN"3c"="3c"&3c
+ Both us:gs"5c"g5="-" us:"3c"="3c" us:"3c"="3c"&3c
+ Inside us:gDWN"inc"="inc" us:"3c"="3c" us:"3c"="3c"&3c
+shows fixinc outside
+ Plain us:NDW1=1 us:N4=4 us:N4=4&4
+ PlainChild us:NDW1=1 us:N4=4 us:N4=4&4
+ Gets us:gND6=6 us:4=4 us:4=4&4
+ Sets us:NDW1=1 us:N4=4 us:N4=4&4
+ Both us:gs66="-" us:4=4 us:4=4&4
+ Inside us:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>N"io"="io" us:4=4 us:4=4&4
+shows fixinc Plain
+ Plain us:NDW1=1 us:N4=4 us:N4=4&4
+ PlainChild us:NDW1=1 us:N4=4 us:N4=4&4
+ Gets us:gND6=6 us:4=4 us:4=4&4
+ Sets us:NDW1=1 us:N4=4 us:N4=4&4
+ Both us:gs66="-" us:4=4 us:4=4&4
+ Inside us:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>N"io"="io" us:4=4 us:4=4&4
+shows fixps outside
+ Plain us:!Cannot access private pr="-" us:!Cannot access private pr=3 us:!Cannot access private pr=3&3
+ PlainChild us:DW"p"="-" us:DW"p"=3 us:DW"p"=3&3
+ Gets us:gD"5p"="-" us:gD"5p"=3 us:gD"5p"=3&3
+ Sets us:DW"p"="-" us:DW"p"=3 us:DW"p"=3&3
+ Both us:gs"5p""5p"="-" us:gs"5p""5p"=3 us:gs"5p""5p"=3&3
+ Inside us:gDW"inp"="-" us:gDW"inp"=3 us:gDW"inp"=3&3
+shows fixps Plain
+ Plain us:NDW"p"="-" us:NDW"p"=3 us:NDW"p"=3&3
+ PlainChild us:NDW"p"="-" us:NDW"p"=3 us:NDW"p"=3&3
+ Gets us:gND"5p"="-" us:gND"5p"=3 us:gND"5p"=3&3
+ Sets us:NDW"p"="-" us:NDW"p"=3 us:NDW"p"=3&3
+ Both us:gs"5p""5p"="-" us:gs"5p""5p"=3 us:gs"5p""5p"=3&3
+ Inside us:gDWN"inp"="-" us:gDWN"inp"=3 us:gDWN"inp"=3&3
+throws pre outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=1 us:N!=4 us:N!=4&4 dy:D!=1 dy:4=4 dy:4=4&4
+ PlainChild ps:D!=1 ps:4=4 ps:4=4&4 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=1 us:N!=4 us:N!=4&4 dy:D!=1 dy:4=4 dy:4=4&4
+ Gets ps:gD!=6 ps:4=4 ps:4=4&4 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN!=6 us:4=4 us:4=4&4 dy:gD!=6 dy:4=4 dy:4=4&4
+ Sets ps:D!=1 ps:4=4 ps:4=4&4 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=1 us:N!=4 us:N!=4&4 dy:D!=1 dy:4=4 dy:4=4&4
+ Both ps:gs66="-" ps:4=4 ps:4=4&4 qs:gs66="-" qs:gs66=3 qs:gs66=3&3 us:gs66="-" us:4=4 us:4=4&4 dy:gs66="-" dy:4=4 dy:4=4&4
+ Inside ps:gD!="in" ps:4=4 ps:4=4&4 qs:gD!="in" qs:g<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected ^="3in" qs:g<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected ^="3in"&3in us:gD!="in" us:4=4 us:4=4&4 dy:gD!="in" dy:4=4 dy:4=4&4
+throws pre Plain
+ Plain ps:N!=1 ps:N!=4 ps:N!=4&4 qs:N!=1 qs:N!=4 qs:N!=4&4 us:N!=1 us:N!=4 us:N!=4&4 dy:D!=1 dy:4=4 dy:4=4&4
+ PlainChild ps:N!=1 ps:N!=4 ps:N!=4&4 qs:N!=1 qs:N!=4 qs:N!=4&4 us:N!=1 us:N!=4 us:N!=4&4 dy:D!=1 dy:4=4 dy:4=4&4
+ Gets ps:gN!=6 ps:4=4 ps:4=4&4 qs:gN!=6 qs:4=4 qs:4=4&4 us:gN!=6 us:4=4 us:4=4&4 dy:gD!=6 dy:4=4 dy:4=4&4
+ Sets ps:N!=1 ps:N!=4 ps:N!=4&4 qs:N!=1 qs:N!=4 qs:N!=4&4 us:N!=1 us:N!=4 us:N!=4&4 dy:D!=1 dy:4=4 dy:4=4&4
+ Both ps:gs66="-" ps:4=4 ps:4=4&4 qs:gs66="-" qs:4=4 qs:4=4&4 us:gs66="-" us:4=4 us:4=4&4 dy:gs66="-" dy:4=4 dy:4=4&4
+ Inside ps:gD!="in" ps:4=4 ps:4=4&4 qs:gD!="in" qs:4=4 qs:4=4&4 us:gD!="in" us:4=4 us:4=4&4 dy:gD!="in" dy:4=4 dy:4=4&4
+throws post outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=2 us:N!=2&2 dy:D!="-" dy:3=2 dy:3=2&2
+ PlainChild ps:D!="-" ps:3=2 ps:3=2&2 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=2 us:N!=2&2 dy:D!="-" dy:3=2 dy:3=2&2
+ Gets ps:gD!=4 ps:3=2 ps:3=2&2 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN!=4 us:3=2 us:3=2&2 dy:gD!=4 dy:3=2 dy:3=2&2
+ Sets ps:D!="-" ps:3=2 ps:3=2&2 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=2 us:N!=2&2 dy:D!="-" dy:3=2 dy:3=2&2
+ Both ps:gs45="-" ps:3=2 ps:3=2&2 qs:gs45="-" qs:gs45=3 qs:gs45=3&3 us:gs45="-" us:3=2 us:3=2&2 dy:gs45="-" dy:3=2 dy:3=2&2
+ Inside ps:gD!="in" ps:3=2 ps:3=2&2 qs:gD!="in" qs:g<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected ^="3in" qs:g<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected ^="3in"&3in us:gD!="in" us:3=2 us:3=2&2 dy:gD!="in" dy:3=2 dy:3=2&2
+throws post Plain
+ Plain ps:N!="-" ps:N!=2 ps:N!=2&2 qs:N!="-" qs:N!=2 qs:N!=2&2 us:N!="-" us:N!=2 us:N!=2&2 dy:D!="-" dy:3=2 dy:3=2&2
+ PlainChild ps:N!="-" ps:N!=2 ps:N!=2&2 qs:N!="-" qs:N!=2 qs:N!=2&2 us:N!="-" us:N!=2 us:N!=2&2 dy:D!="-" dy:3=2 dy:3=2&2
+ Gets ps:gN!=4 ps:3=2 ps:3=2&2 qs:gN!=4 qs:3=2 qs:3=2&2 us:gN!=4 us:3=2 us:3=2&2 dy:gD!=4 dy:3=2 dy:3=2&2
+ Sets ps:N!="-" ps:N!=2 ps:N!=2&2 qs:N!="-" qs:N!=2 qs:N!=2&2 us:N!="-" us:N!=2 us:N!=2&2 dy:D!="-" dy:3=2 dy:3=2&2
+ Both ps:gs45="-" ps:3=2 ps:3=2&2 qs:gs45="-" qs:3=2 qs:3=2&2 us:gs45="-" us:3=2 us:3=2&2 dy:gs45="-" dy:3=2 dy:3=2&2
+ Inside ps:gD!="in" ps:3=2 ps:3=2&2 qs:gD!="in" qs:3=2 qs:3=2&2 us:gD!="in" us:3=2 us:3=2&2 dy:gD!="in" dy:3=2 dy:3=2&2
+throws catres outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="7" us:N!="37" us:N!="37"&37 dy:D!="7" dy:"37"="37" dy:"37"="37"&37
+ PlainChild ps:D!="7" ps:"37"="37" ps:"37"="37"&37 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="7" us:N!="37" us:N!="37"&37 dy:D!="7" dy:"37"="37" dy:"37"="37"&37
+ Gets ps:gD!="57" ps:"37"="37" ps:"37"="37"&37 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN!="57" us:"37"="37" us:"37"="37"&37 dy:gD!="57" dy:"37"="37" dy:"37"="37"&37
+ Sets ps:D!="7" ps:"37"="37" ps:"37"="37"&37 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="7" us:N!="37" us:N!="37"&37 dy:D!="7" dy:"37"="37" dy:"37"="37"&37
+ Both ps:gs"57""57"="-" ps:"37"="37" ps:"37"="37"&37 qs:gs"57""57"="-" qs:gs"57""57"=3 qs:gs"57""57"=3&3 us:gs"57""57"="-" us:"37"="37" us:"37"="37"&37 dy:gs"57""57"="-" dy:"37"="37" dy:"37"="37"&37
+ Inside ps:gD!="in" ps:"37"="37" ps:"37"="37"&37 qs:gD!="in" qs:g!Cannot access protected ="3in" qs:g!Cannot access protected ="3in"&3in us:gD!="in" us:"37"="37" us:"37"="37"&37 dy:gD!="in" dy:"37"="37" dy:"37"="37"&37
+throws catres Plain
+ Plain ps:N!="7" ps:N!="37" ps:N!="37"&37 qs:N!="7" qs:N!="37" qs:N!="37"&37 us:N!="7" us:N!="37" us:N!="37"&37 dy:D!="7" dy:"37"="37" dy:"37"="37"&37
+ PlainChild ps:N!="7" ps:N!="37" ps:N!="37"&37 qs:N!="7" qs:N!="37" qs:N!="37"&37 us:N!="7" us:N!="37" us:N!="37"&37 dy:D!="7" dy:"37"="37" dy:"37"="37"&37
+ Gets ps:gN!="57" ps:"37"="37" ps:"37"="37"&37 qs:gN!="57" qs:"37"="37" qs:"37"="37"&37 us:gN!="57" us:"37"="37" us:"37"="37"&37 dy:gD!="57" dy:"37"="37" dy:"37"="37"&37
+ Sets ps:N!="7" ps:N!="37" ps:N!="37"&37 qs:N!="7" qs:N!="37" qs:N!="37"&37 us:N!="7" us:N!="37" us:N!="37"&37 dy:D!="7" dy:"37"="37" dy:"37"="37"&37
+ Both ps:gs"57""57"="-" ps:"37"="37" ps:"37"="37"&37 qs:gs"57""57"="-" qs:"37"="37" qs:"37"="37"&37 us:gs"57""57"="-" us:"37"="37" us:"37"="37"&37 dy:gs"57""57"="-" dy:"37"="37" dy:"37"="37"&37
+ Inside ps:gD!="in" ps:"37"="37" ps:"37"="37"&37 qs:gD!="in" qs:"37"="37" qs:"37"="37"&37 us:gD!="in" us:"37"="37" us:"37"="37"&37 dy:gD!="in" dy:"37"="37" dy:"37"="37"&37
+throws add outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=5 us:N!=8 us:N!=8&8 dy:D!=5 dy:8=8 dy:8=8&8
+ PlainChild ps:D!=5 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=5 us:N!=8 us:N!=8&8 dy:D!=5 dy:8=8 dy:8=8&8
+ Gets ps:gD!=10 ps:8=8 ps:8=8&8 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN!=10 us:8=8 us:8=8&8 dy:gD!=10 dy:8=8 dy:8=8&8
+ Sets ps:D!=5 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=5 us:N!=8 us:N!=8&8 dy:D!=5 dy:8=8 dy:8=8&8
+ Both ps:gs1010="-" ps:8=8 ps:8=8&8 qs:gs1010="-" qs:gs1010=3 qs:gs1010=3&3 us:gs1010="-" us:8=8 us:8=8&8 dy:gs1010="-" dy:8=8 dy:8=8&8
+ Inside ps:gD!="in" ps:8=8 ps:8=8&8 qs:gD!="in" qs:g<A non-numeric value encountered>!="3in" qs:g<A non-numeric value encountered>!="3in"&3in us:gD!="in" us:8=8 us:8=8&8 dy:gD!="in" dy:8=8 dy:8=8&8
+throws add Plain
+ Plain ps:N!=5 ps:N!=8 ps:N!=8&8 qs:N!=5 qs:N!=8 qs:N!=8&8 us:N!=5 us:N!=8 us:N!=8&8 dy:D!=5 dy:8=8 dy:8=8&8
+ PlainChild ps:N!=5 ps:N!=8 ps:N!=8&8 qs:N!=5 qs:N!=8 qs:N!=8&8 us:N!=5 us:N!=8 us:N!=8&8 dy:D!=5 dy:8=8 dy:8=8&8
+ Gets ps:gN!=10 ps:8=8 ps:8=8&8 qs:gN!=10 qs:8=8 qs:8=8&8 us:gN!=10 us:8=8 us:8=8&8 dy:gD!=10 dy:8=8 dy:8=8&8
+ Sets ps:N!=5 ps:N!=8 ps:N!=8&8 qs:N!=5 qs:N!=8 qs:N!=8&8 us:N!=5 us:N!=8 us:N!=8&8 dy:D!=5 dy:8=8 dy:8=8&8
+ Both ps:gs1010="-" ps:8=8 ps:8=8&8 qs:gs1010="-" qs:8=8 qs:8=8&8 us:gs1010="-" us:8=8 us:8=8&8 dy:gs1010="-" dy:8=8 dy:8=8&8
+ Inside ps:gD!="in" ps:8=8 ps:8=8&8 qs:gD!="in" qs:8=8 qs:8=8&8 us:gD!="in" us:8=8 us:8=8&8 dy:gD!="in" dy:8=8 dy:8=8&8
+throws read outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:W!="-" dy:3=3 dy:3=3&3
+ PlainChild ps:W!="-" ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:W!="-" dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:W!="-" ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:W!="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gD!="in" ps:3=3 ps:3=3&3 qs:gD!="in" qs:g"3in"="3in" qs:g"3in"="3in"&3in us:gD!="in" us:3=3 us:3=3&3 dy:gD!="in" dy:3=3 dy:3=3&3
+throws read Plain
+ Plain ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:W!="-" dy:3=3 dy:3=3&3
+ PlainChild ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:W!="-" dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:W!="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gD!="in" ps:3=3 ps:3=3&3 qs:gD!="in" qs:3=3 qs:3=3&3 us:gD!="in" us:3=3 us:3=3&3 dy:gD!="in" dy:3=3 dy:3=3&3
+throws write outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+ PlainChild ps:D!=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+ Gets ps:D!=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+ Sets ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:s88=3 qs:s88=3&3 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Both ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:s88=3 qs:s88=3&3 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Inside ps:D!=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+throws write Plain
+ Plain ps:N!=8 ps:N!=8 ps:N!=8&8 qs:N!=8 qs:N!=8 qs:N!=8&8 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+ PlainChild ps:N!=8 ps:N!=8 ps:N!=8&8 qs:N!=8 qs:N!=8 qs:N!=8&8 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+ Gets ps:N!=8 ps:N!=8 ps:N!=8&8 qs:N!=8 qs:N!=8 qs:N!=8&8 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+ Sets ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:8=8 qs:8=8&8 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Both ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:8=8 qs:8=8&8 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Inside ps:N!=8 ps:N!=8 ps:N!=8&8 qs:N!=8 qs:N!=8 qs:N!=8&8 us:N!=8 us:N!=8 us:N!=8&8 dy:D!=8 dy:8=8 dy:8=8&8
+throws ref outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:1=9 dy:1=9&9
+ PlainChild ps:D!="-" ps:1=9 ps:1=9&9 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:1=9 dy:1=9&9
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!="-" qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!=3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!="-" dy:1=9 dy:1=9&9
+ Sets ps:D!="-" ps:1=9 ps:1=9&9 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:1=9 dy:1=9&9
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!="-" qs:g<Indirect modification of overloaded property Both::$qs has no effect>!=3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!="-" dy:1=9 dy:1=9&9
+ Inside ps:gD!="in" ps:1=9 ps:1=9&9 qs:gD!="in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!="3in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!="3in"&3in us:gD!="in" us:1=9 us:1=9&9 dy:gD!="in" dy:1=9 dy:1=9&9
+throws ref Plain
+ Plain ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:1=9 dy:1=9&9
+ PlainChild ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:1=9 dy:1=9&9
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!="-" qs:1=9 qs:1=9&9 us:g<Indirect modification of overloaded property Gets::$us has no effect>!="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!="-" dy:1=9 dy:1=9&9
+ Sets ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:1=9 dy:1=9&9
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!="-" ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!="-" qs:1=9 qs:1=9&9 us:g<Indirect modification of overloaded property Both::$us has no effect>!="-" us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!="-" dy:1=9 dy:1=9&9
+ Inside ps:gD!="in" ps:1=9 ps:1=9&9 qs:gD!="in" qs:1=9 qs:1=9&9 us:gD!="in" us:1=9 us:1=9&9 dy:gD!="in" dy:1=9 dy:1=9&9
+throws unset outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ PlainChild ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Gets ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Sets ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:u1=3 qs:u1=3&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Both ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:u1=3 qs:u1=3&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Inside ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+throws unset Plain
+ Plain ps:N!="-" ps:N!="-" ps:N!="-"&3 qs:N!="-" qs:N!="-" qs:N!="-"&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ PlainChild ps:N!="-" ps:N!="-" ps:N!="-"&3 qs:N!="-" qs:N!="-" qs:N!="-"&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Gets ps:N!="-" ps:N!="-" ps:N!="-"&3 qs:N!="-" qs:N!="-" qs:N!="-"&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+ Sets ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:1="-" qs:1="-"&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Both ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:1="-" qs:1="-"&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Inside ps:N!="-" ps:N!="-" ps:N!="-"&3 qs:N!="-" qs:N!="-" qs:N!="-"&3 us:N!="-" us:N!="-" us:N!="-"&3 dy:1="-" dy:1="-" dy:1="-"&3
+throws fixwrite outside
+ Plain us:N!=8 us:N!=8 us:N!=8&8
+ PlainChild us:N!=8 us:N!=8 us:N!=8&8
+ Gets us:N!=8 us:N!=8 us:N!=8&8
+ Sets us:s81="-" us:1=8 us:1=8&8
+ Both us:s81="-" us:1=8 us:1=8&8
+ Inside us:N!=8 us:N!=8 us:N!=8&8
+throws fixwrite Plain
+ Plain us:N!=8 us:N!=8 us:N!=8&8
+ PlainChild us:N!=8 us:N!=8 us:N!=8&8
+ Gets us:N!=8 us:N!=8 us:N!=8&8
+ Sets us:s81="-" us:1=8 us:1=8&8
+ Both us:s81="-" us:1=8 us:1=8&8
+ Inside us:N!=8 us:N!=8 us:N!=8&8
+throws coal outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=6 us:3=3 us:3=3&3 dy:D!=6 dy:3=3 dy:3=3&3
+ PlainChild ps:D!=6 ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!=6 us:3=3 us:3=3&3 dy:D!=6 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:s66="-" ps:3=3 ps:3=3&3 qs:s66="-" qs:s66=3 qs:s66=3&3 us:s66="-" us:3=3 us:3=3&3 dy:s66="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gD!="in" ps:3=3 ps:3=3&3 qs:gD!="in" qs:g"3in"="3in" qs:g"3in"="3in"&3in us:gD!="in" us:3=3 us:3=3&3 dy:gD!="in" dy:3=3 dy:3=3&3
+throws coal Plain
+ Plain ps:N!=6 ps:3=3 ps:3=3&3 qs:N!=6 qs:3=3 qs:3=3&3 us:N!=6 us:3=3 us:3=3&3 dy:D!=6 dy:3=3 dy:3=3&3
+ PlainChild ps:N!=6 ps:3=3 ps:3=3&3 qs:N!=6 qs:3=3 qs:3=3&3 us:N!=6 us:3=3 us:3=3&3 dy:D!=6 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:s66="-" ps:3=3 ps:3=3&3 qs:s66="-" qs:3=3 qs:3=3&3 us:s66="-" us:3=3 us:3=3&3 dy:s66="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gD!="in" ps:3=3 ps:3=3&3 qs:gD!="in" qs:3=3 qs:3=3&3 us:gD!="in" us:3=3 us:3=3&3 dy:gD!="in" dy:3=3 dy:3=3&3
+throws arr outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ PlainChild ps:D!="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Gets ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:g!Unsupported operand type=3 qs:g!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Sets ps:D!="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Both ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:g!Unsupported operand type=3 qs:g!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Inside ps:gD!="in" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:gD!="in" qs:g<A non-numeric value encountered>!="3in" qs:g<A non-numeric value encountered>!="3in"&3in us:gD!="in" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:gD!="in" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+throws arr Plain
+ Plain ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ PlainChild ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Gets ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Sets ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Both ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Inside ps:gD!="in" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:gD!="in" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:gD!="in" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:gD!="in" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+throws dim outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:D!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!="-" qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!=3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:D!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!="-" qs:g<Indirect modification of overloaded property Both::$qs has no effect>!=3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gD!="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gD!="in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!="3in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!="3in"&3in us:gD!="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gD!="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+throws dim Plain
+ Plain ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gD!="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gD!="in" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:gD!="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gD!="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+throws diminc outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:D!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!="-" qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!=3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:D!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!="-" qs:g<Indirect modification of overloaded property Both::$qs has no effect>!=3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gD!="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gD!="in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!="3in" qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!="3in"&3in us:gD!="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gD!="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+throws diminc Plain
+ Plain ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:N!="-" ps:N!=3 ps:N!=3&3 qs:N!="-" qs:N!=3 qs:N!=3&3 us:N!="-" us:N!=3 us:N!=3&3 dy:D!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!="-" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!="-" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!="-" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!="-" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gD!="in" ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gD!="in" qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:gD!="in" us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gD!="in" dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+throws fixcat outside
+ Plain us:N!="c" us:N!="3c" us:N!="3c"&3c
+ PlainChild us:N!="c" us:N!="3c" us:N!="3c"&3c
+ Gets us:gN!="5c" us:"3c"="3c" us:"3c"="3c"&3c
+ Sets us:N!="c" us:N!="3c" us:N!="3c"&3c
+ Both us:gs"5c"g5="-" us:"3c"="3c" us:"3c"="3c"&3c
+ Inside us:gD!="in" us:"3c"="3c" us:"3c"="3c"&3c
+throws fixcat Plain
+ Plain us:N!="c" us:N!="3c" us:N!="3c"&3c
+ PlainChild us:N!="c" us:N!="3c" us:N!="3c"&3c
+ Gets us:gN!="5c" us:"3c"="3c" us:"3c"="3c"&3c
+ Sets us:N!="c" us:N!="3c" us:N!="3c"&3c
+ Both us:gs"5c"g5="-" us:"3c"="3c" us:"3c"="3c"&3c
+ Inside us:gD!="in" us:"3c"="3c" us:"3c"="3c"&3c
+throws fixinc outside
+ Plain us:N!=1 us:N!=4 us:N!=4&4
+ PlainChild us:N!=1 us:N!=4 us:N!=4&4
+ Gets us:gN!=6 us:4=4 us:4=4&4
+ Sets us:N!=1 us:N!=4 us:N!=4&4
+ Both us:gs66="-" us:4=4 us:4=4&4
+ Inside us:gD!="in" us:4=4 us:4=4&4
+throws fixinc Plain
+ Plain us:N!=1 us:N!=4 us:N!=4&4
+ PlainChild us:N!=1 us:N!=4 us:N!=4&4
+ Gets us:gN!=6 us:4=4 us:4=4&4
+ Sets us:N!=1 us:N!=4 us:N!=4&4
+ Both us:gs66="-" us:4=4 us:4=4&4
+ Inside us:gD!="in" us:4=4 us:4=4&4
+throws fixps outside
+ Plain us:!Cannot access private pr="-" us:!Cannot access private pr=3 us:!Cannot access private pr=3&3
+ PlainChild us:D!="-" us:D!=3 us:D!=3&3
+ Gets us:gD!="-" us:gD!=3 us:gD!=3&3
+ Sets us:D!="-" us:D!=3 us:D!=3&3
+ Both us:gs"5p""5p"="-" us:gs"5p""5p"=3 us:gs"5p""5p"=3&3
+ Inside us:gD!="-" us:gD!=3 us:gD!=3&3
+throws fixps Plain
+ Plain us:N!="-" us:N!=3 us:N!=3&3
+ PlainChild us:N!="-" us:N!=3 us:N!=3&3
+ Gets us:gN!="-" us:gN!=3 us:gN!=3&3
+ Sets us:N!="-" us:N!=3 us:N!=3&3
+ Both us:gs"5p""5p"="-" us:gs"5p""5p"=3 us:gs"5p""5p"=3&3
+ Inside us:gD!="-" us:gD!=3 us:gD!=3&3
+sets pre outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N41=41 us:N41=41 us:N41=41&41 dy:DW41=41 dy:4=4 dy:4=4&4
+ PlainChild ps:DW41=41 ps:4=4 ps:4=4&4 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N41=41 us:N41=41 us:N41=41&41 dy:DW41=41 dy:4=4 dy:4=4&4
+ Gets ps:gD6=6 ps:4=4 ps:4=4&4 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN6=6 us:4=4 us:4=4&4 dy:gD6=6 dy:4=4 dy:4=4&4
+ Sets ps:DW41=41 ps:4=4 ps:4=4&4 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N41=41 us:N41=41 us:N41=41&41 dy:DW41=41 dy:4=4 dy:4=4&4
+ Both ps:gs66="-" ps:4=4 ps:4=4&4 qs:gs66="-" qs:gs66=3 qs:gs66=3&3 us:gs66="-" us:4=4 us:4=4&4 dy:gs66="-" dy:4=4 dy:4=4&4
+ Inside ps:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>"40io"="40io" ps:4=4 ps:4=4&4 qs:gDWN<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected =40 qs:g<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected =40 qs:g<Increment on non-numeric string is deprecated, use str_increment() instead>!Cannot access protected =40&40 us:gDWN<Increment on non-numeric string is deprecated, use str_increment() instead>N"40io"="40io" us:4=4 us:4=4&4 dy:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>"40io"="40io" dy:4=4 dy:4=4&4
+sets pre Plain
+ Plain ps:N41=41 ps:N41=41 ps:N41=41&41 qs:N41=41 qs:N41=41 qs:N41=41&41 us:N41=41 us:N41=41 us:N41=41&41 dy:DW41=41 dy:4=4 dy:4=4&4
+ PlainChild ps:N41=41 ps:N41=41 ps:N41=41&41 qs:N41=41 qs:N41=41 qs:N41=41&41 us:N41=41 us:N41=41 us:N41=41&41 dy:DW41=41 dy:4=4 dy:4=4&4
+ Gets ps:gN6=6 ps:4=4 ps:4=4&4 qs:gN6=6 qs:4=4 qs:4=4&4 us:gN6=6 us:4=4 us:4=4&4 dy:gD6=6 dy:4=4 dy:4=4&4
+ Sets ps:N41=41 ps:N41=41 ps:N41=41&41 qs:N41=41 qs:N41=41 qs:N41=41&41 us:N41=41 us:N41=41 us:N41=41&41 dy:DW41=41 dy:4=4 dy:4=4&4
+ Both ps:gs66="-" ps:4=4 ps:4=4&4 qs:gs66="-" qs:4=4 qs:4=4&4 us:gs66="-" us:4=4 us:4=4&4 dy:gs66="-" dy:4=4 dy:4=4&4
+ Inside ps:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>N"40io"="40io" ps:4=4 ps:4=4&4 qs:gDWN<Increment on non-numeric string is deprecated, use str_increment() instead>N"40io"="40io" qs:4=4 qs:4=4&4 us:gDWN<Increment on non-numeric string is deprecated, use str_increment() instead>N"40io"="40io" us:4=4 us:4=4&4 dy:gDW<Increment on non-numeric string is deprecated, use str_increment() instead>"40io"="40io" dy:4=4 dy:4=4&4
+sets post outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N40=39 us:N40=39 us:N40=39&39 dy:DW40=39 dy:3=2 dy:3=2&2
+ PlainChild ps:DW40=39 ps:3=2 ps:3=2&2 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N40=39 us:N40=39 us:N40=39&39 dy:DW40=39 dy:3=2 dy:3=2&2
+ Gets ps:gD5=4 ps:3=2 ps:3=2&2 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN5=4 us:3=2 us:3=2&2 dy:gD5=4 dy:3=2 dy:3=2&2
+ Sets ps:DW40=39 ps:3=2 ps:3=2&2 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N40=39 us:N40=39 us:N40=39&39 dy:DW40=39 dy:3=2 dy:3=2&2
+ Both ps:gs45="-" ps:3=2 ps:3=2&2 qs:gs45="-" qs:gs45=3 qs:gs45=3&3 us:gs45="-" us:3=2 us:3=2&2 dy:gs45="-" dy:3=2 dy:3=2&2
+ Inside ps:gDW<Decrement on non-numeric string has no effect and is deprecated>"40in"="40in" ps:3=2 ps:3=2&2 qs:gDWN<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected =40 qs:g<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected =40 qs:g<Decrement on non-numeric string has no effect and is deprecated>!Cannot access protected =40&40 us:gDWN<Decrement on non-numeric string has no effect and is deprecated>N"40in"="40in" us:3=2 us:3=2&2 dy:gDW<Decrement on non-numeric string has no effect and is deprecated>"40in"="40in" dy:3=2 dy:3=2&2
+sets post Plain
+ Plain ps:N40=39 ps:N40=39 ps:N40=39&39 qs:N40=39 qs:N40=39 qs:N40=39&39 us:N40=39 us:N40=39 us:N40=39&39 dy:DW40=39 dy:3=2 dy:3=2&2
+ PlainChild ps:N40=39 ps:N40=39 ps:N40=39&39 qs:N40=39 qs:N40=39 qs:N40=39&39 us:N40=39 us:N40=39 us:N40=39&39 dy:DW40=39 dy:3=2 dy:3=2&2
+ Gets ps:gN5=4 ps:3=2 ps:3=2&2 qs:gN5=4 qs:3=2 qs:3=2&2 us:gN5=4 us:3=2 us:3=2&2 dy:gD5=4 dy:3=2 dy:3=2&2
+ Sets ps:N40=39 ps:N40=39 ps:N40=39&39 qs:N40=39 qs:N40=39 qs:N40=39&39 us:N40=39 us:N40=39 us:N40=39&39 dy:DW40=39 dy:3=2 dy:3=2&2
+ Both ps:gs45="-" ps:3=2 ps:3=2&2 qs:gs45="-" qs:3=2 qs:3=2&2 us:gs45="-" us:3=2 us:3=2&2 dy:gs45="-" dy:3=2 dy:3=2&2
+ Inside ps:gDW<Decrement on non-numeric string has no effect and is deprecated>N"40in"="40in" ps:3=2 ps:3=2&2 qs:gDWN<Decrement on non-numeric string has no effect and is deprecated>N"40in"="40in" qs:3=2 qs:3=2&2 us:gDWN<Decrement on non-numeric string has no effect and is deprecated>N"40in"="40in" us:3=2 us:3=2&2 dy:gDW<Decrement on non-numeric string has no effect and is deprecated>"40in"="40in" dy:3=2 dy:3=2&2
+sets catres outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N"407"="407" us:N"407"="407" us:N"407"="407"&407 dy:DW"407"="407" dy:"37"="37" dy:"37"="37"&37
+ PlainChild ps:DW"407"="407" ps:"37"="37" ps:"37"="37"&37 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N"407"="407" us:N"407"="407" us:N"407"="407"&407 dy:DW"407"="407" dy:"37"="37" dy:"37"="37"&37
+ Gets ps:gD"57"="57" ps:"37"="37" ps:"37"="37"&37 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN"57"="57" us:"37"="37" us:"37"="37"&37 dy:gD"57"="57" dy:"37"="37" dy:"37"="37"&37
+ Sets ps:DW"407"="407" ps:"37"="37" ps:"37"="37"&37 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N"407"="407" us:N"407"="407" us:N"407"="407"&407 dy:DW"407"="407" dy:"37"="37" dy:"37"="37"&37
+ Both ps:gs"57""57"="-" ps:"37"="37" ps:"37"="37"&37 qs:gs"57""57"="-" qs:gs"57""57"=3 qs:gs"57""57"=3&3 us:gs"57""57"="-" us:"37"="37" us:"37"="37"&37 dy:gs"57""57"="-" dy:"37"="37" dy:"37"="37"&37
+ Inside ps:gDW"40in7"="40in7" ps:"37"="37" ps:"37"="37"&37 qs:gDWN!Cannot access protected ="40in" qs:g!Cannot access protected ="3in" qs:g!Cannot access protected ="3in"&3in us:gDWNN"40in7"="40in7" us:"37"="37" us:"37"="37"&37 dy:gDW"40in7"="40in7" dy:"37"="37" dy:"37"="37"&37
+sets catres Plain
+ Plain ps:N"407"="407" ps:N"407"="407" ps:N"407"="407"&407 qs:N"407"="407" qs:N"407"="407" qs:N"407"="407"&407 us:N"407"="407" us:N"407"="407" us:N"407"="407"&407 dy:DW"407"="407" dy:"37"="37" dy:"37"="37"&37
+ PlainChild ps:N"407"="407" ps:N"407"="407" ps:N"407"="407"&407 qs:N"407"="407" qs:N"407"="407" qs:N"407"="407"&407 us:N"407"="407" us:N"407"="407" us:N"407"="407"&407 dy:DW"407"="407" dy:"37"="37" dy:"37"="37"&37
+ Gets ps:gN"57"="57" ps:"37"="37" ps:"37"="37"&37 qs:gN"57"="57" qs:"37"="37" qs:"37"="37"&37 us:gN"57"="57" us:"37"="37" us:"37"="37"&37 dy:gD"57"="57" dy:"37"="37" dy:"37"="37"&37
+ Sets ps:N"407"="407" ps:N"407"="407" ps:N"407"="407"&407 qs:N"407"="407" qs:N"407"="407" qs:N"407"="407"&407 us:N"407"="407" us:N"407"="407" us:N"407"="407"&407 dy:DW"407"="407" dy:"37"="37" dy:"37"="37"&37
+ Both ps:gs"57""57"="-" ps:"37"="37" ps:"37"="37"&37 qs:gs"57""57"="-" qs:"37"="37" qs:"37"="37"&37 us:gs"57""57"="-" us:"37"="37" us:"37"="37"&37 dy:gs"57""57"="-" dy:"37"="37" dy:"37"="37"&37
+ Inside ps:gDWN"40in7"="40in7" ps:"37"="37" ps:"37"="37"&37 qs:gDWNN"40in7"="40in7" qs:"37"="37" qs:"37"="37"&37 us:gDWNN"40in7"="40in7" us:"37"="37" us:"37"="37"&37 dy:gDW"40in7"="40in7" dy:"37"="37" dy:"37"="37"&37
+sets add outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N45=45 us:N45=45 us:N45=45&45 dy:DW45=45 dy:8=8 dy:8=8&8
+ PlainChild ps:DW45=45 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N45=45 us:N45=45 us:N45=45&45 dy:DW45=45 dy:8=8 dy:8=8&8
+ Gets ps:gD10=10 ps:8=8 ps:8=8&8 qs:g!Cannot access protected ="-" qs:g!Cannot access protected =3 qs:g!Cannot access protected =3&3 us:gN10=10 us:8=8 us:8=8&8 dy:gD10=10 dy:8=8 dy:8=8&8
+ Sets ps:DW45=45 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N45=45 us:N45=45 us:N45=45&45 dy:DW45=45 dy:8=8 dy:8=8&8
+ Both ps:gs1010="-" ps:8=8 ps:8=8&8 qs:gs1010="-" qs:gs1010=3 qs:gs1010=3&3 us:gs1010="-" us:8=8 us:8=8&8 dy:gs1010="-" dy:8=8 dy:8=8&8
+ Inside ps:gDW<A non-numeric value encountered>45=45 ps:8=8 ps:8=8&8 qs:gDWN<A non-numeric value encountered>!Cannot access protected =40 qs:g<A non-numeric value encountered>!Cannot access protected =40 qs:g<A non-numeric value encountered>!Cannot access protected =40&40 us:gDWN<A non-numeric value encountered>N45=45 us:8=8 us:8=8&8 dy:gDW<A non-numeric value encountered>45=45 dy:8=8 dy:8=8&8
+sets add Plain
+ Plain ps:N45=45 ps:N45=45 ps:N45=45&45 qs:N45=45 qs:N45=45 qs:N45=45&45 us:N45=45 us:N45=45 us:N45=45&45 dy:DW45=45 dy:8=8 dy:8=8&8
+ PlainChild ps:N45=45 ps:N45=45 ps:N45=45&45 qs:N45=45 qs:N45=45 qs:N45=45&45 us:N45=45 us:N45=45 us:N45=45&45 dy:DW45=45 dy:8=8 dy:8=8&8
+ Gets ps:gN10=10 ps:8=8 ps:8=8&8 qs:gN10=10 qs:8=8 qs:8=8&8 us:gN10=10 us:8=8 us:8=8&8 dy:gD10=10 dy:8=8 dy:8=8&8
+ Sets ps:N45=45 ps:N45=45 ps:N45=45&45 qs:N45=45 qs:N45=45 qs:N45=45&45 us:N45=45 us:N45=45 us:N45=45&45 dy:DW45=45 dy:8=8 dy:8=8&8
+ Both ps:gs1010="-" ps:8=8 ps:8=8&8 qs:gs1010="-" qs:8=8 qs:8=8&8 us:gs1010="-" us:8=8 us:8=8&8 dy:gs1010="-" dy:8=8 dy:8=8&8
+ Inside ps:gDW<A non-numeric value encountered>N45=45 ps:8=8 ps:8=8&8 qs:gDWN<A non-numeric value encountered>N45=45 qs:8=8 qs:8=8&8 us:gDWN<A non-numeric value encountered>N45=45 us:8=8 us:8=8&8 dy:gDW<A non-numeric value encountered>45=45 dy:8=8 dy:8=8&8
+sets read outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N40=40 us:N40=40 us:N40=40&40 dy:Wnull=40 dy:3=3 dy:3=3&3
+ PlainChild ps:Wnull=40 ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N40=40 us:N40=40 us:N40=40&40 dy:Wnull=40 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:Wnull=40 ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N40=40 us:N40=40 us:N40=40&40 dy:Wnull=40 dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"40in"="40in" ps:3=3 ps:3=3&3 qs:gDWN"40in"="40in" qs:g"3in"="3in" qs:g"3in"="3in"&3in us:gDWN"40in"="40in" us:3=3 us:3=3&3 dy:gDW"40in"="40in" dy:3=3 dy:3=3&3
+sets read Plain
+ Plain ps:N40=40 ps:N40=40 ps:N40=40&40 qs:N40=40 qs:N40=40 qs:N40=40&40 us:N40=40 us:N40=40 us:N40=40&40 dy:Wnull=40 dy:3=3 dy:3=3&3
+ PlainChild ps:N40=40 ps:N40=40 ps:N40=40&40 qs:N40=40 qs:N40=40 qs:N40=40&40 us:N40=40 us:N40=40 us:N40=40&40 dy:Wnull=40 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:N40=40 ps:N40=40 ps:N40=40&40 qs:N40=40 qs:N40=40 qs:N40=40&40 us:N40=40 us:N40=40 us:N40=40&40 dy:Wnull=40 dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"40in"="40in" ps:3=3 ps:3=3&3 qs:gDWN"40in"="40in" qs:3=3 qs:3=3&3 us:gDWN"40in"="40in" us:3=3 us:3=3&3 dy:gDW"40in"="40in" dy:3=3 dy:3=3&3
+sets write outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ PlainChild ps:D8=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Gets ps:D8=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Sets ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:s88=3 qs:s88=3&3 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Both ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:s88=3 qs:s88=3&3 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Inside ps:D8=8 ps:8=8 ps:8=8&8 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+sets write Plain
+ Plain ps:N8=8 ps:N8=8 ps:N8=8&8 qs:N8=8 qs:N8=8 qs:N8=8&8 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ PlainChild ps:N8=8 ps:N8=8 ps:N8=8&8 qs:N8=8 qs:N8=8 qs:N8=8&8 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Gets ps:N8=8 ps:N8=8 ps:N8=8&8 qs:N8=8 qs:N8=8 qs:N8=8&8 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+ Sets ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:8=8 qs:8=8&8 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Both ps:s88="-" ps:8=8 ps:8=8&8 qs:s88="-" qs:8=8 qs:8=8&8 us:s88="-" us:8=8 us:8=8&8 dy:s88="-" dy:8=8 dy:8=8&8
+ Inside ps:N8=8 ps:N8=8 ps:N8=8&8 qs:N8=8 qs:N8=8 qs:N8=8&8 us:N8=8 us:N8=8 us:N8=8&8 dy:D8=8 dy:8=8 dy:8=8&8
+sets ref outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ PlainChild ps:D1=9 ps:1=9 ps:1=9&9 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>1=40 ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1=40 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1=40 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1=40&40 us:g<Indirect modification of overloaded property Gets::$us has no effect>1=40 us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>1=40 dy:1=9 dy:1=9&9
+ Sets ps:D1=9 ps:1=9 ps:1=9&9 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>1=40 ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Both::$qs has no effect>1=40 qs:g<Indirect modification of overloaded property Both::$qs has no effect>1=40 qs:g<Indirect modification of overloaded property Both::$qs has no effect>1=40&40 us:g<Indirect modification of overloaded property Both::$us has no effect>1=40 us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Both::$dy has no effect>1=40 dy:1=9 dy:1=9&9
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>1=40 ps:1=9 ps:1=9&9 qs:gDWN<Indirect modification of overloaded property Inside::$qs has no effect>1=40 qs:g<Indirect modification of overloaded property Inside::$qs has no effect>1=40 qs:g<Indirect modification of overloaded property Inside::$qs has no effect>1=40&40 us:gDWN<Indirect modification of overloaded property Inside::$us has no effect>1=40 us:1=9 us:1=9&9 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>1=40 dy:1=9 dy:1=9&9
+sets ref Plain
+ Plain ps:N1=9 ps:N1=9 ps:N1=9&9 qs:N1=9 qs:N1=9 qs:N1=9&9 us:N1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ PlainChild ps:N1=9 ps:N1=9 ps:N1=9&9 qs:N1=9 qs:N1=9 qs:N1=9&9 us:N1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>1=40 ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>1=40 qs:1=9 qs:1=9&9 us:g<Indirect modification of overloaded property Gets::$us has no effect>1=40 us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>1=40 dy:1=9 dy:1=9&9
+ Sets ps:N1=9 ps:N1=9 ps:N1=9&9 qs:N1=9 qs:N1=9 qs:N1=9&9 us:N1=9 us:N1=9 us:N1=9&9 dy:D1=9 dy:1=9 dy:1=9&9
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>1=40 ps:1=9 ps:1=9&9 qs:g<Indirect modification of overloaded property Both::$qs has no effect>1=40 qs:1=9 qs:1=9&9 us:g<Indirect modification of overloaded property Both::$us has no effect>1=40 us:1=9 us:1=9&9 dy:g<Indirect modification of overloaded property Both::$dy has no effect>1=40 dy:1=9 dy:1=9&9
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>1=40 ps:1=9 ps:1=9&9 qs:gDWN<Indirect modification of overloaded property Inside::$qs has no effect>1=40 qs:1=9 qs:1=9&9 us:gDWN<Indirect modification of overloaded property Inside::$us has no effect>1=40 us:1=9 us:1=9&9 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>1=40 dy:1=9 dy:1=9&9
+sets unset outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+ PlainChild ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+ Gets ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+ Sets ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:u1=3 qs:u1=3&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Both ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:u1=3 qs:u1=3&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Inside ps:1="-" ps:1="-" ps:1="-"&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+sets unset Plain
+ Plain ps:N1="-" ps:N1="-" ps:N1="-"&40 qs:N1="-" qs:N1="-" qs:N1="-"&40 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+ PlainChild ps:N1="-" ps:N1="-" ps:N1="-"&40 qs:N1="-" qs:N1="-" qs:N1="-"&40 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+ Gets ps:N1="-" ps:N1="-" ps:N1="-"&40 qs:N1="-" qs:N1="-" qs:N1="-"&40 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+ Sets ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:1="-" qs:1="-"&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Both ps:u1="-" ps:1="-" ps:1="-"&3 qs:u1="-" qs:1="-" qs:1="-"&3 us:u1="-" us:1="-" us:1="-"&3 dy:u1="-" dy:1="-" dy:1="-"&3
+ Inside ps:N1="-" ps:N1="-" ps:N1="-"&40 qs:N1="-" qs:N1="-" qs:N1="-"&40 us:N1="-" us:N1="-" us:N1="-"&40 dy:1="-" dy:1="-" dy:1="-"&3
+sets fixwrite outside
+ Plain us:N1=8 us:N1=8 us:N1=8&8
+ PlainChild us:N1=8 us:N1=8 us:N1=8&8
+ Gets us:N1=8 us:N1=8 us:N1=8&8
+ Sets us:s81="-" us:1=8 us:1=8&8
+ Both us:s81="-" us:1=8 us:1=8&8
+ Inside us:N1=8 us:N1=8 us:N1=8&8
+sets fixwrite Plain
+ Plain us:N1=8 us:N1=8 us:N1=8&8
+ PlainChild us:N1=8 us:N1=8 us:N1=8&8
+ Gets us:N1=8 us:N1=8 us:N1=8&8
+ Sets us:s81="-" us:1=8 us:1=8&8
+ Both us:s81="-" us:1=8 us:1=8&8
+ Inside us:N1=8 us:N1=8 us:N1=8&8
+sets coal outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ PlainChild ps:D6=6 ps:3=3 ps:3=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:s66="-" ps:3=3 ps:3=3&3 qs:s66="-" qs:s66=3 qs:s66=3&3 us:s66="-" us:3=3 us:3=3&3 dy:s66="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:g5=3 qs:g5=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"40in"="40in" ps:3=3 ps:3=3&3 qs:gDWN"40in"="40in" qs:g"3in"="3in" qs:g"3in"="3in"&3in us:gDWN"40in"="40in" us:3=3 us:3=3&3 dy:gDW"40in"="40in" dy:3=3 dy:3=3&3
+sets coal Plain
+ Plain ps:N6=6 ps:3=3 ps:3=3&3 qs:N6=6 qs:3=3 qs:3=3&3 us:N6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ PlainChild ps:N6=6 ps:3=3 ps:3=3&3 qs:N6=6 qs:3=3 qs:3=3&3 us:N6=6 us:3=3 us:3=3&3 dy:D6=6 dy:3=3 dy:3=3&3
+ Gets ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Sets ps:s66="-" ps:3=3 ps:3=3&3 qs:s66="-" qs:3=3 qs:3=3&3 us:s66="-" us:3=3 us:3=3&3 dy:s66="-" dy:3=3 dy:3=3&3
+ Both ps:g5="-" ps:3=3 ps:3=3&3 qs:g5="-" qs:3=3 qs:3=3&3 us:g5="-" us:3=3 us:3=3&3 dy:g5="-" dy:3=3 dy:3=3&3
+ Inside ps:gDW"40in"="40in" ps:3=3 ps:3=3&3 qs:gDWN"40in"="40in" qs:3=3 qs:3=3&3 us:gDWN"40in"="40in" us:3=3 us:3=3&3 dy:gDW"40in"="40in" dy:3=3 dy:3=3&3
+sets arr outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40&40 dy:DW!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ PlainChild ps:DW!Unsupported operand type=40 ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40&40 dy:DW!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Gets ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:g!Unsupported operand type=3 qs:g!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Sets ps:DW!Unsupported operand type=40 ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40&40 dy:DW!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Both ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:g!Unsupported operand type=3 qs:g!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Inside ps:gDW<A non-numeric value encountered>!Unsupported operand type=40 ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:gDWN<A non-numeric value encountered>!Unsupported operand type=40 qs:g<A non-numeric value encountered>!Unsupported operand type=40 qs:g<A non-numeric value encountered>!Unsupported operand type=40&40 us:gDWN<A non-numeric value encountered>!Unsupported operand type=40 us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:gDW<A non-numeric value encountered>!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+sets arr Plain
+ Plain ps:N!Unsupported operand type=40 ps:N!Unsupported operand type=40 ps:N!Unsupported operand type=40&40 qs:N!Unsupported operand type=40 qs:N!Unsupported operand type=40 qs:N!Unsupported operand type=40&40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40&40 dy:DW!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ PlainChild ps:N!Unsupported operand type=40 ps:N!Unsupported operand type=40 ps:N!Unsupported operand type=40&40 qs:N!Unsupported operand type=40 qs:N!Unsupported operand type=40 qs:N!Unsupported operand type=40&40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40&40 dy:DW!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Gets ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Sets ps:N!Unsupported operand type=40 ps:N!Unsupported operand type=40 ps:N!Unsupported operand type=40&40 qs:N!Unsupported operand type=40 qs:N!Unsupported operand type=40 qs:N!Unsupported operand type=40&40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40 us:N!Unsupported operand type=40&40 dy:DW!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Both ps:g!Unsupported operand type="-" ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:g!Unsupported operand type="-" qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:g!Unsupported operand type="-" us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:g!Unsupported operand type="-" dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+ Inside ps:gDW<A non-numeric value encountered>!Unsupported operand type=40 ps:!Unsupported operand type=3 ps:!Unsupported operand type=3&3 qs:gDWN<A non-numeric value encountered>!Unsupported operand type=40 qs:!Unsupported operand type=3 qs:!Unsupported operand type=3&3 us:gDWN<A non-numeric value encountered>!Unsupported operand type=40 us:!Unsupported operand type=3 us:!Unsupported operand type=3&3 dy:gDW<A non-numeric value encountered>!Unsupported operand type=40 dy:!Unsupported operand type=3 dy:!Unsupported operand type=3&3
+sets dim outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:DW!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40&40 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:DW!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40&40 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of =40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDWN<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40 qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40 qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40&40 us:gDWN<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of =40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of =40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+sets dim Plain
+ Plain ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40&40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40&40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40&40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40&40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40 qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40&40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40&40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40 qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of =40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDWN<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40 qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:gDWN<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of =40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of =40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+sets diminc outside
+ Plain ps:!Cannot access private pr="-" ps:!Cannot access private pr=3 ps:!Cannot access private pr=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:DW!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40&40 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:DW!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:!Cannot access protected ="-" qs:!Cannot access protected =3 qs:!Cannot access protected =3&3 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40&40 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of =40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDWN<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40 qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40 qs:g<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40&40 us:gDWN<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of =40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of =40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+sets diminc Plain
+ Plain ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40&40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40&40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ PlainChild ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40&40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40&40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Gets ps:g<Indirect modification of overloaded property Gets::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Gets::$qs has no effect>!Cannot use a scalar valu=40 qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Gets::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Gets::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Sets ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40 ps:N!Cannot use a scalar valu=40&40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40 qs:N!Cannot use a scalar valu=40&40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40 us:N!Cannot use a scalar valu=40&40 dy:DW!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Both ps:g<Indirect modification of overloaded property Both::$ps has no effect>!Cannot use a scalar valu=40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:g<Indirect modification of overloaded property Both::$qs has no effect>!Cannot use a scalar valu=40 qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:g<Indirect modification of overloaded property Both::$us has no effect>!Cannot use a scalar valu=40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:g<Indirect modification of overloaded property Both::$dy has no effect>!Cannot use a scalar valu=40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+ Inside ps:gDW<Indirect modification of overloaded property Inside::$ps has no effect>!Cannot access offset of =40 ps:!Cannot use a scalar valu=3 ps:!Cannot use a scalar valu=3&3 qs:gDWN<Indirect modification of overloaded property Inside::$qs has no effect>!Cannot access offset of =40 qs:!Cannot use a scalar valu=3 qs:!Cannot use a scalar valu=3&3 us:gDWN<Indirect modification of overloaded property Inside::$us has no effect>!Cannot access offset of =40 us:!Cannot use a scalar valu=3 us:!Cannot use a scalar valu=3&3 dy:gDW<Indirect modification of overloaded property Inside::$dy has no effect>!Cannot access offset of =40 dy:!Cannot use a scalar valu=3 dy:!Cannot use a scalar valu=3&3
+sets fixcat outside
+ Plain us:NN40=40 us:NN40=40 us:NN40=40&40
+ PlainChild us:NN40=40 us:NN40=40 us:NN40=40&40
+ Gets us:gN"5c"="5c" us:"3c"="3c" us:"3c"="3c"&3c
+ Sets us:NN40=40 us:NN40=40 us:NN40=40&40
+ Both us:gs"5c"g5="-" us:"3c"="3c" us:"3c"="3c"&3c
+ Inside us:gDWNN"40inc"="40inc" us:"3c"="3c" us:"3c"="3c"&3c
+sets fixcat Plain
+ Plain us:NN40=40 us:NN40=40 us:NN40=40&40
+ PlainChild us:NN40=40 us:NN40=40 us:NN40=40&40
+ Gets us:gN"5c"="5c" us:"3c"="3c" us:"3c"="3c"&3c
+ Sets us:NN40=40 us:NN40=40 us:NN40=40&40
+ Both us:gs"5c"g5="-" us:"3c"="3c" us:"3c"="3c"&3c
+ Inside us:gDWNN"40inc"="40inc" us:"3c"="3c" us:"3c"="3c"&3c
+sets fixinc outside
+ Plain us:N41=41 us:N41=41 us:N41=41&41
+ PlainChild us:N41=41 us:N41=41 us:N41=41&41
+ Gets us:gN6=6 us:4=4 us:4=4&4
+ Sets us:N41=41 us:N41=41 us:N41=41&41
+ Both us:gs66="-" us:4=4 us:4=4&4
+ Inside us:gDWN<Increment on non-numeric string is deprecated, use str_increment() instead>N"40io"="40io" us:4=4 us:4=4&4
+sets fixinc Plain
+ Plain us:N41=41 us:N41=41 us:N41=41&41
+ PlainChild us:N41=41 us:N41=41 us:N41=41&41
+ Gets us:gN6=6 us:4=4 us:4=4&4
+ Sets us:N41=41 us:N41=41 us:N41=41&41
+ Both us:gs66="-" us:4=4 us:4=4&4
+ Inside us:gDWN<Increment on non-numeric string is deprecated, use str_increment() instead>N"40io"="40io" us:4=4 us:4=4&4
+sets fixps outside
+ Plain us:!Cannot access private pr="-" us:!Cannot access private pr=3 us:!Cannot access private pr=3&3
+ PlainChild us:DW"p"=40 us:DW"p"=40 us:DW"p"=40&40
+ Gets us:gD"5p"=40 us:gD"5p"=40 us:gD"5p"=40&40
+ Sets us:DW"p"=40 us:DW"p"=40 us:DW"p"=40&40
+ Both us:gs"5p""5p"="-" us:gs"5p""5p"=3 us:gs"5p""5p"=3&3
+ Inside us:gDW"inp"=40 us:gDW"inp"=40 us:gDW"inp"=40&40
+sets fixps Plain
+ Plain us:NDW"p"=40 us:NDW"p"=40 us:NDW"p"=40&40
+ PlainChild us:NDW"p"=40 us:NDW"p"=40 us:NDW"p"=40&40
+ Gets us:gND"5p"=40 us:gND"5p"=40 us:gND"5p"=40&40
+ Sets us:NDW"p"=40 us:NDW"p"=40 us:NDW"p"=40&40
+ Both us:gs"5p""5p"="-" us:gs"5p""5p"=3 us:gs"5p""5p"=3&3
+ Inside us:gDWN"inp"=40 us:gDWN"inp"=40 us:gDWN"inp"=40&40

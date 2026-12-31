@@ -168,12 +168,14 @@ pub(crate) fn object_for_property(vm: &mut Vm, o: &Obj, name: &ZStr, op: LazyOp)
             let (magic, silent) = op.magic(vm, o, name);
             // (The notice of a static property is raised for `o` here, and
             // for what it is initialized to by the handler.)
-            if there
-                || magic
-                || vm.undeclared_prop_check(&cls, name, silent, scope.as_deref())?
-                    && !op.passes_wrong(&cls)
-            {
+            if there || magic {
                 return Ok(o.clone());
+            }
+            match vm.undeclared_prop_check(&cls, name, silent, scope.as_deref())? {
+                crate::props::Undeclared::Dynamic => {}
+                crate::props::Undeclared::Thrown(t) => return Err(t),
+                crate::props::Undeclared::Wrong if op.passes_wrong(&cls) => {}
+                crate::props::Undeclared::Wrong => return Ok(o.clone()),
             }
         }
     }

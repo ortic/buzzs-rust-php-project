@@ -14,7 +14,7 @@ use crate::place::{PropContainer, StaticWrite};
 use crate::reflection::lazy::LazyOp;
 use crate::typecheck::{given_type, TypeCtx};
 use crate::vm::{Vm, VmResult};
-use php_runtime::{ArrayKey, HashTable, Obj, PhpRef, Value, ZArray, ZStr};
+use php_runtime::{ArrayKey, BinaryOp, HashTable, Obj, PhpRef, Value, ZArray, ZStr};
 use php_runtime::{KeyOwned, KeyRef, Kind, Owned};
 use std::rc::Rc;
 
@@ -106,6 +106,17 @@ fn defaults_last(cls: &Class, defaults: &[Value]) -> bool {
                 Some(ConstExpr::Value(lit)) => !v.is_refcounted() || same(v, lit),
                 Some(ConstExpr::Code(_) | ConstExpr::Native(_)) => false,
             })
+}
+
+/// What [`Vm::undeclared_prop_check`] finds for a name.
+pub(crate) enum Undeclared {
+    /// A dynamic property (`ZEND_DYNAMIC_PROPERTY_OFFSET`).
+    Dynamic,
+    /// The same, and the error handler threw at the notice: php-src goes on
+    /// with the exception pending ([`Vm::go_on_after_throw`]).
+    Thrown(crate::vm::Throw),
+    /// No access (`ZEND_WRONG_PROPERTY_OFFSET`).
+    Wrong,
 }
 
 /// What [`Vm::has_plain_property`] says of a property.
@@ -904,15 +915,20 @@ impl Vm {
             }
             PropLookup::NotFound => {
                 let silent = mode == FetchMode::Is || cls.magic.get.is_some();
-                if self.undeclared_prop_check(cls, name, silent, scope_ref)? {
-                    if self.has_read_magic(o, name, mode) {
-                        return self.magic_read(o, name, mode);
-                    }
-                    if mode == FetchMode::Is {
+                match self.undeclared_prop_check(cls, name, silent, scope_ref)? {
+                    Undeclared::Dynamic => {}
+                    // (What is read is lost.)
+                    Undeclared::Thrown(t) => return Err(t),
+                    Undeclared::Wrong => {
+                        if self.has_read_magic(o, name, mode) {
+                            return self.magic_read(o, name, mode);
+                        }
+                        if mode == FetchMode::Is {
+                            return Ok(Value::Null);
+                        }
+                        self.undeclared_prop_check(cls, name, false, scope_ref)?;
                         return Ok(Value::Null);
                     }
-                    self.undeclared_prop_check(cls, name, false, scope_ref)?;
-                    return Ok(Value::Null);
                 }
                 let v = data
                     .dynamic
@@ -990,19 +1006,18 @@ impl Vm {
     /// property: a mangled name (`"\0..."`) or a static property of that
     /// name. Accessible statics give the "Accessing static property ... as
     /// non static" notice (unless `silent`) and are then treated as
-    /// dynamic; returns `true` for a "wrong" offset (magic methods take
-    /// over, or the caller reports it by calling again with `silent` off,
-    /// which throws).
+    /// dynamic; [`Undeclared::Wrong`]: magic methods take over, or the
+    /// caller reports it by calling again with `silent` off, which throws.
     pub(crate) fn undeclared_prop_check(
         &mut self,
         cls: &Class,
         name: &ZStr,
         silent: bool,
         scope: Option<&Class>,
-    ) -> VmResult<bool> {
+    ) -> VmResult<Undeclared> {
         if name.as_bytes().first() == Some(&0) {
             if silent {
-                return Ok(true);
+                return Ok(Undeclared::Wrong);
             }
             return Err(self.make_throw("Error", "Cannot access property starting with \"\\0\""));
         }
@@ -1012,7 +1027,7 @@ impl Vm {
             && (cls.flags & cflags::HAS_ANCESTOR_PRIVATE == 0
                 || scope.is_none_or(|s| std::ptr::eq(s, cls) || s.static_map.is_empty()))
         {
-            return Ok(false);
+            return Ok(Undeclared::Dynamic);
         }
         // `zend_get_parent_private_property`: the scope's own private
         // static wins over what the object's class sees.
@@ -1034,7 +1049,7 @@ impl Vm {
         let Some((sflags, sclass)) =
             parent_private.or_else(|| cls.find_static(&name).map(|p| (p.flags, p.class.clone())))
         else {
-            return Ok(false);
+            return Ok(Undeclared::Dynamic);
         };
         let in_scope = scope
             .as_ref()
@@ -1043,7 +1058,7 @@ impl Vm {
             flags::PRIVATE => {
                 if !in_scope && !sclass.eq_ignore_ascii_case(cls.name.as_bytes()) {
                     // A parent's private static: plain dynamic property.
-                    return Ok(false);
+                    return Ok(Undeclared::Dynamic);
                 }
                 in_scope
             }
@@ -1058,7 +1073,7 @@ impl Vm {
         };
         if !accessible {
             if silent {
-                return Ok(true);
+                return Ok(Undeclared::Wrong);
             }
             let vis = if sflags & flags::PRIVATE != 0 {
                 "private"
@@ -1075,13 +1090,18 @@ impl Vm {
             ));
         }
         if !silent {
-            self.notice(&format!(
+            let told = self.notice(&format!(
                 "Accessing static property {}::${} as non static",
                 object::display_name(&cls.name),
                 name
-            ))?;
+            ));
+            match told {
+                Ok(()) => {}
+                Err(t @ crate::vm::Throw::Exception(_)) => return Ok(Undeclared::Thrown(t)),
+                Err(t) => return Err(t),
+            }
         }
-        Ok(false)
+        Ok(Undeclared::Dynamic)
     }
 
     /// `__isset()` may have written the property (GH-12695): its current
@@ -1141,7 +1161,8 @@ impl Vm {
             }
             PropLookup::Inaccessible(_) => {}
             PropLookup::NotFound => {
-                if !self.undeclared_prop_check(&cls, name, true, scope.as_deref())? {
+                let found = self.undeclared_prop_check(&cls, name, true, scope.as_deref())?;
+                if !matches!(found, Undeclared::Wrong) {
                     let v = data
                         .dynamic
                         .borrow()
@@ -2057,13 +2078,19 @@ impl Vm {
                 Err(self.inaccessible_error(cls, &pi, "access"))
             }
             PropLookup::NotFound => {
-                if self.undeclared_prop_check(cls, name, cls.magic.set.is_some(), scope_ref)? {
-                    if self.has_magic(o, name, G_SET) {
-                        let r = self.magic_write(o, name, v)?;
-                        return Ok(need_result.then_some(r));
+                match self.undeclared_prop_check(cls, name, cls.magic.set.is_some(), scope_ref)? {
+                    Undeclared::Dynamic => {}
+                    Undeclared::Thrown(t) => {
+                        return Err(self.write_property_after_throw(o, name, v, t));
                     }
-                    self.undeclared_prop_check(cls, name, false, scope_ref)?;
-                    return Ok(need_result.then_some(v));
+                    Undeclared::Wrong => {
+                        if self.has_magic(o, name, G_SET) {
+                            let r = self.magic_write(o, name, v)?;
+                            return Ok(need_result.then_some(r));
+                        }
+                        self.undeclared_prop_check(cls, name, false, scope_ref)?;
+                        return Ok(need_result.then_some(v));
+                    }
                 }
                 // Existing dynamic-property hot path in one table walk:
                 // replace in place (moving `v` directly when `!need_result`),
@@ -2315,6 +2342,155 @@ impl Vm {
         Ok(Some(t.lookup(key).deref()))
     }
 
+    /// The value `zend_std_get_property_ptr_ptr` with `BP_VAR_RW` points at
+    /// for a name that a static property has: one notice, a missing property
+    /// made before the warning of it, and the operation then works in the
+    /// object's table ([`Vm::set_dynamic_value`]). With it the exception a
+    /// handler threw meanwhile, which the operation goes on with. `None`
+    /// when the name isn't such a one, or there is nothing to point at
+    /// (`__get()` answers, or the handler made the property itself): the
+    /// property is then read and written through its handlers.
+    #[cold]
+    #[inline(never)]
+    fn static_named_value(
+        &mut self,
+        o: &Obj,
+        name: &ZStr,
+    ) -> VmResult<Option<(Value, Option<crate::vm::Throw>)>> {
+        use crate::vm::Throw;
+        let cls = object::class_of(o).clone();
+        let scope = self.scope();
+        if !(cls.has_static(name) || scope.as_ref().is_some_and(|s| s.has_static(name)))
+            || cls.hooks.as_ref().is_some_and(|h| !h.std_prop(o, name))
+            || !object::data(o).not_lazy()
+            || !matches!(
+                self.lookup_prop(&cls, name, scope.as_ref()),
+                PropLookup::NotFound
+            )
+        {
+            return Ok(None);
+        }
+        let silent = cls.magic.get.is_some();
+        let mut first = match self.undeclared_prop_check(&cls, name, silent, scope.as_deref())? {
+            Undeclared::Dynamic => None,
+            Undeclared::Thrown(t) => Some(t),
+            Undeclared::Wrong => return Ok(None),
+        };
+        let there = |o: &Obj| {
+            let table = object::data(o).dynamic.borrow();
+            Some(table.as_ref()?.get_str(name)?.deref())
+        };
+        if let Some(v) = there(o) {
+            return Ok(Some((v, first)));
+        }
+        if self.has_magic(o, name, G_GET) {
+            return Ok(None);
+        }
+        // (`obj_walk`'s handle, or the handler's.)
+        if let Some(t) = first {
+            match self.with_diagnostics_lost(|vm| vm.check_dynamic_creation(o, name, 1)) {
+                Ok(_) => first = Some(t),
+                Err(new) => return Err(self.assign_op_after_failed_read(t, Err(new))),
+            }
+        } else {
+            first = self.check_dynamic_creation(o, name, 1)?;
+            if first.is_none() {
+                match self.undefined_property_warning(o, name) {
+                    Ok(()) if there(o).is_some() => return Ok(None),
+                    Ok(()) => {}
+                    Err(t @ Throw::Exception(_)) => first = Some(t),
+                    Err(t) => return Err(t),
+                }
+            }
+        }
+        self.add_dynamic_after_throw(o, ArrayKey::Str(name.clone()), Value::Null);
+        Ok(there(o).map(|v| (v, first)))
+    }
+
+    /// `v` in the bucket of the dynamic property `name`, or in the reference
+    /// it holds. Returns what is there then.
+    fn set_dynamic_value(&mut self, o: &Obj, name: &ZStr, v: Value) -> VmResult<Value> {
+        let held = {
+            let table = object::data(o).dynamic.borrow();
+            let v = table.as_ref().and_then(|t| t.get_str(name));
+            v.and_then(|v| v.as_php_ref().cloned())
+        };
+        if let Some(r) = held {
+            let done = self.assign_ref(&r, v);
+            crate::gc::release_duplicate(Value::Reference(r));
+            return done;
+        }
+        let old = {
+            let mut table = object::data(o).dynamic.borrow_mut();
+            let table = table.get_or_insert_with(php_runtime::ZArray::init);
+            table
+                .make_mut()
+                .get_str_mut(name)
+                .map(|s| s.replace(v.clone()))
+        };
+        drop(old);
+        Ok(v)
+    }
+
+    /// `$o->name op= rhs` where a static property has the name; `None` as
+    /// [`Vm::static_named_value`] says.
+    pub(crate) fn assign_op_static_named(
+        &mut self,
+        o: &Obj,
+        name: &ZStr,
+        op: BinaryOp,
+        rhs: &Value,
+    ) -> VmResult<Option<Value>> {
+        let Some((cur, first)) = self.static_named_value(o, name)? else {
+            return Ok(None);
+        };
+        let rest = |vm: &mut Vm| match vm.assign_op_value(op, &cur, rhs) {
+            Ok(v) => {
+                cur.release();
+                vm.set_dynamic_value(o, name, v)
+            }
+            Err(t) if crate::place::concats_in_place(op, &cur) => Err(t),
+            Err(t) => {
+                drop(cur);
+                Err(vm.failed_assign_op_prop(o, name, t))
+            }
+        };
+        match first {
+            None => rest(self).map(Some),
+            Some(t) => Err(self.go_on_after_throw(t, rest)),
+        }
+    }
+
+    /// `++$o->name` and its like, as [`Vm::assign_op_static_named`]. The
+    /// result is the value after it, `post` the one before.
+    pub(crate) fn incdec_static_named(
+        &mut self,
+        o: &Obj,
+        name: &ZStr,
+        inc: bool,
+        post: bool,
+    ) -> VmResult<Option<Value>> {
+        let Some((old, first)) = self.static_named_value(o, name)? else {
+            return Ok(None);
+        };
+        let rest = |vm: &mut Vm| {
+            let mut v = old.clone();
+            let step = if inc {
+                php_runtime::ops::increment(&mut v, vm)
+            } else {
+                php_runtime::ops::decrement(&mut v, vm)
+            };
+            step.map_err(|e| vm.rt_throw(e))?;
+            let _guard = crate::typed_refs::IncDecGuard::new(inc, &old, &v);
+            let new = vm.set_dynamic_value(o, name, v)?;
+            Ok(if post { old } else { new })
+        };
+        match first {
+            None => rest(self).map(Some),
+            Some(t) => Err(self.go_on_after_throw(t, rest)),
+        }
+    }
+
     /// `get_property_ptr_ptr()` of a read-modify-write makes an unset
     /// property without a type null once it has warned: the write that
     /// follows finds it there, and no `__set()` is called.
@@ -2514,16 +2690,25 @@ impl Vm {
                 Err(self.inaccessible_error(&cls, &pi, "access"))
             }
             PropLookup::NotFound => {
-                if self.undeclared_prop_check(
-                    &cls,
-                    name,
-                    cls.magic.get.is_some(),
-                    scope.as_deref(),
-                )? {
-                    if self.has_magic(o, name, G_GET) {
-                        return self.magic_container(o, name);
+                let silent = cls.magic.get.is_some();
+                match self.undeclared_prop_check(&cls, name, silent, scope.as_deref())? {
+                    Undeclared::Dynamic => {}
+                    // The property is made, then the opcode throws.
+                    Undeclared::Thrown(t) => {
+                        return Err(self.go_on_after_throw(t, |vm| {
+                            vm.property_container(o, name, how, caller_temps).map(|c| {
+                                if let PropContainer::Dynamic(key) = c {
+                                    vm.add_dynamic_after_throw(o, key, Value::Null);
+                                }
+                            })
+                        }));
                     }
-                    self.undeclared_prop_check(&cls, name, false, scope.as_deref())?;
+                    Undeclared::Wrong => {
+                        if self.has_magic(o, name, G_GET) {
+                            return self.magic_container(o, name);
+                        }
+                        self.undeclared_prop_check(&cls, name, false, scope.as_deref())?;
+                    }
                 }
                 let key = ArrayKey::Str(name.clone());
                 let exists = object::data(o)
@@ -2963,17 +3148,19 @@ impl Vm {
                 Err(self.inaccessible_error(&cls, &pi, "access"))
             }
             PropLookup::NotFound => {
-                if self.undeclared_prop_check(
-                    &cls,
-                    name,
-                    cls.magic.unset.is_some(),
-                    scope.as_deref(),
-                )? {
-                    if self.has_magic(o, name, G_UNSET) {
-                        return self.magic_unset(o, name);
+                let silent = cls.magic.unset.is_some();
+                match self.undeclared_prop_check(&cls, name, silent, scope.as_deref())? {
+                    Undeclared::Dynamic => {}
+                    Undeclared::Thrown(t) => {
+                        return Err(self.go_on_after_throw(t, |vm| vm.unset_property(o, name)));
                     }
-                    self.undeclared_prop_check(&cls, name, false, scope.as_deref())?;
-                    return Ok(());
+                    Undeclared::Wrong => {
+                        if self.has_magic(o, name, G_UNSET) {
+                            return self.magic_unset(o, name);
+                        }
+                        self.undeclared_prop_check(&cls, name, false, scope.as_deref())?;
+                        return Ok(());
+                    }
                 }
                 let key = ArrayKey::Str(name.clone());
                 let old = {
@@ -3145,7 +3332,8 @@ impl Vm {
     #[cold]
     fn hidden_by_static(&mut self, cls: &Class, name: &ZStr) -> VmResult<bool> {
         let scope = self.scope();
-        self.undeclared_prop_check(cls, name, true, scope.as_deref())
+        let found = self.undeclared_prop_check(cls, name, true, scope.as_deref())?;
+        Ok(matches!(found, Undeclared::Wrong))
     }
 
     /// The `__isset()` half of the generic `isset()`/`empty()` walk, out

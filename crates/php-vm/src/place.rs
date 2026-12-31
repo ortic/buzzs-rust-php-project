@@ -1473,7 +1473,7 @@ pub(crate) fn operation_runs_code(op: BinaryOp, a: &Value, b: &Value) -> bool {
 /// string in place (`zend_binary_assign_op_typed_prop()` /
 /// `_typed_ref()`: `concat_function(zptr, zptr, value)`), which a failure
 /// leaves as it was, rather than into a temporary that is checked.
-fn concats_in_place(op: BinaryOp, cur: &Value) -> bool {
+pub(crate) fn concats_in_place(op: BinaryOp, cur: &Value) -> bool {
     op == BinaryOp::Concat && cur.ty_in(php_runtime::tymask::STRING)
 }
 
@@ -1860,7 +1860,12 @@ impl Vm {
     }
 
     /// The binary operation of a compound assignment.
-    fn assign_op_value(&mut self, op: BinaryOp, cur: &Value, rhs: &Value) -> VmResult<Value> {
+    pub(crate) fn assign_op_value(
+        &mut self,
+        op: BinaryOp,
+        cur: &Value,
+        rhs: &Value,
+    ) -> VmResult<Value> {
         ops::binary_op(op, cur, rhs, self).map_err(|e| self.rt_throw(e))
     }
 
@@ -2782,10 +2787,17 @@ impl Vm {
                                     }
                                     (v.deref(), true)
                                 }
-                                None => (
-                                    self.fetch_property_rw(&obj, name, RwThrow::Op(op, &rhs))?,
-                                    false,
-                                ),
+                                None => {
+                                    if let Some(r) =
+                                        self.assign_op_static_named(&obj, name, op, &rhs)?
+                                    {
+                                        return Ok(r);
+                                    }
+                                    (
+                                        self.fetch_property_rw(&obj, name, RwThrow::Op(op, &rhs))?,
+                                        false,
+                                    )
+                                }
                             };
                             let nv = match self.assign_op_value(op, &cur, &rhs) {
                                 Ok(nv) => nv,

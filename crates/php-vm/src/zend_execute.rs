@@ -4667,6 +4667,11 @@ unsafe fn zend_incdec_obj_handler<const T1: u8, const DYN: bool>(
             zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
         }
         let r = (|| {
+            if let Some(o) = &object {
+                if let Some(v) = vm.incdec_static_named(o, &name, inc, post)? {
+                    return Ok(v);
+                }
+            }
             let cur = walk(vm, crate::place::WOp::FetchRw)?;
             let old = cur.deref();
             let mut nv = old.clone();
