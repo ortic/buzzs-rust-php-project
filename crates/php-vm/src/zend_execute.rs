@@ -6923,7 +6923,7 @@ unsafe fn zend_isset_isempty_dim_handler<
             }
         }
         Ok(Flow::Tail(
-            tc_cold::<IssetIsemptyDimFull<EMPTY, SB>> as Handler,
+            tc_cold::<IssetIsemptyDimFull> as Handler,
         ))
     }
 }
@@ -6931,7 +6931,7 @@ unsafe fn zend_isset_isempty_dim_handler<
 /// Cold path of [`zend_isset_isempty_dim_handler`]: string offsets, objects,
 /// unshared temp arrays, numeric-string keys, and non-int/non-string keys.
 #[inline(always)]
-unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
+unsafe fn zend_isset_isempty_dim_full_handler(
     vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -6940,6 +6940,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
     unsafe {
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
+        let empty = is_empty_op(opline);
         let t1 = (*opline).op1_type;
         let t2 = (*opline).op2_type;
         let cp = operand_dyn(ex, opline, t1, (*opline).op1);
@@ -6955,7 +6956,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                 free_op_dyn(t2, dp);
                 free_op_dyn(t1, cp);
                 poll_after_free(vm, tmp, Ok(()))?;
-                return smart_branch::<SB>(ex, opline, EMPTY);
+                return smart_branch_dyn(ex, opline, 1, empty);
             }
             if c_ty == ty::ARRAY {
                 let d_deref = zval_deref(dp);
@@ -6972,7 +6973,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                             }
                             _ => None,
                         };
-                        let r = if !EMPTY {
+                        let r = if !empty {
                             Some(match v {
                                 None => false,
                                 Some(v) => {
@@ -6997,7 +6998,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                             free_op_dyn(t2, dp);
                             free_op_dyn(t1, cp);
                             poll_after_free(vm, tmp, Ok(()))?;
-                            return smart_branch::<SB>(ex, opline, r);
+                            return smart_branch_dyn(ex, opline, 1, r);
                         }
                     }
                 }
@@ -7013,8 +7014,8 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                 let off = ptr::read(dp.cast::<i64>());
                 let at = if off < 0 { off + len } else { off };
                 let r = if at < 0 || at >= len {
-                    EMPTY
-                } else if EMPTY {
+                    empty
+                } else if empty {
                     s.as_bytes()[at as usize] == b'0'
                 } else {
                     true
@@ -7023,7 +7024,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                 free_op_dyn(t2, dp);
                 free_op_dyn(t1, cp);
                 poll_after_free(vm, tmp, Ok(()))?;
-                return smart_branch::<SB>(ex, opline, r);
+                return smart_branch_dyn(ex, opline, 1, r);
             }
         }
         // An object whose class answers from its state alone
@@ -7036,11 +7037,11 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
                     .and_then(|h| h.quick_has_dimension)
                 {
                     let k = &*object_dim_dyn(t2, dp, &*c_deref);
-                    if let Some(has) = (!k.is_reference()).then(|| f(o, k, EMPTY)).flatten() {
+                    if let Some(has) = (!k.is_reference()).then(|| f(o, k, empty)).flatten() {
                         free_op_dyn(t2, dp);
                         free_op_dyn(t1, cp);
                         poll_after_free(vm, tmp, Ok(()))?;
-                        return smart_branch::<SB>(ex, opline, has != EMPTY);
+                        return smart_branch_dyn(ex, opline, 1, has != empty);
                     }
                 }
             }
@@ -7057,7 +7058,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
         } else {
             (*object_dim_dyn(t2, dp, &container)).deref()
         };
-        let r = isset_dim(vm, &container, &dim, EMPTY);
+        let r = isset_dim(vm, &container, &dim, empty);
         // `zend_find_array_dim_slow`: the array, held across the warning a
         // float or `null` offset raises, destroyed by its handler (this
         // hold the last reference): not found.
@@ -7065,7 +7066,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
             (
                 php_runtime::Kind::Array(a),
                 php_runtime::Kind::Float(_) | php_runtime::Kind::Null,
-            ) if a.refcount() == 1 => r.map(|_| EMPTY),
+            ) if a.refcount() == 1 => r.map(|_| empty),
             _ => r,
         };
         // The handles held here first: the operands' release is the last.
@@ -7074,7 +7075,7 @@ unsafe fn zend_isset_isempty_dim_full_handler<const EMPTY: bool, const SB: u8>(
         free_op_dyn(t2, dp);
         free_op_dyn(t1, cp);
         let r = poll_after_free(vm, tmp, r)?;
-        smart_branch::<SB>(ex, opline, r)
+        smart_branch_dyn(ex, opline, 1, r)
     }
 }
 
@@ -13230,7 +13231,7 @@ unsafe fn zend_fetch_obj_handler<const T1: u8, const T2: u8, const IS: bool>(
 /// # Safety
 /// `opline` is the running op, saved in the live frame `ex`.
 #[inline(always)]
-unsafe fn isset_prop_done<const T1: u8, const SB: u8>(
+unsafe fn isset_prop_done<const T1: u8>(
     vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -13242,19 +13243,14 @@ unsafe fn isset_prop_done<const T1: u8, const SB: u8>(
             free_op::<T1>(ex_var(ex, (*opline).op1));
             poll_destructors(vm)?;
         }
-        smart_branch::<SB>(ex, opline, r)
+        smart_branch_dyn(ex, opline, 1, r)
     }
 }
 
-/// `ZEND_ISSET_ISEMPTY_PROP_OBJ` (`EMPTY`): `has_property` (`__isset`,
+/// `ZEND_ISSET_ISEMPTY_PROP_OBJ` of a literal name: `has_property` (`__isset`,
 /// for `empty()` the value), `false` on a non-object; branched on or stored.
 #[inline(always)]
-unsafe fn zend_isset_isempty_prop_handler<
-    const T1: u8,
-    const T2: u8,
-    const EMPTY: bool,
-    const SB: u8,
->(
+unsafe fn zend_isset_isempty_prop_handler<const T1: u8>(
     vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -13263,48 +13259,47 @@ unsafe fn zend_isset_isempty_prop_handler<
     unsafe {
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
+        let empty = is_empty_op(opline);
         // `zend_std_has_property` of the cached declared slot
         // (`CACHED_PTR(cache_slot) == zobj->ce`), set: `isset` its value
         // not `null`, `empty` it not true. Unset (`__isset`) and the rest
         // the slow path.
-        if T2 == IS_CONST && T1 != IS_CONST {
-            if let Some(o) = prop_container(ex, opline, T1) {
-                let pair = prop_cache_pair(ex, opline);
-                let data = crate::object::data_unchecked(o);
-                let slot = if *pair
-                    == std::mem::transmute_copy::<std::rc::Rc<crate::class::Class>, usize>(
-                        &data.class,
-                    ) {
-                    Some(*pair.add(1))
-                } else {
-                    prop_cache_fill(vm, ex, opline, o, false).map(|(s, _)| s)
-                };
-                if let Some(s) = slot {
-                    if is_dyn_word(s) {
-                        if let Some(r) = prop_cache_isset_dyn(vm, opline, o, pair, s, EMPTY) {
-                            return isset_prop_done::<T1, SB>(vm, ex, opline, r);
-                        }
-                    } else if let Some(p) = data.slots.slot_for_read(s) {
-                        let t = (*p).ty();
-                        if t != ty::UNDEF && t != ty::REFERENCE {
-                            let r = if EMPTY {
-                                match t {
-                                    ty::NULL | ty::FALSE => true,
-                                    ty::TRUE | ty::OBJECT | ty::RESOURCE => false,
-                                    ty::LONG => ptr::read(p.cast::<i64>()) == 0,
-                                    _ => !(*p).to_bool(vm).unwrap_or(true),
-                                }
-                            } else {
-                                t != ty::NULL
-                            };
-                            return isset_prop_done::<T1, SB>(vm, ex, opline, r);
-                        }
+        if let Some(o) = prop_container(ex, opline, T1) {
+            let pair = prop_cache_pair(ex, opline);
+            let data = crate::object::data_unchecked(o);
+            let slot = if *pair
+                == std::mem::transmute_copy::<std::rc::Rc<crate::class::Class>, usize>(
+                    &data.class,
+                ) {
+                Some(*pair.add(1))
+            } else {
+                prop_cache_fill(vm, ex, opline, o, false).map(|(s, _)| s)
+            };
+            if let Some(s) = slot {
+                if is_dyn_word(s) {
+                    if let Some(r) = prop_cache_isset_dyn(vm, opline, o, pair, s, empty) {
+                        return isset_prop_done::<T1>(vm, ex, opline, r);
+                    }
+                } else if let Some(p) = data.slots.slot_for_read(s) {
+                    let t = (*p).ty();
+                    if t != ty::UNDEF && t != ty::REFERENCE {
+                        let r = if empty {
+                            match t {
+                                ty::NULL | ty::FALSE => true,
+                                ty::TRUE | ty::OBJECT | ty::RESOURCE => false,
+                                ty::LONG => ptr::read(p.cast::<i64>()) == 0,
+                                _ => !(*p).to_bool(vm).unwrap_or(true),
+                            }
+                        } else {
+                            t != ty::NULL
+                        };
+                        return isset_prop_done::<T1>(vm, ex, opline, r);
                     }
                 }
             }
         }
-        let r = isset_isempty_prop_slow(vm, ex, opline, EMPTY)?;
-        smart_branch::<SB>(ex, opline, r)
+        let r = isset_isempty_prop_slow(vm, ex, opline, empty)?;
+        smart_branch_dyn(ex, opline, 1, r)
     }
 }
 
@@ -20194,24 +20189,34 @@ unsafe fn binary_helper<const T1: u8, const T2: u8>(
     }
 }
 
-/// `ZEND_VM_SMART_BRANCH`: a comparison's result `r`, either branched on
-/// for the jump after the op (`SB` 1: its `ZEND_JMPZ`, 2: its `ZEND_JMPNZ`,
-/// which is skipped) or stored in the result slot.
+/// Whether `ZEND_ISSET_ISEMPTY_*` is `empty()` (`ZEND_ISEMPTY`).
 #[inline(always)]
-unsafe fn smart_branch_opdata<const SB: u8>(
+unsafe fn is_empty_op(opline: *const ZendOp) -> bool {
+    // SAFETY: a live op.
+    unsafe { (*opline).extended_value & 1 != 0 }
+}
+
+/// [`smart_branch`] with the use of the answer read from the op, for handlers
+/// that run too rarely to exist once for each: its result type, and the jump
+/// after the `len` ops (2 with an `OP_DATA`).
+#[inline(always)]
+unsafe fn smart_branch_dyn(
     ex: *mut ExecuteData,
     opline: *const ZendOp,
+    len: usize,
     r: bool,
 ) -> Body {
-    // SAFETY: `opline` is followed by `OP_DATA`, and for a smart branch `opline+2` is the jump.
+    // SAFETY: the op with its `OP_DATA`, its result slot, and for a smart
+    // branch the jump after.
     unsafe {
-        if SB == 0 {
+        let jmp = opline.add(len);
+        let sb = (*opline).result_type & (IS_SMART_BRANCH_JMPZ | IS_SMART_BRANCH_JMPNZ);
+        if sb == 0 {
             ptr::write(ex_var(ex, (*opline).result), Value::Bool(r));
-            return Ok(Flow::Next(opline.add(2)));
+            return Ok(Flow::Next(jmp));
         }
-        let jmp = opline.add(2);
-        if r == (SB == 1) {
-            Ok(Flow::Next(opline.add(3)))
+        if r == (sb == IS_SMART_BRANCH_JMPZ) {
+            Ok(Flow::Next(jmp.add(1)))
         } else {
             Ok(Flow::Jump(op_jmp_addr(jmp, (*jmp).op2)))
         }
@@ -20222,7 +20227,7 @@ unsafe fn smart_branch_opdata<const SB: u8>(
 /// / `empty($a[$k1][$k2])` with `k2` in the following `OP_DATA`): borrows both
 /// outer and inner `ZArray`s directly with zero intermediate refcount traffic.
 #[inline(always)]
-unsafe fn zend_isset_isempty_dim2_handler<const EMPTY: bool, const SB: u8>(
+unsafe fn zend_isset_isempty_dim2_handler(
     _vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -20232,6 +20237,7 @@ unsafe fn zend_isset_isempty_dim2_handler<const EMPTY: bool, const SB: u8>(
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
         let op_data = opline.add(1);
+        let empty = is_empty_op(opline);
         let cp = ex_var(ex, (*opline).op1);
         let t2 = (*opline).op2_type;
         let t3 = (*op_data).op1_type;
@@ -20249,7 +20255,7 @@ unsafe fn zend_isset_isempty_dim2_handler<const EMPTY: bool, const SB: u8>(
             let c_deref = zval_deref(cp);
             let c_ty = (*c_deref).ty();
             if c_ty <= ty::DOUBLE {
-                return smart_branch_opdata::<SB>(ex, opline, EMPTY);
+                return smart_branch_dyn(ex, opline, 2, empty);
             }
             if c_ty == ty::ARRAY {
                 let d1 = if t2 == IS_CONST {
@@ -20274,12 +20280,12 @@ unsafe fn zend_isset_isempty_dim2_handler<const EMPTY: bool, const SB: u8>(
                     };
                     if let Some(opt1) = l1 {
                         let Some(v1) = opt1 else {
-                            return smart_branch_opdata::<SB>(ex, opline, EMPTY);
+                            return smart_branch_dyn(ex, opline, 2, empty);
                         };
                         let v1_deref = zval_deref(ptr::from_ref(v1).cast_mut());
                         let v1_ty = (*v1_deref).ty();
                         if v1_ty <= ty::DOUBLE {
-                            return smart_branch_opdata::<SB>(ex, opline, EMPTY);
+                            return smart_branch_dyn(ex, opline, 2, empty);
                         }
                         if v1_ty == ty::ARRAY {
                             let d2 = if t3 == IS_CONST {
@@ -20303,7 +20309,7 @@ unsafe fn zend_isset_isempty_dim2_handler<const EMPTY: bool, const SB: u8>(
                                     a2.get_int_fast(ptr::read(d2.cast::<i64>()))
                                 };
                                 if let Some(opt2) = l2 {
-                                    let r = if !EMPTY {
+                                    let r = if !empty {
                                         Some(match opt2 {
                                             None => false,
                                             Some(v) => {
@@ -20330,7 +20336,7 @@ unsafe fn zend_isset_isempty_dim2_handler<const EMPTY: bool, const SB: u8>(
                                         }
                                     };
                                     if let Some(r) = r {
-                                        return smart_branch_opdata::<SB>(ex, opline, r);
+                                        return smart_branch_dyn(ex, opline, 2, r);
                                     }
                                 }
                             }
@@ -20339,16 +20345,14 @@ unsafe fn zend_isset_isempty_dim2_handler<const EMPTY: bool, const SB: u8>(
                 }
             }
         }
-        Ok(Flow::Tail(
-            tc_cold::<IssetIsemptyDim2Full<EMPTY, SB>> as Handler,
-        ))
+        Ok(Flow::Tail(tc_cold::<IssetIsemptyDim2Full> as Handler))
     }
 }
 
 /// Full slow-path handler for fused `ISSET_ISEMPTY_DIM2` (`ArrayAccess`, string
 /// offsets, undefined key CVs, uncached hashes, non-int/string keys).
 #[inline(always)]
-unsafe fn zend_isset_isempty_dim2_full_handler<const EMPTY: bool, const SB: u8>(
+unsafe fn zend_isset_isempty_dim2_full_handler(
     vm: &mut Vm,
     ex: *mut ExecuteData,
     opline: *const ZendOp,
@@ -20356,6 +20360,7 @@ unsafe fn zend_isset_isempty_dim2_full_handler<const EMPTY: bool, const SB: u8>(
     // SAFETY: `opline` is `ISSET_ISEMPTY_DIM2`, `opline + 1` is `OP_DATA`.
     unsafe {
         let op_data = opline.add(1);
+        let empty = is_empty_op(opline);
         let cp = ex_var(ex, (*opline).op1);
         let t2 = (*opline).op2_type;
         let t3 = (*op_data).op1_type;
@@ -20370,11 +20375,14 @@ unsafe fn zend_isset_isempty_dim2_full_handler<const EMPTY: bool, const SB: u8>(
         } else {
             (*object_dim_dyn(t3, dp2, &mid)).deref()
         };
-        let r = isset_dim(vm, &mid, &dim2, EMPTY)?;
-        smart_branch_opdata::<SB>(ex, opline, r)
+        let r = isset_dim(vm, &mid, &dim2, empty)?;
+        smart_branch_dyn(ex, opline, 2, r)
     }
 }
 
+/// `ZEND_VM_SMART_BRANCH`: a comparison's result `r`, either branched on
+/// for the jump after the op (`SB` 1: its `ZEND_JMPZ`, 2: its `ZEND_JMPNZ`,
+/// which is skipped) or stored in the result slot.
 #[inline(always)]
 unsafe fn smart_branch<const SB: u8>(ex: *mut ExecuteData, opline: *const ZendOp, r: bool) -> Body {
     // SAFETY: the op, its result slot, and for a smart branch the jump after.
@@ -29844,28 +29852,28 @@ impl<const T1: u8, const T2: u8, const EMPTY: bool, const SB: u8> OpBody
         unsafe { zend_isset_isempty_dim_handler::<T1, T2, EMPTY, SB>(vm, ex, opline) }
     }
 }
-struct IssetIsemptyDimFull<const EMPTY: bool, const SB: u8>;
-impl<const EMPTY: bool, const SB: u8> OpBody for IssetIsemptyDimFull<EMPTY, SB> {
+struct IssetIsemptyDimFull;
+impl OpBody for IssetIsemptyDimFull {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_isset_isempty_dim_full_handler::<EMPTY, SB>(vm, ex, opline) }
+        unsafe { zend_isset_isempty_dim_full_handler(vm, ex, opline) }
     }
 }
-struct IssetIsemptyDim2<const EMPTY: bool, const SB: u8>;
-impl<const EMPTY: bool, const SB: u8> OpBody for IssetIsemptyDim2<EMPTY, SB> {
+struct IssetIsemptyDim2;
+impl OpBody for IssetIsemptyDim2 {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_isset_isempty_dim2_handler::<EMPTY, SB>(vm, ex, opline) }
+        unsafe { zend_isset_isempty_dim2_handler(vm, ex, opline) }
     }
 }
-struct IssetIsemptyDim2Full<const EMPTY: bool, const SB: u8>;
-impl<const EMPTY: bool, const SB: u8> OpBody for IssetIsemptyDim2Full<EMPTY, SB> {
+struct IssetIsemptyDim2Full;
+impl OpBody for IssetIsemptyDim2Full {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_isset_isempty_dim2_full_handler::<EMPTY, SB>(vm, ex, opline) }
+        unsafe { zend_isset_isempty_dim2_full_handler(vm, ex, opline) }
     }
 }
 struct UnsetCv;
@@ -30818,24 +30826,22 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObjFull<T1, T2,
         unsafe { zend_fetch_obj_handler::<T1, T2, IS>(vm, ex, opline) }
     }
 }
-struct IssetIsemptyProp<const T1: u8, const T2: u8, const EMPTY: bool, const SB: u8>;
-impl<const T1: u8, const T2: u8, const EMPTY: bool, const SB: u8> OpBody
-    for IssetIsemptyProp<T1, T2, EMPTY, SB>
-{
+struct IssetIsemptyProp<const T1: u8>;
+impl<const T1: u8> OpBody for IssetIsemptyProp<T1> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
-        unsafe { zend_isset_isempty_prop_handler::<T1, T2, EMPTY, SB>(vm, ex, opline) }
+        unsafe { zend_isset_isempty_prop_handler::<T1>(vm, ex, opline) }
     }
 }
-struct IssetIsemptyPropCold<const EMPTY: bool, const SB: u8>;
-impl<const EMPTY: bool, const SB: u8> OpBody for IssetIsemptyPropCold<EMPTY, SB> {
+struct IssetIsemptyPropCold;
+impl OpBody for IssetIsemptyPropCold {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
         unsafe {
-            let r = isset_isempty_prop_slow(vm, ex, opline, EMPTY)?;
-            smart_branch::<SB>(ex, opline, r)
+            let r = isset_isempty_prop_slow(vm, ex, opline, is_empty_op(opline))?;
+            smart_branch_dyn(ex, opline, 1, r)
         }
     }
 }
@@ -33635,89 +33641,17 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
         }
         op::FETCH_OBJ_R => by_t1_t2_a!(FetchObj, false),
         op::FETCH_OBJ_IS => by_t1_t2_a!(FetchObj, true),
-        op::ISSET_ISEMPTY_PROP_OBJ if opline.op1_type == IS_UNUSED => {
-            let empty = opline.extended_value & 1 != 0;
-            let sb = opline.result_type & (IS_SMART_BRANCH_JMPZ | IS_SMART_BRANCH_JMPNZ);
-            if opline.op2_type == IS_CONST {
-                match (empty, sb) {
-                    (false, IS_SMART_BRANCH_JMPZ) => {
-                        Some(h!(IssetIsemptyProp<IS_UNUSED, IS_CONST, false, 1>))
-                    }
-                    (false, IS_SMART_BRANCH_JMPNZ) => {
-                        Some(h!(IssetIsemptyProp<IS_UNUSED, IS_CONST, false, 2>))
-                    }
-                    (false, _) => Some(h!(IssetIsemptyProp<IS_UNUSED, IS_CONST, false, 0>)),
-                    (true, IS_SMART_BRANCH_JMPZ) => {
-                        Some(h!(IssetIsemptyProp<IS_UNUSED, IS_CONST, true, 1>))
-                    }
-                    (true, IS_SMART_BRANCH_JMPNZ) => {
-                        Some(h!(IssetIsemptyProp<IS_UNUSED, IS_CONST, true, 2>))
-                    }
-                    (true, _) => Some(h!(IssetIsemptyProp<IS_UNUSED, IS_CONST, true, 0>)),
-                }
-            } else if matches!(opline.op2_type, IS_TMP_VAR | IS_VAR | IS_CV) {
-                match (empty, sb) {
-                    (false, IS_SMART_BRANCH_JMPZ) => Some(hc!(IssetIsemptyPropCold<false, 1>)),
-                    (false, IS_SMART_BRANCH_JMPNZ) => Some(hc!(IssetIsemptyPropCold<false, 2>)),
-                    (false, _) => Some(hc!(IssetIsemptyPropCold<false, 0>)),
-                    (true, IS_SMART_BRANCH_JMPZ) => Some(hc!(IssetIsemptyPropCold<true, 1>)),
-                    (true, IS_SMART_BRANCH_JMPNZ) => Some(hc!(IssetIsemptyPropCold<true, 2>)),
-                    (true, _) => Some(hc!(IssetIsemptyPropCold<true, 0>)),
-                }
-            } else {
-                None
-            }
-        }
-        op::ISSET_ISEMPTY_PROP_OBJ => {
-            let empty = opline.extended_value & 1 != 0;
-            let sb = opline.result_type & (IS_SMART_BRANCH_JMPZ | IS_SMART_BRANCH_JMPNZ);
-            if opline.op1_type == IS_CV && opline.op2_type == IS_CONST {
-                match (empty, sb) {
-                    (false, IS_SMART_BRANCH_JMPZ) => {
-                        Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, false, 1>))
-                    }
-                    (false, IS_SMART_BRANCH_JMPNZ) => {
-                        Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, false, 2>))
-                    }
-                    (false, _) => Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, false, 0>)),
-                    (true, IS_SMART_BRANCH_JMPZ) => {
-                        Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, true, 1>))
-                    }
-                    (true, IS_SMART_BRANCH_JMPNZ) => {
-                        Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, true, 2>))
-                    }
-                    (true, _) => Some(h!(IssetIsemptyProp<IS_CV, IS_CONST, true, 0>)),
-                }
-            } else if matches!(opline.op1_type, IS_TMP_VAR | IS_VAR) && opline.op2_type == IS_CONST
-            {
-                macro_rules! of_tmp {
-                    ($empty:tt, $sb:tt) => {
-                        Some(hc!(IssetIsemptyProp<IS_TMP_VAR, IS_CONST, $empty, $sb>))
-                    };
-                }
-                match (empty, sb) {
-                    (false, IS_SMART_BRANCH_JMPZ) => of_tmp!(false, 1),
-                    (false, IS_SMART_BRANCH_JMPNZ) => of_tmp!(false, 2),
-                    (false, _) => of_tmp!(false, 0),
-                    (true, IS_SMART_BRANCH_JMPZ) => of_tmp!(true, 1),
-                    (true, IS_SMART_BRANCH_JMPNZ) => of_tmp!(true, 2),
-                    (true, _) => of_tmp!(true, 0),
-                }
-            } else if matches!(opline.op1_type, IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV)
-                && matches!(opline.op2_type, IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV)
-            {
-                match (empty, sb) {
-                    (false, IS_SMART_BRANCH_JMPZ) => Some(hc!(IssetIsemptyPropCold<false, 1>)),
-                    (false, IS_SMART_BRANCH_JMPNZ) => Some(hc!(IssetIsemptyPropCold<false, 2>)),
-                    (false, _) => Some(hc!(IssetIsemptyPropCold<false, 0>)),
-                    (true, IS_SMART_BRANCH_JMPZ) => Some(hc!(IssetIsemptyPropCold<true, 1>)),
-                    (true, IS_SMART_BRANCH_JMPNZ) => Some(hc!(IssetIsemptyPropCold<true, 2>)),
-                    (true, _) => Some(hc!(IssetIsemptyPropCold<true, 0>)),
-                }
-            } else {
-                None
-            }
-        }
+        op::ISSET_ISEMPTY_PROP_OBJ => match (opline.op1_type, opline.op2_type) {
+            (IS_UNUSED, IS_CONST) => Some(h!(IssetIsemptyProp<IS_UNUSED>)),
+            (IS_CV, IS_CONST) => Some(h!(IssetIsemptyProp<IS_CV>)),
+            (IS_TMP_VAR | IS_VAR, IS_CONST) => Some(hc!(IssetIsemptyProp<IS_TMP_VAR>)),
+            (IS_CONST, IS_CONST)
+            | (
+                IS_UNUSED | IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV,
+                IS_TMP_VAR | IS_VAR | IS_CV,
+            ) => Some(hc!(IssetIsemptyPropCold)),
+            _ => None,
+        },
         op::FETCH_DIM_W | op::FETCH_DIM_RW if matches!(opline.op1_type, IS_CV | IS_VAR) => {
             macro_rules! fdw {
                 ($t1:tt, $rw:tt) => {
@@ -33978,7 +33912,7 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
                 ($empty:tt, $sb:tt) => {
                     match (opline.op1_type, opline.op2_type) {
                         (IS_CONST, IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV) => {
-                            Some(hc!(IssetIsemptyDimFull<$empty, $sb>))
+                            Some(hc!(IssetIsemptyDimFull))
                         }
                         (IS_TMP_VAR | IS_VAR, IS_CONST) => {
                             Some(h!(IssetIsemptyDim<IS_TMP_VAR, IS_CONST, $empty, $sb>))
@@ -34012,23 +33946,12 @@ pub fn zend_vm_get_opcode_handler_func(opline: &ZendOp) -> Option<Handler> {
                     (
                         IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV,
                         IS_CONST | IS_TMP_VAR | IS_VAR | IS_CV,
-                    ) => Some(hc!(IssetIsemptyDimFull<true, 0>)),
+                    ) => Some(hc!(IssetIsemptyDimFull)),
                     _ => None,
                 },
             }
         }
-        op::ISSET_ISEMPTY_DIM2 => {
-            let empty = opline.extended_value & 1 != 0;
-            let sb = opline.result_type & (IS_SMART_BRANCH_JMPZ | IS_SMART_BRANCH_JMPNZ);
-            match (empty, sb) {
-                (false, IS_SMART_BRANCH_JMPZ) => Some(h!(IssetIsemptyDim2<false, 1>)),
-                (false, IS_SMART_BRANCH_JMPNZ) => Some(h!(IssetIsemptyDim2<false, 2>)),
-                (false, _) => Some(h!(IssetIsemptyDim2<false, 0>)),
-                (true, IS_SMART_BRANCH_JMPZ) => Some(h!(IssetIsemptyDim2<true, 1>)),
-                (true, IS_SMART_BRANCH_JMPNZ) => Some(h!(IssetIsemptyDim2<true, 2>)),
-                (true, _) => Some(h!(IssetIsemptyDim2<true, 0>)),
-            }
-        }
+        op::ISSET_ISEMPTY_DIM2 => Some(h!(IssetIsemptyDim2)),
         op::ASSIGN_DIM if opline.op1_type == IS_CV => {
             // SAFETY: an `ASSIGN_DIM` is followed by its `OP_DATA`.
             let data = unsafe { &*std::ptr::from_ref(opline).add(1) };
