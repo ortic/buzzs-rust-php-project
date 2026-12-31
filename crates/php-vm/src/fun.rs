@@ -171,7 +171,10 @@ impl<T> Handle<T> {
         // SAFETY: it lives, and this is the only handle.
         unsafe {
             let r = record(this.at);
-            ((*r).handles.get() == 1 && (*r).weak.get() == 1).then(|| this.at.as_mut())
+            if (*r).handles.get() != 1 || (*r).weak.get() != 1 {
+                return None;
+            }
+            Some(this.at.as_mut())
         }
     }
 
@@ -337,6 +340,13 @@ const NUMBERS: u32 = 1 << 20;
 #[cfg(not(unix))]
 const NUMBERS: u32 = 1 << 16;
 
+/// The numbers from here on are the thread's to give; those before are the
+/// functions' that all processes read ([`crate::bytecode_cache::for_all`]),
+/// which have them from the segment.
+const OWN: u32 = NUMBERS / 2;
+/// The last of these.
+pub(crate) const LAST_FOR_ALL: u32 = OWN - 1;
+
 /// The table before a thread has one: no function has another number than 0.
 static NONE: Slot = Slot(ptr::null());
 
@@ -372,17 +382,37 @@ impl Number {
         unsafe { (*TABLE.get().add(self.0.get() as usize)).0 }
     }
 
-    /// Notes `own`, which lives as long as the function.
+    /// That of a function all processes read. (A thread that has one has a
+    /// table: [`has_table`].)
+    pub(crate) fn of_all(number: u32) -> Self {
+        assert!((1..=LAST_FOR_ALL).contains(&number), "a number for all");
+        Number(Cell::new(number))
+    }
+
+    /// Whether it is one of these.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // a load and a comparison
+    pub(crate) fn is_for_all(&self) -> bool {
+        self.0.get().wrapping_sub(1) < LAST_FOR_ALL
+    }
+
+    pub(crate) fn get(&self) -> u32 {
+        self.0.get()
+    }
+
+    /// Notes `own`, which lives as long as the function. (One that all
+    /// processes read has its number: it isn't written, not even with that.)
     pub(crate) fn note(&self, own: *const OpArray) {
-        let n = match self.0.get() {
-            0 => next_number(),
-            n => n,
-        };
-        if n != 0 {
+        let mut n = self.0.get();
+        if n == 0 {
+            n = next_number();
+            if n == 0 {
+                return;
+            }
             self.0.set(n);
-            // SAFETY: a number of this thread's table.
-            unsafe { TABLE.get().add(n as usize).write(Slot(own)) };
         }
+        // SAFETY: a number of this thread's table.
+        unsafe { TABLE.get().add(n as usize).write(Slot(own)) };
     }
 }
 
@@ -390,7 +420,7 @@ impl Drop for Number {
     #[inline]
     fn drop(&mut self) {
         let n = self.0.get();
-        if n != 0 {
+        if n >= OWN {
             let next = ptr::without_provenance(BACK.replace(n) as usize);
             // SAFETY: a number of this thread's table, not used any more.
             unsafe { TABLE.get().add(n as usize).write(Slot(next)) };
@@ -408,15 +438,32 @@ fn next_number() -> u32 {
         BACK.set(next as u32);
         return back;
     }
+    let n = LOWEST.get() - 1;
+    if n < OWN || !has_table() {
+        return 0;
+    }
+    LOWEST.set(n);
+    n
+}
+
+/// Whether the thread has a table, which it is given if there is none.
+pub(crate) fn has_table() -> bool {
     if ptr::eq(TABLE.get(), &raw const NONE) {
-        let Some(table) = reserve() else { return 0 };
+        let Some(table) = reserve() else { return false };
         TABLE.set(table);
     }
-    let n = LOWEST.get() - 1;
-    if n != 0 {
-        LOWEST.set(n);
-    }
-    n
+    true
+}
+
+/// What was noted for a function all processes read, whose place is empty
+/// then.
+pub(crate) fn take_back(number: u32) -> *const OpArray {
+    assert!(
+        (1..=LAST_FOR_ALL).contains(&number) && has_table(),
+        "a number for all"
+    );
+    // SAFETY: a number of this thread's table.
+    unsafe { TABLE.get().add(number as usize).replace(Slot(ptr::null())) }.0
 }
 
 /// Room for a table, all null. It stays: a thread's last functions may go
@@ -455,8 +502,7 @@ mod tests {
         let src = b"<?php function f() { return 1; }";
         let program = php_parser::parse(src, &php_parser::ParseOptions::default()).expect("parses");
         let unit = compile(&program, src[..].into(), CompileOptions::default()).expect("compiles");
-        let f = unit.main.code.decls.functions[0].clone();
-        f
+        unit.main.code.decls.functions[0].clone()
     }
 
     #[test]

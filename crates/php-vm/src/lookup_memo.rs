@@ -192,6 +192,17 @@ impl crate::Vm {
     }
 }
 
+impl crate::Vm {
+    /// Forgets the functions of units that went (a script that changed), but
+    /// for a restart: [`Vm::give_up_scripts`]. For the start of a request.
+    pub(crate) fn forget_functions_of_gone_units(&mut self) {
+        if crate::bytecode_cache::for_all::sweep() {
+            self.forget_name_addresses();
+            self.kept_caches.start_over();
+        }
+    }
+}
+
 /// Gives up an entry's hold on its class. (Of a class that is gone this
 /// frees memory another request allocated: not this one's usage.)
 pub(crate) fn release(class: usize) {

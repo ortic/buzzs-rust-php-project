@@ -290,7 +290,7 @@ pub(crate) fn static_vars(_vm: &Vm, f: &FnRef) -> Vec<(ZStr, Value)> {
             Some(Some(store)) => read(&store.borrow()),
             // (A closure without a store is a fake one, which uses its
             // function's, or has no static variables.)
-            _ => read(&u.statics.borrow()),
+            _ => read(&u.statics().borrow()),
         }
     };
     for (idx, decl) in u.code.static_vars.iter().enumerate() {

@@ -249,7 +249,9 @@ impl KeptCaches {
         if self.id == 0 || address >> ADDRESS_BITS != 0 {
             return None;
         }
-        if f.held_by.get() != self.id {
+        // (One in the script cache's segment stays there until a new generation
+        // begins: `Vm::give_up_scripts`.)
+        if !f.is_for_all() && f.held_by.get() != self.id {
             f.held_by.set(self.id);
             self.functions.hold(Fun::downgrade(f));
         }
@@ -271,13 +273,24 @@ impl KeptCaches {
     /// request: the addresses of their classes and functions are, too, and
     /// with them their memory.
     pub(crate) fn restart(&self) {
-        let gone = self.classes.sweep_now() | self.functions.sweep_now();
-        self.begin(self.internal_fn_gen.get(), gone);
+        self.classes.sweep_now();
+        self.functions.sweep_now();
+        // (Of the functions in the segment nothing was held.)
+        self.start_over();
+    }
+
+    /// A new generation begins with this request: addresses it may know are
+    /// given up. (No code of the VM has run in it.)
+    pub(crate) fn start_over(&self) {
+        self.begin(self.internal_fn_gen.get(), true);
     }
 
     fn begin(&self, internal_fn_gen: u64, swept: bool) {
         let internal = self.internal_fn_gen.replace(internal_fn_gen) != internal_fn_gen;
-        if swept || internal || self.generation.get() == 0 {
+        if swept || internal {
+            self.generation.set(0);
+        }
+        if self.generation.get() == 0 {
             self.generation.set(new_generation());
         }
         let generation = self.generation.get();

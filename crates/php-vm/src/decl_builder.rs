@@ -700,7 +700,7 @@ fn build_fn_host_inner(
         line_end: node.line_end(),
         held_by: std::cell::Cell::default(),
         doc_comment: node.doc_comment().map(ZStr::from),
-        statics: crate::func::Statics::default(),
+        own_statics: crate::func::Statics::default(),
         uses: uses.into(),
         class_name: class_name.cloned(),
         attributes: attributes.into(),
@@ -1562,7 +1562,7 @@ pub(crate) fn build_main_host(
         line_end: 0,
         held_by: std::cell::Cell::default(),
         doc_comment: None,
-        statics: crate::func::Statics::default(),
+        own_statics: crate::func::Statics::default(),
         uses: crate::few::Few::default(),
         class_name: None,
         attributes: crate::few::Few::new(),
@@ -1585,6 +1585,7 @@ pub(crate) fn build_unit_from_decls(built: BuiltDecls, main: Fun, anon_end: u32)
         in_script_cache: Cell::new(false),
         brief: std::cell::OnceCell::new(),
         ct_asked: Vec::new(),
+        lease: None,
     }
 }
 
@@ -1608,7 +1609,7 @@ mod tests {
             line_end: 1,
             held_by: std::cell::Cell::default(),
             doc_comment: None,
-            statics: crate::func::Statics::default(),
+            own_statics: crate::func::Statics::default(),
             uses: crate::few::Few::default(),
             class_name: None,
             attributes: crate::few::Few::new(),

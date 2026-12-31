@@ -106,6 +106,9 @@ pub struct Blocks {
     /// The first of so many numbers in a row, from 2^31 on, none of which is
     /// ever given again; `None` when they are used up.
     pub numbers: fn(u32) -> Option<u32>,
+    /// The first of so many numbers in a row, from 1 on, none of which is
+    /// given again before a restart; `None` when they are used up.
+    pub functions: fn(u32) -> Option<u32>,
 }
 
 /// An op array's ops followed by its literals in one allocation

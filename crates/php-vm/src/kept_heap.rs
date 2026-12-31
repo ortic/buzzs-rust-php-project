@@ -107,6 +107,11 @@ impl Vm {
         php_memlimit::kept_restart(|| {
             units();
             crate::classlink::give_up_links();
+            if but_since.is_none() {
+                crate::bytecode_cache::for_all::give_up();
+            } else {
+                crate::bytecode_cache::for_all::sweep();
+            }
             crate::bytecode_cache::body::forget_images();
             self.kept_caches.restart();
             // SAFETY: only the scripts' code and classes had the arrays, and

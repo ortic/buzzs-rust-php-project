@@ -966,7 +966,7 @@ impl DeclMeta {
             line_end: spec.line_end,
             held_by: std::cell::Cell::default(),
             doc_comment: spec.doc_comment.map(|d| ZStr::from(d.as_slice())),
-            statics: crate::func::Statics::default(),
+            own_statics: crate::func::Statics::default(),
             uses: crate::few::Few::default(),
             class_name: self.current_class().map(|c| c.name.clone()),
             attributes: attributes.into(),

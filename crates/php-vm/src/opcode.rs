@@ -13,7 +13,6 @@ use crate::few::Few;
 use crate::func::Handle;
 use crate::types::TypeDecl;
 use php_runtime::{Value, ZStr};
-use std::cell::Cell;
 use std::rc::Rc;
 
 /// Relative class reference resolved at runtime (`self`, `parent`, `static`).
@@ -239,12 +238,6 @@ pub struct StaticVarDecl {
 pub struct Code {
     /// The compiled metadata.
     data: Handle<OpArray>,
-    /// The request (`Vm::request_id`) in which the function of this code
-    /// was given something to hold between calls (a static variable bound,
-    /// a closure cached), 0 since that was dropped: the functions without
-    /// the mark are not looked at, nor written, when a request ends or a
-    /// unit is cleared.
-    used: Cell<u64>,
     /// The function's op array on C's ops (`zend_execute::OpArray`).
     pub(crate) zend: OpArraySlot,
     /// A trait method's copy in a class using the trait
@@ -272,7 +265,6 @@ impl Code {
     ) -> Handle<Self> {
         Handle::new(Self {
             data,
-            used: Cell::new(0),
             zend: OpArraySlot::default(),
             trait_origin,
         })
@@ -282,10 +274,18 @@ impl Code {
     pub(crate) fn with_ops(data: OpArray, zend: OpArraySlot) -> Handle<Self> {
         Handle::new(Self {
             data: Handle::new(data),
-            used: Cell::new(0),
             zend,
             trait_origin: None,
         })
+    }
+
+    /// The code of a function all processes read.
+    pub(crate) fn for_all(data: Handle<OpArray>, zend: OpArraySlot) -> Self {
+        Self {
+            data,
+            zend,
+            trait_origin: None,
+        }
     }
 
     /// The code of a trait method copied into the class `scope_lc` names
@@ -341,28 +341,9 @@ impl Code {
         self.zend.get()
     }
 
-    /// Marks the code's function as holding something between calls since
-    /// request `request`; whether that request had not marked it yet.
-    #[inline(always)]
-    #[allow(clippy::inline_always)]
-    pub(crate) fn mark_used(&self, request: u64) -> bool {
-        if self.used.get() == request {
-            return false;
-        }
-        self.used.set(request);
-        true
-    }
-
-    /// Whether the code's function may hold something between calls.
-    #[inline]
-    pub(crate) fn was_used(&self) -> bool {
-        self.used.get() != 0
-    }
-
-    /// The code's function holds nothing any more.
-    #[inline]
-    pub(crate) fn clear_mark(&self) {
-        self.used.set(0);
+    /// Whether it is a trait method's copy.
+    pub(crate) fn is_trait_copy(&self) -> bool {
+        self.trait_origin.is_some()
     }
 
     /// Whether the code has its op array on C's ops.
@@ -375,19 +356,6 @@ impl Code {
     #[must_use]
     pub fn zend_op_array(&self) -> Option<&crate::zend_execute::OpArray> {
         self.zend.get()
-    }
-
-    /// Clears the run-time caches so the code carries no request state.
-    pub fn clear_runtime_caches(&self) {
-        self.clear_caches(false);
-    }
-
-    /// [`Code::clear_runtime_caches`].
-    pub(crate) fn clear_caches(&self, keep_marked: bool) {
-        self.data.clear_runtime_caches();
-        if self.was_used() && !keep_marked {
-            self.clear_mark();
-        }
     }
 
     /// The compiled metadata to change, while nothing else holds it.
@@ -422,8 +390,9 @@ pub struct OpArray {
     /// The functions, closures, classes and constant attributes declared by
     /// this code (`dynamic_func_defs`).
     pub decls: Handle<DeclTable>,
-    /// [`OpArray::cv_named`]'s index of `cv_names`.
-    pub(crate) cv_index: std::cell::OnceCell<Box<rustc_hash::FxHashMap<ZStr, u32>>>,
+    /// [`OpArray::cv_named`]'s index of `cv_names`. (`None` in one that all
+    /// processes read: each has its own.)
+    pub(crate) cv_index: std::cell::OnceCell<Option<Box<rustc_hash::FxHashMap<ZStr, u32>>>>,
 }
 
 impl OpArray {
@@ -437,21 +406,24 @@ impl OpArray {
                 .position(|n| n.as_bytes() == name)
                 .and_then(|i| u32::try_from(i).ok());
         }
-        self.cv_index
-            .get_or_init(|| {
-                php_memlimit::persistent(|| {
-                    let mut m = rustc_hash::FxHashMap::default();
-                    m.reserve(self.cv_names.len());
-                    for (i, n) in self.cv_names.iter().enumerate() {
-                        if let Ok(i) = u32::try_from(i) {
-                            m.entry(n.clone()).or_insert(i);
-                        }
-                    }
-                    Box::new(m)
-                })
-            })
-            .get(name)
-            .copied()
+        let index = self
+            .cv_index
+            .get_or_init(|| Some(php_memlimit::persistent(|| Box::new(self.names()))));
+        match index {
+            Some(names) => names.get(name).copied(),
+            None => crate::bytecode_cache::for_all::cv_named(self, name),
+        }
+    }
+
+    /// The place of each compiled variable by its name (its first, should a
+    /// name repeat).
+    pub(crate) fn names(&self) -> rustc_hash::FxHashMap<ZStr, u32> {
+        let mut names = rustc_hash::FxHashMap::default();
+        names.reserve(self.cv_names.len());
+        for (name, at) in self.cv_names.iter().zip(0..) {
+            names.entry(name.clone()).or_insert(at);
+        }
+        names
     }
 
     /// [`OpArray::cv_named`] for a name held as a [`ZStr`].
@@ -464,7 +436,7 @@ impl OpArray {
                 .position(|n| n == name)
                 .and_then(|i| u32::try_from(i).ok());
         }
-        if let Some(index) = self.cv_index.get() {
+        if let Some(Some(index)) = self.cv_index.get() {
             return index.get(name).copied();
         }
         self.cv_named(name.as_bytes())
@@ -494,8 +466,13 @@ impl<T> Filled<T> {
     /// # Panics
     /// When it has some.
     pub fn fill(&self, elements: Vec<T>) {
+        self.set(elements.into());
+    }
+
+    /// [`Self::fill`] with a list that is made already.
+    pub(crate) fn set(&self, elements: Few<T>) {
         if !elements.is_empty() {
-            assert!(self.0.set(elements.into()).is_ok(), "a list filled twice");
+            assert!(self.0.set(elements).is_ok(), "a list filled twice");
         }
     }
 }

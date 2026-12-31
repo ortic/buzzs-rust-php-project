@@ -161,6 +161,8 @@ pub struct CompiledUnit {
     /// What its declarations' constant expressions found in the class table
     /// ([`ct_eval::CtAsked`]), for a cache serving it again to check.
     pub(crate) ct_asked: Vec<ct_eval::CtAsked>,
+    /// Held while the unit has functions in the script cache's segment.
+    pub(crate) lease: Option<Rc<crate::bytecode_cache::for_all::Lease>>,
 }
 
 /// The side effects of compiling a file that a cache hit has to repeat.
