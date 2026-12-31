@@ -376,8 +376,8 @@ pub(crate) fn adopt_what_lasts() {
     }
 }
 
-/// [`CountingAlloc::settle`] of the kept heap, after a request that loaded no
-/// script; `loaded` if the one before did.
+/// [`CountingAlloc::settle`] of the kept heap at a request's end; `loaded` if
+/// this is the first that loaded no script after one that did.
 pub(crate) fn settle(loaded: bool) -> bool {
     mine().is_some_and(|k| {
         let settled = k.settle(loaded);

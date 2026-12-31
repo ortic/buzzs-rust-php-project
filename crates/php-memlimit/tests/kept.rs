@@ -250,8 +250,8 @@ fn a_restart_does_not_count_what_another_thread_had_left() {
 }
 
 /// What becomes free in the kept heap after the scripts were loaded goes back
-/// to the system at the end of a request, once it is much; what a request that
-/// loads some frees does not.
+/// to the system at the end of a request, once it is much. So does what a
+/// request frees that loads some, but not if all requests do.
 #[cfg(target_os = "linux")]
 #[test]
 fn what_is_freed_in_the_kept_heap_goes_back() {
@@ -285,10 +285,12 @@ fn what_is_freed_in_the_kept_heap_goes_back() {
     };
     request(&mut none, false);
     php_memlimit::note_loading();
+    // (The thread has a kept heap from its first script on.)
+    let script = kept(|| Box::new([1u64; 4]));
     let (mut loaded, at) = entries(16_000);
     request(&mut none, false);
     let (are, were) = resident(&at);
-    assert!(were > 900 && are > were * 9 / 10, "{are} of {were}");
+    assert!(were > 900 && are < were / 4, "{are} of {were}");
     // The first request that loads none, then a later one.
     for _ in 0..2 {
         request(&mut none, false);
@@ -325,7 +327,28 @@ fn what_is_freed_in_the_kept_heap_goes_back() {
     assert!(are < were / 4, "{are} of {were}");
     let whole = large.iter().flatten().all(|b| b.iter().all(|&x| x == b[0]));
     assert!(whole && large.iter().flatten().count() == 4);
-    drop(large);
+    drop((large, script));
+    // Requests that all load scripts: 16 of them give back what they freed.
+    // (One entry more stays each time: with as many bytes in use as before
+    // nothing is looked at.)
+    for i in 0..20 {
+        php_memlimit::note_loading();
+        let (few, at) = entries(4_000 + 400 * i);
+        request(&mut none, false);
+        let (are, were) = resident(&at);
+        let back = are < were / 3;
+        assert!(were > 200 && back == (i < 16), "{i}: {are} of {were}");
+        drop(few);
+    }
+    for i in 0..2 {
+        request(&mut none, false);
+        php_memlimit::note_loading();
+        let (few, at) = entries(4_000 + 400 * i);
+        request(&mut none, false);
+        let (are, were) = resident(&at);
+        assert!(are < were / 3, "{i} again: {are} of {were}");
+        drop(few);
+    }
     let left = loaded.iter().chain(&stay).flatten();
     assert!(left
         .enumerate()

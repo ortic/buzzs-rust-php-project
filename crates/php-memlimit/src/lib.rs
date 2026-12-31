@@ -324,8 +324,9 @@ pub fn request_end() {
 /// unmaps a huge block when it is freed.)
 ///
 /// After requests that [loaded scripts](note_loading), the first that did not
-/// gives back what loading took. The later ones give back what became free in
-/// the kept heap, once that is much.
+/// gives back what loading took. Every request gives back what became free in
+/// the kept heap, once that is much; where all load scripts (only the file
+/// cache is on, say), the first [`EARLY`] do.
 pub fn collect_at_request_end() {
     let (settled, loads) = LOADING.with(|l| {
         let n = l.get();
@@ -339,11 +340,14 @@ pub fn collect_at_request_end() {
     if LASTING.with(|l| l.take_over(settled, current().small_blocks())) {
         kept::adopt_what_lasts();
     }
-    if !loads {
-        collect |= kept::settle(settled);
+    let early = COLLECTED_EARLY.with(std::cell::Cell::get);
+    if (!loads || early < EARLY) && kept::settle(settled) {
+        collect = true;
+        COLLECTED_EARLY.with(|n| n.set(early + u32::from(loads)));
     }
     if settled {
         current().settle_requests();
+        COLLECTED_EARLY.with(|n| n.set(0));
         collect = true;
     }
     if collect {
@@ -363,6 +367,10 @@ struct Lasting {
 /// The first time comes after this many requests, and does again once one has
 /// left nothing.
 const DUE: u32 = 8;
+
+/// So many requests that load scripts collect the kept heap; then it waits for
+/// one that loads none.
+const EARLY: u32 = 16;
 
 impl Lasting {
     /// A request ended with `blocks` in use; `settled` as in
@@ -394,6 +402,8 @@ thread_local! {
     };
     /// 2 in a request that loaded scripts, 1 in the next.
     static LOADING: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// See [`EARLY`].
+    static COLLECTED_EARLY: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// See [`note_large_freed`].
     static LARGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
