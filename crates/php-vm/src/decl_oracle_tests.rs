@@ -687,7 +687,7 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
     let new_unit = crate::decl_builder::build_unit_from_decls(built, main, old_unit.anon_end);
 
     assert!(
-        Rc::ptr_eq(&new_unit.main.code.decls, &new_unit.decls),
+        crate::func::Handle::ptr_eq(&new_unit.main.code.decls, &new_unit.decls),
         "main host's code.decls must be the unit table"
     );
 
@@ -1101,7 +1101,7 @@ fn assert_builder_oracle(src: &str, check_table_order_against_old: bool) {
 
     // 7. Ownership / cycle-free drop: downgrade unit table, every host, and
     //    every class; drop the unit; verify zero leaked Rcs.
-    let weak_table = Rc::downgrade(&new_unit.decls);
+    let weak_table = crate::func::Handle::downgrade(&new_unit.decls);
     let weak_fns: Vec<_> = new_fns.iter().map(crate::func::Fun::downgrade).collect();
     let weak_cls: Vec<_> = new_cls.iter().map(Rc::downgrade).collect();
     drop(method_oas);

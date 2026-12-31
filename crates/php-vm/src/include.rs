@@ -74,7 +74,7 @@ pub(crate) struct IncludeSetup {
     ctx: Option<*mut crate::vm_stack::ExecuteData>,
     /// The code such an include runs, when it is on C's ops already (a
     /// cached file): no frame was pushed for it.
-    code: Option<(Rc<crate::opcode::Code>, Rc<CompiledUnit>)>,
+    code: Option<(crate::func::Handle<crate::opcode::Code>, Rc<CompiledUnit>)>,
     /// The value of such an include that ran nothing.
     value: Option<Value>,
 }
@@ -4451,7 +4451,7 @@ impl Vm {
             return Some((&raw const *oa, stash.map(|(unit, ..)| unit)));
         }
         let (unit, src, path) = stash?;
-        if !Rc::ptr_eq(&unit.main.code, &code) {
+        if !crate::func::Handle::ptr_eq(&unit.main.code, &code) {
             return None;
         }
         // The parse the include's own compile kept (an autoload between
@@ -5252,7 +5252,7 @@ enum Opening {
 #[allow(clippy::struct_excessive_bools)] // facts of the unit, side by side
 pub(crate) struct UnitBrief {
     /// The code of `main`.
-    code: Rc<crate::opcode::Code>,
+    code: crate::func::Handle<crate::opcode::Code>,
     /// The unit's class, when it has a single one, not anonymous, and no
     /// functions to hoist.
     class: Option<Rc<crate::class::ClassDecl>>,
@@ -5346,7 +5346,7 @@ impl CompiledUnit {
     }
 
     /// The main code, for a frame about to run it.
-    pub(crate) fn main_code_to_run(&self) -> Rc<crate::opcode::Code> {
+    pub(crate) fn main_code_to_run(&self) -> crate::func::Handle<crate::opcode::Code> {
         self.main.code.clone()
     }
 

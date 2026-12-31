@@ -68,7 +68,10 @@ fn assert_ops_index_own_table(code: &Code, what: &str) {
 #[test]
 fn nested_op_arrays_own_their_declarations() {
     let unit = compile_src(SRC);
-    assert!(Rc::ptr_eq(&unit.main.code.decls, &unit.decls));
+    assert!(crate::func::Handle::ptr_eq(
+        &unit.main.code.decls,
+        &unit.decls
+    ));
     assert_ops_index_own_table(&unit.main.code, "main");
     let all = functions(&unit);
     // f, $c, its arrow function, g, Inner::m's closure, C::m's closure,
@@ -76,7 +79,7 @@ fn nested_op_arrays_own_their_declarations() {
     assert_eq!(all.len(), 10, "{all:?}");
     for func in &all {
         assert!(
-            !Rc::ptr_eq(&func.code.decls, &unit.decls),
+            !crate::func::Handle::ptr_eq(&func.code.decls, &unit.decls),
             "{} refers to the unit's table",
             func.name
         );
@@ -112,8 +115,8 @@ fn dropping_a_unit_frees_its_declarations() {
         .map(crate::func::Fun::downgrade)
         .collect();
     let classes: Vec<_> = unit.decls.classes.iter().map(Rc::downgrade).collect();
-    let table = Rc::downgrade(&unit.decls);
-    let main = Rc::downgrade(&unit.main.code);
+    let table = crate::func::Handle::downgrade(&unit.decls);
+    let main = crate::func::Handle::downgrade(&unit.main.code);
     assert_eq!(classes.len(), 2);
     drop(unit);
     assert!(table.upgrade().is_none(), "the unit's table leaked");

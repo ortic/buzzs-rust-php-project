@@ -127,7 +127,7 @@ pub struct OpArray {
     pub live_range: Few<crate::zend_opcode::LiveRange>,
     /// The old unit's declarations, whose classes `ZEND_DECLARE_CLASS`
     /// binds.
-    pub decls: Option<std::rc::Rc<crate::opcode::DeclTable>>,
+    pub decls: Option<crate::func::Handle<crate::opcode::DeclTable>>,
     /// `scope`: the lower-case name of a method's class (looked up when
     /// needed: the class is linked after its methods are compiled).
     pub scope_lc: Option<ZStr>,
@@ -37197,7 +37197,7 @@ pub(crate) fn build_unit_op_array(
 pub(crate) fn localize_decls(
     oa: &mut OpArray,
     unit: &crate::opcode::DeclTable,
-    own: &std::rc::Rc<crate::opcode::DeclTable>,
+    own: &crate::func::Handle<crate::opcode::DeclTable>,
 ) -> Option<()> {
     // SAFETY: the block's ops, written only through this view, before
     // anything runs them.
@@ -37249,7 +37249,7 @@ pub(crate) fn localize_decls(
 /// file's function `idx`): its parameters' `arg_info`, its name, and its
 /// static variables' store.
 pub(crate) fn attach_closure_body(
-    decls: Option<&std::rc::Rc<crate::opcode::DeclTable>>,
+    decls: Option<&crate::func::Handle<crate::opcode::DeclTable>>,
     idx: u32,
     mut f: Box<OpArray>,
 ) {

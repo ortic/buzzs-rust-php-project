@@ -122,7 +122,7 @@ pub struct ObserverHooks {
 
 enum Identity {
     Function(Func),
-    File(Rc<Code>),
+    File(crate::func::Handle<Code>),
 }
 
 impl Identity {
@@ -130,7 +130,7 @@ impl Identity {
         match self {
             Self::Function(Func::User(f)) => (0, crate::func::Fun::as_ptr(f) as usize),
             Self::Function(Func::Builtin(f)) => (1, Rc::as_ptr(f) as usize),
-            Self::File(code) => (2, Rc::as_ptr(code) as usize),
+            Self::File(code) => (2, crate::func::Handle::as_ptr(code) as usize),
         }
     }
 }
@@ -325,7 +325,7 @@ impl Vm {
             return;
         }
         let identity = frame.func_ref().as_ref().map_or_else(
-            || Identity::File(Rc::clone(frame.code())),
+            || Identity::File(crate::func::Handle::clone(frame.code())),
             |f| Identity::Function(f.clone()),
         );
         let key = identity.key();

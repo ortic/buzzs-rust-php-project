@@ -138,21 +138,27 @@ impl std::fmt::Debug for PersistentDeclarations {
 #[derive(Default)]
 struct ImageBuilder {
     functions: HashMap<usize, Fun>,
-    code: HashMap<usize, Rc<Code>>,
+    code: HashMap<usize, crate::func::Handle<Code>>,
     /// A function's parameters, which its op array's `arg_info` shares.
     params: HashMap<usize, Few<ParamInfo>>,
     classes: HashMap<usize, Rc<ClassDecl>>,
-    tables: HashMap<usize, Rc<DeclTable>>,
-    pending: Vec<(Rc<DeclTable>, Rc<DeclTable>)>,
+    tables: HashMap<usize, crate::func::Handle<DeclTable>>,
+    pending: Vec<(
+        crate::func::Handle<DeclTable>,
+        crate::func::Handle<DeclTable>,
+    )>,
 }
 
 impl ImageBuilder {
-    fn table(&mut self, original: &Rc<DeclTable>) -> Rc<DeclTable> {
-        let key = Rc::as_ptr(original) as usize;
+    fn table(
+        &mut self,
+        original: &crate::func::Handle<DeclTable>,
+    ) -> crate::func::Handle<DeclTable> {
+        let key = crate::func::Handle::as_ptr(original) as usize;
         if let Some(table) = self.tables.get(&key) {
             return table.clone();
         }
-        let table = Rc::new(DeclTable::default());
+        let table = crate::func::Handle::new(DeclTable::default());
         self.tables.insert(key, table.clone());
         self.pending.push((original.clone(), table.clone()));
         table
@@ -213,8 +219,8 @@ impl ImageBuilder {
         params
     }
 
-    fn code(&mut self, original: &Rc<Code>) -> Rc<Code> {
-        let key = Rc::as_ptr(original) as usize;
+    fn code(&mut self, original: &crate::func::Handle<Code>) -> crate::func::Handle<Code> {
+        let key = crate::func::Handle::as_ptr(original) as usize;
         if let Some(code) = self.code.get(&key) {
             return code.clone();
         }

@@ -235,7 +235,7 @@ impl SharedImage {
 #[derive(Debug)]
 pub(super) struct Shared {
     /// The functions and classes its code declares.
-    pub(super) decls: Option<Rc<DeclTable>>,
+    pub(super) decls: Option<crate::func::Handle<DeclTable>>,
     /// Its function's parameters and return type.
     pub(super) arg_info: Few<ParamInfo>,
     pub(super) return_type: Option<One<TypeDecl>>,
@@ -488,12 +488,12 @@ impl OpArraySlot {
 
 /// Where the op arrays of a unit are in the image it was encoded to.
 #[derive(Debug, Default)]
-pub struct Bodies(Vec<(Rc<Code>, u32, u32)>);
+pub struct Bodies(Vec<(crate::func::Handle<Code>, u32, u32)>);
 
 impl Bodies {
     /// Notes that the op array of `code` is the `len` bytes at `at` of the
     /// image's body. (Past what `u32` holds it is not noted: it stays.)
-    pub(super) fn note(&mut self, code: &Rc<Code>, at: usize, len: usize) {
+    pub(super) fn note(&mut self, code: &crate::func::Handle<Code>, at: usize, len: usize) {
         if let (Ok(at), Ok(len)) = (u32::try_from(at), u32::try_from(len)) {
             self.0.push((code.clone(), at, len));
         }

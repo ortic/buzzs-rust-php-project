@@ -1579,7 +1579,7 @@ impl FrameStack {
 
     /// Reinitializes and advances the callee frame at `self.live` in place.
     #[inline]
-    pub fn push_in_place(&mut self, code: &Rc<Code>, kind: FrameKind) -> usize {
+    pub fn push_in_place(&mut self, code: &crate::func::Handle<Code>, kind: FrameKind) -> usize {
         if crate::callstats::enabled() {
             crate::callstats::note_frame(code, kind);
         }
@@ -1616,7 +1616,7 @@ impl FrameStack {
     /// in its released state (that of [`Frame::clear_for_reuse`]); the
     /// function and its name are not set.
     #[inline]
-    pub(crate) fn push_builtin(&mut self, empty_code: &Rc<Code>) -> &mut Frame {
+    pub(crate) fn push_builtin(&mut self, empty_code: &crate::func::Handle<Code>) -> &mut Frame {
         let idx = self.live;
         if idx < self.vec.len() {
             self.vec[idx].ready_builtin_bare(empty_code);
@@ -1636,7 +1636,7 @@ impl FrameStack {
     #[allow(clippy::inline_always)] // once per pooled builtin call
     pub(crate) fn push_builtin_for(
         &mut self,
-        empty_code: &Rc<Code>,
+        empty_code: &crate::func::Handle<Code>,
         b: &Rc<crate::func::Builtin>,
         named: bool,
     ) -> &mut Frame {
@@ -1654,7 +1654,7 @@ impl FrameStack {
     /// Releases the builtin frame on top of the stack in place
     /// ([`Frame::clear_builtin_for_reuse`]), keeping it in the pool.
     #[inline]
-    pub(crate) fn release_builtin_top(&mut self, empty_code: &Rc<Code>) {
+    pub(crate) fn release_builtin_top(&mut self, empty_code: &crate::func::Handle<Code>) {
         if self.live > 0 {
             self.live -= 1;
             self.vec[self.live].slots.release_block_all();
@@ -1664,7 +1664,7 @@ impl FrameStack {
 
     /// Releases the topmost frame in place (retaining it in `vec[live..]` for pool reuse).
     #[inline]
-    pub fn release_top(&mut self, empty_code: &Rc<Code>) {
+    pub fn release_top(&mut self, empty_code: &crate::func::Handle<Code>) {
         if self.live > 0 {
             let last_idx = self.live - 1;
             self.vec[last_idx].clear_for_reuse(empty_code);
@@ -3006,7 +3006,7 @@ pub(crate) fn forget_released<T>(v: &mut Vec<T>, n: usize) {
 /// op array a function holds once it is declared (the optimizer's
 /// `Rc::get_mut` runs on a freshly compiled unit, before any frame can
 /// borrow its code; [`code_is_borrowed`] asserts it in debug builds).
-pub struct CodeHandle(ManuallyDrop<Rc<Code>>);
+pub struct CodeHandle(ManuallyDrop<crate::func::Handle<Code>>);
 
 #[cfg(debug_assertions)]
 thread_local! {
@@ -3020,11 +3020,11 @@ thread_local! {
 /// builds.
 #[inline(always)]
 #[allow(clippy::inline_always)] // nothing in a release build
-fn note_borrow(code: &Rc<Code>, taken: bool) {
+fn note_borrow(code: &crate::func::Handle<Code>, taken: bool) {
     #[cfg(debug_assertions)]
     BORROWED_CODE.with(|b| {
         let mut b = b.borrow_mut();
-        let key = Rc::as_ptr(code) as usize;
+        let key = crate::func::Handle::as_ptr(code) as usize;
         let n = b.entry(key).or_insert(0);
         if taken {
             *n += 1;
@@ -3058,16 +3058,16 @@ pub fn code_is_borrowed(code: *const Code) -> bool {
 impl CodeHandle {
     #[inline(always)]
     #[allow(clippy::inline_always)] // a move and a flag test
-    fn new(code: Rc<Code>) -> Self {
+    fn new(code: crate::func::Handle<Code>) -> Self {
         CodeHandle(ManuallyDrop::new(code))
     }
 }
 
 impl std::ops::Deref for CodeHandle {
-    type Target = Rc<Code>;
+    type Target = crate::func::Handle<Code>;
     #[inline(always)]
     #[allow(clippy::inline_always)] // a field read
-    fn deref(&self) -> &Rc<Code> {
+    fn deref(&self) -> &crate::func::Handle<Code> {
         &self.0
     }
 }
@@ -3634,7 +3634,7 @@ impl Drop for Frame {
 impl Frame {
     /// Makes `code` the frame's code, owned (counted).
     #[inline]
-    pub fn set_code(&mut self, code: Rc<Code>) {
+    pub fn set_code(&mut self, code: crate::func::Handle<Code>) {
         let old = std::mem::replace(&mut self.code, CodeHandle::new(code));
         if std::mem::replace(&mut self.code_borrowed, false) {
             // Borrowed: forgotten, never counted.
@@ -3713,7 +3713,7 @@ impl Frame {
     #[cold]
     #[inline(never)]
     fn own_code_slow(&mut self) {
-        let owned = Rc::clone(&self.code);
+        let owned = crate::func::Handle::clone(&self.code);
         note_borrow(&owned, false);
         // (The borrowed handle is forgotten: it was never counted.)
         self.code = CodeHandle::new(owned);
@@ -3815,7 +3815,7 @@ impl Frame {
     }
 
     /// Creates a pre-allocated empty frame for the pool.
-    pub fn new_pooled(empty_code: Rc<Code>) -> Self {
+    pub fn new_pooled(empty_code: crate::func::Handle<Code>) -> Self {
         Frame {
             slots: FrameSlots::from_vecs(Vec::with_capacity(16), Vec::with_capacity(8)),
             iters: Vec::with_capacity(4),
@@ -3864,7 +3864,7 @@ impl Frame {
     /// ordinary buffers keep their capacity, oversized ones are released,
     /// and a variable store shared with another frame is left to that
     /// frame and replaced.
-    pub fn clear_for_pool(&mut self, empty_code: &Rc<Code>) {
+    pub fn clear_for_pool(&mut self, empty_code: &crate::func::Handle<Code>) {
         self.slots.clear_tmps_buffer();
         clear_frame_buffer(&mut self.iters);
         clear_frame_buffer(&mut self.fins);
@@ -3923,13 +3923,13 @@ impl Frame {
     /// their destructors (no user code runs), and the frame's code is
     /// replaced only after its names are dealt with.
     #[inline]
-    pub fn clear_for_reuse(&mut self, empty_code: &Rc<Code>) {
+    pub fn clear_for_reuse(&mut self, empty_code: &crate::func::Handle<Code>) {
         self.clear_slots_for_reuse();
         self.clear_rest_for_reuse(empty_code);
     }
 
     #[inline]
-    pub(crate) fn clear_builtin_for_reuse(&mut self, empty_code: &Rc<Code>) {
+    pub(crate) fn clear_builtin_for_reuse(&mut self, empty_code: &crate::func::Handle<Code>) {
         // Empty unless the handler used them: nothing to loop over.
         self.clear_slots_for_reuse();
         self.clear_rest_for_reuse(empty_code);
@@ -3947,7 +3947,7 @@ impl Frame {
     /// instructions.
     #[inline(always)]
     #[allow(clippy::inline_always)]
-    pub(crate) fn reinit_for_builtin(&mut self, empty_code: &Rc<Code>) {
+    pub(crate) fn reinit_for_builtin(&mut self, empty_code: &crate::func::Handle<Code>) {
         debug_assert!(self.slots_released());
         self.released_direct = false;
         self.kind = FrameKind::Builtin;
@@ -3967,7 +3967,7 @@ impl Frame {
         if self.func.is_some() {
             self.release_func();
         }
-        if !Rc::ptr_eq(&self.code, empty_code) {
+        if !crate::func::Handle::ptr_eq(&self.code, empty_code) {
             self.set_code(empty_code.clone());
         }
     }
@@ -3993,7 +3993,7 @@ impl Frame {
     #[allow(clippy::inline_always)] // once per pooled builtin call
     pub(crate) fn ready_builtin(
         &mut self,
-        empty_code: &Rc<Code>,
+        empty_code: &crate::func::Handle<Code>,
         b: &Rc<crate::func::Builtin>,
         named: bool,
     ) {
@@ -4003,7 +4003,7 @@ impl Frame {
             return;
         }
         debug_assert_eq!(self.kind, FrameKind::Builtin);
-        debug_assert!(Rc::ptr_eq(&self.code, empty_code) && !self.code_borrowed);
+        debug_assert!(crate::func::Handle::ptr_eq(&self.code, empty_code) && !self.code_borrowed);
         debug_assert!(self.ufn.is_none() && !self.released_direct && !self.observer_hidden);
         debug_assert!(self.slots.tmps().is_empty() && self.slots.cvs().is_empty());
         // `call->func = func`: the kept handle when it is `b`'s.
@@ -4059,7 +4059,7 @@ impl Frame {
     #[inline(never)]
     fn ready_builtin_cold(
         &mut self,
-        empty_code: &Rc<Code>,
+        empty_code: &crate::func::Handle<Code>,
         b: &Rc<crate::func::Builtin>,
         named: bool,
     ) {
@@ -4074,7 +4074,7 @@ impl Frame {
     }
 
     #[inline]
-    pub(crate) fn ready_builtin_bare(&mut self, empty_code: &Rc<Code>) {
+    pub(crate) fn ready_builtin_bare(&mut self, empty_code: &crate::func::Handle<Code>) {
         if self.has_info(call_info::BUILTIN_KEPT) {
             self.forget_kept_builtin();
             return;
@@ -4138,7 +4138,7 @@ impl Frame {
         }
     }
 
-    fn empty_builtin(empty_code: &Rc<Code>) -> Self {
+    fn empty_builtin(empty_code: &crate::func::Handle<Code>) -> Self {
         Frame {
             slots: FrameSlots::default(),
             iters: Vec::new(),
@@ -4232,7 +4232,7 @@ impl Frame {
     /// looked ([`SharedNames`]).
     #[inline(always)]
     #[allow(clippy::inline_always)] // part of every return
-    fn clear_rest_for_reuse(&mut self, empty_code: &Rc<Code>) {
+    fn clear_rest_for_reuse(&mut self, empty_code: &crate::func::Handle<Code>) {
         if self.has_info(call_info::COLD) {
             self.clear_cold_named();
         }
@@ -4248,7 +4248,7 @@ impl Frame {
             if self.func.is_some() {
                 self.release_func();
             }
-            if !Rc::ptr_eq(&self.code, empty_code) {
+            if !crate::func::Handle::ptr_eq(&self.code, empty_code) {
                 self.set_code(empty_code.clone());
             }
         }
@@ -4424,7 +4424,7 @@ impl Frame {
     #[inline(always)]
     #[allow(clippy::inline_always)] // a field read
     #[must_use]
-    pub fn code(&self) -> &Rc<Code> {
+    pub fn code(&self) -> &crate::func::Handle<Code> {
         &self.code
     }
 
@@ -4432,7 +4432,7 @@ impl Frame {
     /// code while it writes a slot).
     #[inline(always)]
     #[allow(clippy::inline_always)] // two field accesses
-    pub fn slots_code_mut(&mut self) -> (&mut FrameSlots, &Rc<Code>) {
+    pub fn slots_code_mut(&mut self) -> (&mut FrameSlots, &crate::func::Handle<Code>) {
         (&mut self.slots, &self.code)
     }
 
@@ -4500,7 +4500,7 @@ impl Frame {
         match &self.func {
             // (The frame's own handle is one count: another holds it.)
             Some(Func::User(u)) => {
-                Rc::ptr_eq(&u.code, &self.code)
+                crate::func::Handle::ptr_eq(&u.code, &self.code)
                     // (A named function's or a method's static variables
                     // live with the function, which its table holds: the
                     // pool keeps none alive. A closure's are in `statics`.)
@@ -4516,7 +4516,7 @@ impl Frame {
 
     /// Re-initializes an existing frame when `cvs` and `tmps` already have the right lengths.
     #[inline(always)]
-    pub(crate) fn reinit_same_call(&mut self, code: &Rc<Code>, kind: FrameKind) {
+    pub(crate) fn reinit_same_call(&mut self, code: &crate::func::Handle<Code>, kind: FrameKind) {
         // A builtin's frame released with its function and name kept
         // (`Frame::release_builtin`): every user call readied in a pooled
         // frame comes here (the only change of `kind`), so the handles go
@@ -4537,7 +4537,7 @@ impl Frame {
         }
         self.set_info(call_info::HAS_SYMBOL_TABLE, false);
         // A recycled frame may still hold this code (`keeps_function`).
-        let same_code = Rc::ptr_eq(&self.code, code);
+        let same_code = crate::func::Handle::ptr_eq(&self.code, code);
         if !same_code {
             self.set_code(code.clone());
         }
@@ -4559,7 +4559,7 @@ impl Frame {
     /// temporary). The rest is [`Frame::reinit_same_call`]'s, which leaves
     /// the variable names to the first attach of a symbol table instead of
     /// sharing them on every call (`VarNames::share`).
-    pub(crate) fn reinit_for_call(&mut self, code: &Rc<Code>, kind: FrameKind) {
+    pub(crate) fn reinit_for_call(&mut self, code: &crate::func::Handle<Code>, kind: FrameKind) {
         debug_assert!(self.slots_released());
         self.slots.fit_tmps(usize::from(kind == FrameKind::Main));
         fit_released(&mut self.iters, 0, || None);
@@ -4586,12 +4586,12 @@ impl Frame {
 
     /// Re-initializes a pooled frame for a new user function call, with
     /// every compiled variable undefined.
-    pub fn reinit_for_user(&mut self, code: Rc<Code>, kind: FrameKind) {
+    pub fn reinit_for_user(&mut self, code: crate::func::Handle<Code>, kind: FrameKind) {
         self.reinit_for_call(&code, kind);
     }
 
     /// Creates a frame for `code`.
-    pub fn new(code: Rc<Code>, kind: FrameKind) -> Self {
+    pub fn new(code: crate::func::Handle<Code>, kind: FrameKind) -> Self {
         let ncv = code.cv_names.len();
         let ntmps = usize::from(kind == FrameKind::Main);
         Frame {
@@ -5330,7 +5330,7 @@ pub struct Vm {
     /// Off by default, as in php-src.
     pub compile_no_builtins: bool,
     /// Shared empty code for builtin frames.
-    pub empty_code: Rc<Code>,
+    pub empty_code: crate::func::Handle<Code>,
     /// Active `__get`/`__set`/`__isset`/`__unset` guards and the
     /// readonly reinitialization markers of a clone in progress
     /// ([`PropGuards`]).
@@ -5468,11 +5468,11 @@ mod tests {
         assert!(f.slots.tmps().iter().all(php_runtime::Value::is_null));
         assert!(f.args.is_empty());
         assert!(f.magic_name.is_none());
-        assert!(Rc::ptr_eq(&f.code, &empty));
+        assert!(crate::func::Handle::ptr_eq(&f.code, &empty));
         // Recycling a recycled frame changes nothing.
         f.clear_for_reuse(&empty);
         assert_eq!(f.slots.cvs().len(), 2);
-        assert!(Rc::ptr_eq(&f.code, &empty));
+        assert!(crate::func::Handle::ptr_eq(&f.code, &empty));
     }
 
     /// `release_cv` releases one handle of each kind: the shared ones keep
@@ -5507,7 +5507,7 @@ mod tests {
         }
     }
 
-    fn user_function(code: Rc<Code>) -> crate::func::Fun {
+    fn user_function(code: crate::func::Handle<Code>) -> crate::func::Fun {
         crate::func::Fun::new(crate::func::UserFunction {
             name: ZStr::from("f"),
             params: crate::few::Few::default(),
@@ -5540,17 +5540,17 @@ mod tests {
         // Held by `uf` too: the frame keeps the function (one handle)
         // and its code.
         assert!(f.ufunc().is_some_and(|u| crate::func::Fun::ptr_eq(u, &uf)));
-        assert!(Rc::ptr_eq(&f.code, &code));
+        assert!(crate::func::Handle::ptr_eq(&f.code, &code));
         assert_eq!(crate::func::Fun::strong_count(&uf), 2);
         // Calling it again in the slot replaces nothing.
         f.reinit_same_call(&code, FrameKind::Function);
-        assert!(Rc::ptr_eq(&f.code, &code));
+        assert!(crate::func::Handle::ptr_eq(&f.code, &code));
         // Held by nothing else: the frame lets it go.
         drop(uf);
         f.clear_for_reuse(&empty);
         assert!(f.func.is_none() && f.ufunc().is_none());
-        assert!(Rc::ptr_eq(&f.code, &empty));
-        assert_eq!(Rc::strong_count(&code), 1);
+        assert!(crate::func::Handle::ptr_eq(&f.code, &empty));
+        assert_eq!(crate::func::Handle::strong_count(&code), 1);
     }
 
     #[test]
@@ -5688,7 +5688,7 @@ mod tests {
     fn builtin_frames_reuse_pooled_frames_and_keep_the_pool_above() {
         let empty = Code::new(OpArray::default());
         let code = crate::opcode::Code::new(OpArray {
-            cv_names: vec![ZStr::from("a"), ZStr::from("b")],
+            cv_names: vec![ZStr::from("a"), ZStr::from("b")].into(),
             ..OpArray::default()
         });
         let mut stack = super::FrameStack::new();
@@ -5702,7 +5702,7 @@ mod tests {
             let f = stack.push_builtin(&empty);
             assert_eq!(f.kind, FrameKind::Builtin);
             assert!(f.slots.cvs().is_empty() && f.slots.tmps().is_empty());
-            assert!(Rc::ptr_eq(&f.code, &empty));
+            assert!(crate::func::Handle::ptr_eq(&f.code, &empty));
             assert!(f.ufunc().is_none());
             f.args.push(Value::Str(held.clone()));
         }
@@ -5793,7 +5793,7 @@ mod tests {
     fn drop_pool_gives_back_what_a_live_builtin_frame_kept() {
         let empty = Code::new(OpArray::default());
         let code = crate::opcode::Code::new(OpArray {
-            cv_names: vec![ZStr::from("a")],
+            cv_names: vec![ZStr::from("a")].into(),
             ..OpArray::default()
         });
         let mut stack = super::FrameStack::new();
@@ -5815,11 +5815,11 @@ mod tests {
     fn reinit_for_call_fits_the_slots_of_alternating_functions() {
         let empty = Code::new(OpArray::default());
         let big = crate::opcode::Code::new(OpArray {
-            cv_names: ["a", "b", "c", "d"].map(ZStr::from).to_vec(),
+            cv_names: ["a", "b", "c", "d"].map(ZStr::from).to_vec().into(),
             ..OpArray::default()
         });
         let small = crate::opcode::Code::new(OpArray {
-            cv_names: vec![ZStr::from("x")],
+            cv_names: vec![ZStr::from("x")].into(),
             ..OpArray::default()
         });
         let mut f = Frame::new_pooled(empty.clone());
@@ -5854,7 +5854,7 @@ mod tests {
             );
             assert_eq!(f.slots.tmps.as_ptr(), tmps_at);
             assert!(f.slots_released());
-            assert!(Rc::ptr_eq(&f.code, &small));
+            assert!(crate::func::Handle::ptr_eq(&f.code, &small));
             f.slots.cvs[0].set(Some(Value::Int(round)));
             f.clear_for_reuse(&empty);
         }
@@ -5885,7 +5885,7 @@ mod tests {
     fn reinit_for_call_leaves_the_compiled_variables_to_the_caller() {
         let empty = Code::new(OpArray::default());
         let code = crate::opcode::Code::new(OpArray {
-            cv_names: vec![ZStr::from("a"), ZStr::from("b")],
+            cv_names: vec![ZStr::from("a"), ZStr::from("b")].into(),
             ..OpArray::default()
         });
         let mut f = Frame::new_pooled(empty.clone());
@@ -5894,7 +5894,7 @@ mod tests {
         assert_eq!(f.iters.len(), 0);
         assert_eq!(f.fins.len(), 0);
         assert_eq!(f.kind, FrameKind::Main);
-        assert!(Rc::ptr_eq(&f.code, &code));
+        assert!(crate::func::Handle::ptr_eq(&f.code, &code));
         // `reinit_for_user` fills CVs as undefined.
         f.clear_for_pool(&empty);
         f.reinit_for_user(code.clone(), FrameKind::Function);
@@ -5906,7 +5906,7 @@ mod tests {
     fn clear_for_pool_releases_every_handle() {
         let empty = Code::new(OpArray::default());
         let code = crate::opcode::Code::new(OpArray {
-            cv_names: vec![ZStr::from("a")],
+            cv_names: vec![ZStr::from("a")].into(),
             ..OpArray::default()
         });
         let mut f = Frame::new_pooled(empty.clone());
@@ -5926,8 +5926,8 @@ mod tests {
         assert_eq!(s.refcount(), 5);
         f.clear_for_pool(&empty);
         assert_eq!(s.refcount(), 1);
-        assert_eq!(Rc::strong_count(&code), 1);
-        assert!(Rc::ptr_eq(&f.code, &empty));
+        assert_eq!(crate::func::Handle::strong_count(&code), 1);
+        assert!(crate::func::Handle::ptr_eq(&f.code, &empty));
         assert_eq!(f.ip, 0);
         assert_eq!(f.ret, super::RetTarget::Discard);
         assert!(!f.caller_strict);

@@ -1,15 +1,15 @@
 // buzzs-rust-php-project - Copyright (c) 2025-2026 David Buzz <davidbuzz@gmail.com>
 // Licensed under the BSD-3-Clause, the license PHP master uses; see LICENSE.
-//! The handle of a user function, and what a process keeps of a function
-//! apart from its declaration.
+//! The handle of a user function and of what belongs to its declaration, and
+//! what a process keeps of a function apart from that.
 //!
 //! php-src has a function's `zend_op_array` once, in the opcache segment,
 //! and never writes to it there: it isn't counted (`ZEND_ACC_IMMUTABLE`),
 //! and what each process writes is found by an offset in the function
-//! (`ZEND_MAP_PTR`). Likewise here: [`Fun`] counts in front of the record,
-//! but one value of the count says that nothing is counted, and a record has
-//! a [`Number`], the place in the thread's table where the function's own
-//! block is.
+//! (`ZEND_MAP_PTR`). Likewise here: a [`Handle`] counts who has it as an
+//! `Rc` does, but not where the address says that it lies in memory that is
+//! only read ([`COUNTED`]); and a function has a [`Number`], the place in the
+//! thread's table where its own block is.
 
 use crate::func::UserFunction;
 use crate::zend_execute::OpArray;
@@ -20,227 +20,286 @@ use std::marker::PhantomData;
 use std::ops::Deref;
 use std::ptr::{self, NonNull};
 
-/// The count of a function that isn't counted. (One that got there by
-/// counting is never freed.)
-const UNCOUNTED: u32 = u32::MAX;
-
-/// A function as it lies in memory: its counts, as `Rc` has them (the
-/// handles, all of them together, count as one of the weak ones), then the
-/// declaration.
-#[repr(C)]
-struct Record {
+/// What a [`Handle`] is of as it lies in this process's memory: the counts,
+/// as `Rc` has them (the handles, all of them together, count as one of the
+/// weak ones), then it.
+#[repr(C, align(16))]
+struct Record<T> {
     handles: Cell<u32>,
     weak: Cell<u32>,
-    function: UserFunction,
+    of: T,
 }
 
-/// The distance from a function to its counts.
-const COUNTS: usize = std::mem::offset_of!(Record, function);
+/// The distance from it to its counts, which is also the bit that its address
+/// has: a record begins at a multiple of 16. What isn't counted lies at one
+/// itself.
+///
+/// So a handle is known to count or not without a look at what it is of. That
+/// matters when one goes late: after a restart of opcache another script lies
+/// there.
+const COUNTED: usize = 8;
 
-/// A user function, held: an `Rc` of it, but that a function may be one
-/// nobody counts (in memory that is only read).
-pub struct Fun {
-    function: NonNull<UserFunction>,
-    of: PhantomData<UserFunction>,
+/// The first of the addresses handles have that nobody counts.
+pub(crate) const UNCOUNTED_ALIGN: usize = 16;
+
+/// A `T`, held: an `Rc` of it, but that it may be one nobody counts, in memory
+/// that is only read.
+pub struct Handle<T> {
+    at: NonNull<T>,
+    of: PhantomData<T>,
 }
 
-/// The address of a function, held without the function (`Weak`).
+/// A user function, held.
+pub type Fun = Handle<UserFunction>;
+
+/// The address of a `T`, held without the `T` (`Weak`).
 #[derive(Debug)]
-pub struct WeakFun(NonNull<UserFunction>);
+pub struct WeakHandle<T>(NonNull<T>);
 
-/// The record of a function at `f`.
+/// The address of a function, held without the function.
+pub type WeakFun = WeakHandle<UserFunction>;
+
+#[inline(always)]
+#[allow(clippy::inline_always)] // a test of the address
+fn is_counted<T>(at: NonNull<T>) -> bool {
+    at.addr().get() & COUNTED != 0
+}
+
+/// The record of what is at `at`.
 ///
 /// # Safety
-/// `f` is the address a [`Fun`] or [`WeakFun`] has.
+/// `at` is an address a [`Handle`] or [`WeakHandle`] has, and
+/// [`is_counted`].
 #[inline(always)]
 #[allow(clippy::inline_always)] // an address
-unsafe fn record(f: NonNull<UserFunction>) -> *mut Record {
-    // SAFETY: the caller's: the function is a field of its record.
-    unsafe { f.as_ptr().byte_sub(COUNTS).cast() }
+unsafe fn record<T>(at: NonNull<T>) -> *mut Record<T> {
+    // SAFETY: the caller's: it is a field of its record.
+    unsafe { at.as_ptr().byte_sub(COUNTED).cast() }
 }
 
-/// One more in `count`, if that counts.
+/// One more in `count`.
 #[inline(always)]
 #[allow(clippy::inline_always)] // a few instructions
 fn count_up(count: &Cell<u32>) {
-    let n = count.get();
-    if n != UNCOUNTED {
-        count.set(n + 1);
+    let n = count.get().wrapping_add(1);
+    count.set(n);
+    if n == 0 {
+        // (Four billion handles, 32 GB: none is lost count of.)
+        std::process::abort();
     }
 }
 
-impl Fun {
-    /// `function`, held once.
+impl<T> Handle<T> {
+    /// `of`, held once.
     #[must_use]
-    pub fn new(function: UserFunction) -> Self {
-        let layout = Layout::new::<Record>();
+    pub fn new(of: T) -> Self {
+        const { assert!(std::mem::offset_of!(Record<T>, of) == COUNTED) };
+        let layout = Layout::new::<Record<T>>();
         // SAFETY: a record isn't empty; written whole before it is used.
-        let function = unsafe {
-            let at = alloc(layout).cast::<Record>();
+        let at = unsafe {
+            let at = alloc(layout).cast::<Record<T>>();
             if at.is_null() {
                 handle_alloc_error(layout);
             }
             at.write(Record {
                 handles: Cell::new(1),
                 weak: Cell::new(1),
-                function,
+                of,
             });
-            NonNull::new_unchecked(&raw mut (*at).function)
+            NonNull::new_unchecked(&raw mut (*at).of)
         };
-        Fun {
-            function,
+        Handle {
+            at,
             of: PhantomData,
         }
     }
 
-    /// The function's address.
-    #[inline]
-    #[must_use]
-    pub fn as_ptr(this: &Self) -> *const UserFunction {
-        this.function.as_ptr()
+    /// The handle of what lies at `at`, which nobody counts.
+    ///
+    /// # Safety
+    /// `at` is a multiple of [`UNCOUNTED_ALIGN`]. A `T` is there, and stays as
+    /// it is, for as long as the result or a copy of it is looked at. (It may
+    /// be dropped after that.)
+    pub(crate) unsafe fn uncounted(at: NonNull<T>) -> Self {
+        debug_assert!(at.addr().get().is_multiple_of(UNCOUNTED_ALIGN));
+        Handle {
+            at,
+            of: PhantomData,
+        }
     }
 
-    /// Whether both are the same function.
+    /// The address.
+    #[inline]
+    #[must_use]
+    pub fn as_ptr(this: &Self) -> *const T {
+        this.at.as_ptr()
+    }
+
+    /// Whether both are of the same.
     #[inline]
     #[must_use]
     pub fn ptr_eq(a: &Self, b: &Self) -> bool {
-        a.function == b.function
+        a.at == b.at
     }
 
-    /// How many hold the function.
+    /// How many hold it; more than any number when nobody counts.
     #[inline]
     #[must_use]
     pub fn strong_count(this: &Self) -> usize {
-        // SAFETY: the function lives.
-        unsafe { (*record(this.function)).handles.get() as usize }
+        if !is_counted(this.at) {
+            return usize::MAX;
+        }
+        // SAFETY: it lives.
+        unsafe { (*record(this.at)).handles.get() as usize }
     }
 
-    /// The function's address, held.
+    /// The address, held.
     #[must_use]
-    pub fn downgrade(this: &Self) -> WeakFun {
-        // SAFETY: the function lives.
-        unsafe { count_up(&(*record(this.function)).weak) };
-        WeakFun(this.function)
+    pub fn downgrade(this: &Self) -> WeakHandle<T> {
+        if is_counted(this.at) {
+            // SAFETY: it lives.
+            unsafe { count_up(&(*record(this.at)).weak) };
+        }
+        WeakHandle(this.at)
     }
 
-    /// The function to change, while nothing else holds it or its address.
-    pub fn get_mut(this: &mut Self) -> Option<&mut UserFunction> {
-        // SAFETY: the function lives, and this is the only handle.
+    /// It to change, while nothing else holds it or its address.
+    pub fn get_mut(this: &mut Self) -> Option<&mut T> {
+        if !is_counted(this.at) {
+            return None;
+        }
+        // SAFETY: it lives, and this is the only handle.
         unsafe {
-            let r = record(this.function);
-            ((*r).handles.get() == 1 && (*r).weak.get() == 1).then(|| this.function.as_mut())
+            let r = record(this.at);
+            ((*r).handles.get() == 1 && (*r).weak.get() == 1).then(|| this.at.as_mut())
         }
     }
 
     /// The address, the count left as it is.
     #[inline]
     #[must_use]
-    pub fn into_raw(this: Self) -> *const UserFunction {
-        std::mem::ManuallyDrop::new(this).function.as_ptr()
+    pub fn into_raw(this: Self) -> *const T {
+        std::mem::ManuallyDrop::new(this).at.as_ptr()
     }
 
     /// The handle whose count is the caller's.
     ///
     /// # Safety
-    /// `f` is an address of [`Fun::into_raw`], or one counted with
-    /// [`Fun::increment_strong_count`].
+    /// `at` is an address of [`Handle::into_raw`], or one counted with
+    /// [`Handle::increment_strong_count`].
     #[inline]
     #[must_use]
-    pub unsafe fn from_raw(f: *const UserFunction) -> Self {
-        Fun {
+    pub unsafe fn from_raw(at: *const T) -> Self {
+        Handle {
             // SAFETY: the caller's.
-            function: unsafe { NonNull::new_unchecked(f.cast_mut()) },
+            at: unsafe { NonNull::new_unchecked(at.cast_mut()) },
             of: PhantomData,
         }
     }
 
-    /// Counts the function at `f` once more.
+    /// Counts what is at `at` once more.
     ///
     /// # Safety
-    /// `f` is [`Fun::as_ptr`]'s of a function that lives.
+    /// `at` is [`Handle::as_ptr`]'s of what lives.
     #[inline]
-    pub unsafe fn increment_strong_count(f: *const UserFunction) {
+    pub unsafe fn increment_strong_count(at: *const T) {
         // SAFETY: the caller's.
-        unsafe { count_up(&(*record(NonNull::new_unchecked(f.cast_mut()))).handles) };
+        unsafe {
+            let at = NonNull::new_unchecked(at.cast_mut());
+            if is_counted(at) {
+                count_up(&(*record(at)).handles);
+            }
+        }
     }
 
     /// The last handle went.
     #[cold]
     #[inline(never)]
-    unsafe fn free(f: NonNull<UserFunction>) {
-        // SAFETY: nothing holds the function; its memory stays for those
-        // who hold the address.
+    unsafe fn free(at: NonNull<T>) {
+        // SAFETY: nothing holds it; its memory stays for those who hold the
+        // address.
         unsafe {
-            ptr::drop_in_place(f.as_ptr());
-            drop(WeakFun(f));
+            ptr::drop_in_place(at.as_ptr());
+            drop(WeakHandle(at));
         }
     }
 }
 
-impl Clone for Fun {
+impl<T> Clone for Handle<T> {
     #[inline]
     fn clone(&self) -> Self {
-        // SAFETY: the function lives.
-        unsafe { count_up(&(*record(self.function)).handles) };
-        Fun {
-            function: self.function,
+        if is_counted(self.at) {
+            // SAFETY: it lives.
+            unsafe { count_up(&(*record(self.at)).handles) };
+        }
+        Handle {
+            at: self.at,
             of: PhantomData,
         }
     }
 }
 
-impl Drop for Fun {
+impl<T> Drop for Handle<T> {
     #[inline]
     fn drop(&mut self) {
-        // SAFETY: the function lives; it goes with its last handle.
+        if !is_counted(self.at) {
+            return;
+        }
+        // SAFETY: it lives; it goes with its last handle.
         unsafe {
-            let count = &(*record(self.function)).handles;
-            let n = count.get();
-            if n == UNCOUNTED {
-                return;
-            }
-            count.set(n - 1);
-            if n == 1 {
-                Self::free(self.function);
+            let count = &(*record(self.at)).handles;
+            let n = count.get() - 1;
+            count.set(n);
+            if n == 0 {
+                Self::free(self.at);
             }
         }
     }
 }
 
-impl Deref for Fun {
-    type Target = UserFunction;
+impl<T> Deref for Handle<T> {
+    type Target = T;
     #[inline(always)]
     #[allow(clippy::inline_always)] // the address itself
-    fn deref(&self) -> &UserFunction {
-        // SAFETY: the handle holds the function.
-        unsafe { self.function.as_ref() }
+    fn deref(&self) -> &T {
+        // SAFETY: the handle holds it.
+        unsafe { self.at.as_ref() }
     }
 }
 
-impl fmt::Debug for Fun {
+impl<T: Default> Default for Handle<T> {
+    fn default() -> Self {
+        Handle::new(T::default())
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Handle<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Debug::fmt(&**self, f)
     }
 }
 
-impl WeakFun {
-    /// How many hold the function: 0 when it is gone.
+impl<T> WeakHandle<T> {
+    /// How many hold it: 0 when it is gone. (What nobody counts goes with a
+    /// restart of opcache, which its holders have to know of.)
     #[inline]
     #[must_use]
     pub fn strong_count(&self) -> usize {
+        if !is_counted(self.0) {
+            return usize::MAX;
+        }
         // SAFETY: the counts live as long as a held address.
         unsafe { (*record(self.0)).handles.get() as usize }
     }
 
-    /// The function, unless it is gone.
+    /// It, unless it is gone.
     #[must_use]
-    pub fn upgrade(&self) -> Option<Fun> {
+    pub fn upgrade(&self) -> Option<Handle<T>> {
         (self.strong_count() != 0).then(|| {
-            // SAFETY: the function lives.
-            unsafe { count_up(&(*record(self.0)).handles) };
-            Fun {
-                function: self.0,
-                of: PhantomData,
+            // SAFETY: it lives.
+            unsafe {
+                Handle::increment_strong_count(self.0.as_ptr());
+                Handle::from_raw(self.0.as_ptr())
             }
         })
     }
@@ -248,24 +307,24 @@ impl WeakFun {
     /// The address.
     #[inline]
     #[must_use]
-    pub fn as_ptr(&self) -> *const UserFunction {
+    pub fn as_ptr(&self) -> *const T {
         self.0.as_ptr()
     }
 }
 
-impl Drop for WeakFun {
+impl<T> Drop for WeakHandle<T> {
     fn drop(&mut self) {
+        if !is_counted(self.0) {
+            return;
+        }
         // SAFETY: the counts live; the memory goes with the last who hold
         // the address (the handles together are one of them).
         unsafe {
             let r = record(self.0);
-            let n = (*r).weak.get();
-            if n == UNCOUNTED {
-                return;
-            }
-            (*r).weak.set(n - 1);
-            if n == 1 {
-                dealloc(r.cast(), Layout::new::<Record>());
+            let n = (*r).weak.get() - 1;
+            (*r).weak.set(n);
+            if n == 0 {
+                dealloc(r.cast(), Layout::new::<Record<T>>());
             }
         }
     }
@@ -413,15 +472,23 @@ mod tests {
         assert_eq!(weak.upgrade().is_some(), n > 1);
     }
 
+    /// Not even its counts are looked at: here there are none.
     #[test]
-    fn a_function_nobody_counts_is_only_read() {
-        let f = std::mem::ManuallyDrop::new(function());
-        // SAFETY: the function lives (and stays).
-        let r = unsafe { &*record(f.function) };
-        r.handles.set(UNCOUNTED);
-        r.weak.set(UNCOUNTED);
-        drop(((*f).clone(), Fun::downgrade(&f)));
-        assert_eq!((r.handles.get(), r.weak.get()), (UNCOUNTED, UNCOUNTED));
+    fn what_nobody_counts_is_not_touched_by_its_handles() {
+        #[repr(align(16))]
+        struct There(#[allow(dead_code)] u64);
+        let there = There(7);
+        // SAFETY: aligned, and looked at before `there` goes.
+        let h = unsafe { Handle::uncounted(NonNull::from(&there)) };
+        let mut copies = (h.clone(), Handle::downgrade(&h));
+        assert!(Handle::get_mut(&mut copies.0).is_none());
+        assert!(copies.1.upgrade().is_some_and(|c| Handle::ptr_eq(&c, &h)));
+        assert_eq!(Handle::strong_count(&h), usize::MAX);
+        // SAFETY: as above. (An address without memory: read, it would crash.)
+        let gone = unsafe { Handle::uncounted(NonNull::<There>::dangling()) };
+        drop((gone.clone(), Handle::downgrade(&gone), gone));
+        drop((copies, h));
+        assert_eq!(there.0, 7);
     }
 
     #[test]

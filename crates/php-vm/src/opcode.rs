@@ -10,6 +10,7 @@
 
 use crate::bytecode_cache::body::OpArraySlot;
 use crate::few::Few;
+use crate::func::Handle;
 use crate::types::TypeDecl;
 use php_runtime::{Value, ZStr};
 use std::cell::Cell;
@@ -237,7 +238,7 @@ pub struct StaticVarDecl {
 #[derive(Debug, Default)]
 pub struct Code {
     /// The compiled metadata.
-    data: Rc<OpArray>,
+    data: Handle<OpArray>,
     /// The request (`Vm::request_id`) in which the function of this code
     /// was given something to hold between calls (a static variable bound,
     /// a closure cached), 0 since that was dropped: the functions without
@@ -249,24 +250,27 @@ pub struct Code {
     /// A trait method's copy in a class using the trait
     /// (`zend_add_trait_method`): the code the trait declared, and the
     /// lower-case name of the class, its op array's scope.
-    trait_origin: Option<Box<(Rc<Code>, ZStr)>>,
+    trait_origin: Option<Box<(Handle<Code>, ZStr)>>,
 }
 
 impl Code {
     /// `data` as this thread's code.
     #[must_use]
-    pub fn new(data: OpArray) -> Rc<Self> {
-        Self::shared(Rc::new(data))
+    pub fn new(data: OpArray) -> Handle<Self> {
+        Self::shared(Handle::new(data))
     }
 
     /// `data`, already shared, as this thread's code.
     #[must_use]
-    pub fn shared(data: Rc<OpArray>) -> Rc<Self> {
+    pub fn shared(data: Handle<OpArray>) -> Handle<Self> {
         Self::with_origin(data, None)
     }
 
-    fn with_origin(data: Rc<OpArray>, trait_origin: Option<Box<(Rc<Code>, ZStr)>>) -> Rc<Self> {
-        Rc::new(Self {
+    fn with_origin(
+        data: Handle<OpArray>,
+        trait_origin: Option<Box<(Handle<Code>, ZStr)>>,
+    ) -> Handle<Self> {
+        Handle::new(Self {
             data,
             used: Cell::new(0),
             zend: OpArraySlot::default(),
@@ -275,9 +279,9 @@ impl Code {
     }
 
     /// `data` with its op array on C's ops, as the script cache reads it.
-    pub(crate) fn with_ops(data: OpArray, zend: OpArraySlot) -> Rc<Self> {
-        Rc::new(Self {
-            data: Rc::new(data),
+    pub(crate) fn with_ops(data: OpArray, zend: OpArraySlot) -> Handle<Self> {
+        Handle::new(Self {
+            data: Handle::new(data),
             used: Cell::new(0),
             zend,
             trait_origin: None,
@@ -287,7 +291,7 @@ impl Code {
     /// The code of a trait method copied into the class `scope_lc` names
     /// (`zend_add_trait_method`).
     #[must_use]
-    pub(crate) fn trait_copy(origin: &Rc<Code>, scope_lc: &ZStr) -> Rc<Self> {
+    pub(crate) fn trait_copy(origin: &Handle<Code>, scope_lc: &ZStr) -> Handle<Self> {
         let root = origin
             .trait_origin
             .as_ref()
@@ -303,7 +307,7 @@ impl Code {
     /// method and its copies).
     #[must_use]
     pub(crate) fn same_ops(&self, other: &Code) -> bool {
-        Rc::ptr_eq(&self.data, &other.data)
+        Handle::ptr_eq(&self.data, &other.data)
     }
 
     /// The op array on C's ops of the function `owner` whose code this is:
@@ -386,7 +390,7 @@ impl Code {
 
     /// The compiled metadata to change, while nothing else holds it.
     pub fn data_mut(&mut self) -> Option<&mut OpArray> {
-        Rc::get_mut(&mut self.data)
+        Handle::get_mut(&mut self.data)
     }
 }
 
@@ -404,7 +408,7 @@ impl std::ops::Deref for Code {
 #[derive(Debug, Default)]
 pub struct OpArray {
     /// Names of compiled variables.
-    pub cv_names: Vec<ZStr>,
+    pub cv_names: Few<ZStr>,
     /// Number of `static` variables.
     pub num_statics: u32,
     /// The `static` variable declarations, indexed by slot.
@@ -415,7 +419,7 @@ pub struct OpArray {
     pub strict_types: bool,
     /// The functions, closures, classes and constant attributes declared by
     /// this code (`dynamic_func_defs`).
-    pub decls: Rc<DeclTable>,
+    pub decls: Handle<DeclTable>,
     /// [`OpArray::cv_named`]'s index of `cv_names`.
     pub(crate) cv_index: std::cell::OnceCell<Box<rustc_hash::FxHashMap<ZStr, u32>>>,
 }
