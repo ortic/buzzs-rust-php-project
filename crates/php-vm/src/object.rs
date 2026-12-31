@@ -1521,11 +1521,11 @@ pub(crate) fn free_object_storage() {
 /// references, and releases what they held: a cycle of arrays and references
 /// alone goes through a reference, as an array holds no array it is in.
 fn empty_references(arrays: Vec<Value>) {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = crate::builtins::serial::AddrMap::default();
     let mut old = php_runtime::array::DeepRelease::new();
     let mut todo = arrays;
     while let Some(v) = todo.pop() {
-        if let Some(a) = v.as_array().filter(|a| seen.insert(a.addr())) {
+        if let Some(a) = v.as_array().filter(|a| seen.insert(a.addr(), ()).is_none()) {
             for e in a.values() {
                 match e.kind() {
                     php_runtime::Kind::Array(_) => todo.push(e.clone()),
@@ -1635,13 +1635,17 @@ pub(crate) fn empty_objects() {
         };
         let d = data(&o);
         d.flags.set(d.flags.get() | oflags::DESTRUCTED);
-        for i in 0..d.slots.len() {
-            // (Not borrowed while a value is released.)
-            let v = match d.slots.try_borrow_mut() {
-                Ok(mut s) if s[i].is_refcounted() => s[i].take_undef(),
-                _ => continue,
-            };
-            old.push(v);
+        if d.slots.try_borrow_mut().is_ok() {
+            let slots = d.slots.slice().cast::<Value>();
+            for i in 0..d.slots.len() {
+                // SAFETY: `o` keeps the object and its properties, which
+                // nobody has borrowed; this reference is gone before a value
+                // is released, and a release runs no code of the script.
+                let v = unsafe { slots.add(i).as_mut() };
+                if v.is_refcounted() {
+                    old.push(v.take_undef());
+                }
+            }
         }
         let dynamic = d.dynamic.try_borrow_mut().ok().and_then(|mut t| t.take());
         if let Some(t) = dynamic {
@@ -2901,6 +2905,27 @@ pub fn store_len() -> usize {
 /// `Obj` every other holder has (same identity and refcount).
 pub fn live_obj_at(i: usize) -> Option<Obj> {
     STORE.with(|s| s.borrow().objects.get(i).and_then(StoreSlot::upgrade))
+}
+
+/// The next live object from store slot `*at` on whose destructor has not
+/// run (`zend_objects_store_call_destructors`); `*at` is the slot after it.
+pub(crate) fn next_to_destruct(at: &mut usize) -> Option<Obj> {
+    STORE.with(|s| {
+        let s = s.borrow();
+        while let Some(slot) = s.objects.get(*at) {
+            *at += 1;
+            // (A further handle of an object somebody holds: letting go of
+            // it here frees nothing.)
+            let Some(o) = slot.upgrade() else {
+                continue;
+            };
+            let d = data(&o);
+            if d.flags.get() & oflags::DESTRUCTED == 0 && d.class.has_destructor() {
+                return Some(o);
+            }
+        }
+        None
+    })
 }
 
 /// Suspends (`true`) or restores handle reuse
