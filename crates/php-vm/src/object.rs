@@ -56,9 +56,9 @@ pub mod oflags {
     pub const ENUM_CASE: u32 = 1 << 2;
     /// The object has its own property order (see [`super::PropOrder`]).
     pub const PROP_ORDER: u32 = 1 << 3;
-    /// A handle of the object was buffered as a possible GC root (a hint
-    /// like `GC_INFO`: freeing the handle removes its buffer entry).
-    pub const GC_BUFFERED: u32 = 1 << 4;
+    /// The object is or was in the root buffer (its slot:
+    /// [`super::ObjectData::gc_info`]).
+    pub const GC_BUFFERED: u32 = php_runtime::ref_roots::OBJ_BUFFERED;
     /// The object has a materialized property table (`zobj->properties`,
     /// built by `rebuild_object_properties` for `var_dump`, `foreach`,
     /// `get_object_vars` & co.).
@@ -73,13 +73,11 @@ pub mod oflags {
     /// key (`IS_OBJ_WEAKLY_REFERENCED`): its free tells the weak
     /// references (`weakref::object_freed`). Never cleared.
     pub const WEAKLY_REF: u32 = 1 << 8;
-    /// The object is in the collector's current root buffer
-    /// (`GcState::roots`), exactly: set when it is buffered there, cleared
-    /// when it leaves it or the buffer is set aside (php-src's `GC_INFO`
-    /// test of `gc_check_possible_root`, without borrowing the
-    /// collector's state). [`GC_BUFFERED`] stays the sticky hint the free
-    /// of the object reads.
-    pub const GC_ROOTED: u32 = 1 << 9;
+    /// The object is in the root buffer: releasing a handle of it changes
+    /// nothing (the `GC_INFO` test of `gc_check_possible_root`, in the word
+    /// that [`NOT_COLLECTABLE`] is in). Not set while the buffer is set aside
+    /// for a collection that is due (`php_runtime::ref_roots::set_aside`).
+    pub const GC_ROOTED: u32 = php_runtime::ref_roots::OBJ_ROOTED;
     /// The object has lazy-object state (`ObjectData::lazy` is `Some`), or
     /// it is being set or cleared: what [`super::ObjectData::not_lazy`]
     /// tests, as a flag (set before the state is stored, cleared once it
@@ -161,6 +159,7 @@ pub struct ObjectExtra {
 
 /// The state of a PHP object: the fixed part of its allocation (the
 /// declared property slots follow it, see [`Slots`]).
+#[repr(C)]
 pub struct ObjectData {
     /// Handle number (`spl_object_id`).
     pub handle: Cell<u32>,
@@ -176,12 +175,180 @@ pub struct ObjectData {
     /// properties can return the table itself, as C does, and a write
     /// separates it (`zend_array_dup`) while it is shared. Out of line:
     /// most objects have none, and an inline table added ~90 bytes to
-    /// every object.
-    pub dynamic: RefCell<Option<ZArray>>,
+    /// every object. (With the object's `GC_INFO`.)
+    pub dynamic: Dynamic,
 }
+
+const _: () = {
+    use php_runtime::ref_roots::{OBJ_FLAGS_AT, OBJ_INFO_AT};
+    let payload = php_runtime::obj_payload_offset::<ObjectData>();
+    let dynamic = std::mem::offset_of!(ObjectData, dynamic);
+    assert!(OBJ_FLAGS_AT == payload + std::mem::offset_of!(ObjectData, flags));
+    assert!(OBJ_INFO_AT == payload + dynamic + std::mem::offset_of!(Dynamic, gc_info));
+};
 
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(std::mem::size_of::<ObjectData>() == 48);
+
+/// The cell of an object's dynamic properties, a `RefCell` whose count of
+/// borrows is half as wide: the other four bytes are the object's `GC_INFO`,
+/// which php-src has in the object's header.
+#[derive(Debug)]
+#[repr(C)]
+pub struct Dynamic {
+    /// `RefCell`'s borrow state: 0 unused, `n > 0` shared borrows, -1 the
+    /// exclusive one.
+    borrow: Cell<i32>,
+    /// The object's slot in the root buffer, 0 while it is in none
+    /// (`php_runtime::ref_roots`, which writes it).
+    gc_info: Cell<u32>,
+    table: std::cell::UnsafeCell<Option<ZArray>>,
+}
+
+impl Dynamic {
+    /// No dynamic properties, of an object in no root buffer.
+    #[inline]
+    #[must_use]
+    pub const fn new() -> Self {
+        Dynamic {
+            borrow: Cell::new(0),
+            gc_info: Cell::new(0),
+            table: std::cell::UnsafeCell::new(None),
+        }
+    }
+
+    /// `RefCell::borrow`.
+    ///
+    /// # Panics
+    /// Panics if the table is mutably borrowed.
+    #[inline]
+    #[track_caller]
+    pub fn borrow(&self) -> DynamicRef<'_> {
+        self.try_borrow().expect("already mutably borrowed")
+    }
+
+    /// `RefCell::borrow_mut`.
+    ///
+    /// # Panics
+    /// Panics if the table is borrowed.
+    #[inline]
+    #[track_caller]
+    pub fn borrow_mut(&self) -> DynamicRefMut<'_> {
+        self.try_borrow_mut().expect("already borrowed")
+    }
+
+    /// `RefCell::try_borrow`.
+    ///
+    /// # Errors
+    /// [`SlotsBorrowError`] while the table is mutably borrowed.
+    #[inline]
+    pub fn try_borrow(&self) -> Result<DynamicRef<'_>, SlotsBorrowError> {
+        let b = self.borrow.get();
+        // Negative: mutably borrowed; `i32::MAX`: the count is full.
+        if b < 0 || b == i32::MAX {
+            return Err(SlotsBorrowError);
+        }
+        self.borrow.set(b + 1);
+        Ok(DynamicRef(self))
+    }
+
+    /// `RefCell::try_borrow_mut`.
+    ///
+    /// # Errors
+    /// [`SlotsBorrowError`] while the table is borrowed.
+    #[inline]
+    pub fn try_borrow_mut(&self) -> Result<DynamicRefMut<'_>, SlotsBorrowError> {
+        if self.borrow.get() != 0 {
+            return Err(SlotsBorrowError);
+        }
+        self.borrow.set(-1);
+        Ok(DynamicRefMut(self))
+    }
+
+    /// `RefCell::try_borrow_unguarded`.
+    ///
+    /// # Safety
+    /// Nothing borrows the table mutably while the reference is used.
+    ///
+    /// # Errors
+    /// [`SlotsBorrowError`] while the table is mutably borrowed.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // two loads
+    pub unsafe fn try_borrow_unguarded(&self) -> Result<&Option<ZArray>, SlotsBorrowError> {
+        if self.borrow.get() < 0 {
+            return Err(SlotsBorrowError);
+        }
+        // SAFETY: nothing writes it meanwhile (the caller's).
+        Ok(unsafe { &*self.table.get() })
+    }
+
+    /// `RefCell::get_mut`.
+    #[inline]
+    pub fn get_mut(&mut self) -> &mut Option<ZArray> {
+        self.table.get_mut()
+    }
+
+    /// `RefCell::as_ptr`.
+    #[inline]
+    #[must_use]
+    pub fn as_ptr(&self) -> *mut Option<ZArray> {
+        self.table.get()
+    }
+}
+
+impl Default for Dynamic {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// [`Dynamic::borrow`]'s guard.
+#[derive(Debug)]
+pub struct DynamicRef<'a>(&'a Dynamic);
+
+impl Deref for DynamicRef<'_> {
+    type Target = Option<ZArray>;
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        // SAFETY: counted as a shared borrow until the guard goes.
+        unsafe { &*self.0.table.get() }
+    }
+}
+
+impl Drop for DynamicRef<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        self.0.borrow.set(self.0.borrow.get() - 1);
+    }
+}
+
+/// [`Dynamic::borrow_mut`]'s guard.
+#[derive(Debug)]
+pub struct DynamicRefMut<'a>(&'a Dynamic);
+
+impl Deref for DynamicRefMut<'_> {
+    type Target = Option<ZArray>;
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        // SAFETY: the one borrow until the guard goes.
+        unsafe { &*self.0.table.get() }
+    }
+}
+
+impl DerefMut for DynamicRefMut<'_> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        // SAFETY: the one borrow until the guard goes.
+        unsafe { &mut *self.0.table.get() }
+    }
+}
+
+impl Drop for DynamicRefMut<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        self.0.borrow.set(0);
+    }
+}
 
 impl php_runtime::ObjFamily for ObjectData {
     const ROOTED: (usize, u32) = (std::mem::offset_of!(ObjectData, flags), oflags::NO_NEW_ROOT);
@@ -232,6 +399,13 @@ impl ObjectData {
     #[must_use]
     pub fn unregistered(&self) -> bool {
         self.flags.get() & oflags::UNREGISTERED != 0
+    }
+
+    /// `GC_INFO`: the object's slot in the root buffer, 0 while it is in none.
+    #[inline]
+    #[must_use]
+    pub fn gc_info(&self) -> u32 {
+        self.dynamic.gc_info.get()
     }
 
     /// Whether the object is not lazy (`zend_object_is_lazy` false) and its
@@ -919,7 +1093,6 @@ impl<const N: usize> PhpObject for ObjectBlock<N> {
 /// The free (see [`free_object`]), once the last handle is gone for good.
 impl<const N: usize> Drop for ObjectBlock<N> {
     fn drop(&mut self) {
-        let cell = Obj::addr_of_payload::<Self>(self);
         let len = self.data.slots.len();
         if len > N {
             // SAFETY: slots that do not fit inline (a block of `N == 0` for
@@ -936,7 +1109,7 @@ impl<const N: usize> Drop for ObjectBlock<N> {
             };
             // SAFETY: the buffer's `len` values are initialized.
             let slots = unsafe { &mut *(ptr::from_mut(&mut *buf) as *mut [Value]) };
-            free_object(&mut self.data, slots, cell);
+            free_object(&mut self.data, slots);
         } else {
             let inline = &mut self.inline.get_mut()[..len];
             // SAFETY: `new_block` initialized the first `len` entries (they
@@ -946,7 +1119,7 @@ impl<const N: usize> Drop for ObjectBlock<N> {
             // holds the cell (`Obj::payload_ptr`).
             let slots: &mut [Value] =
                 unsafe { std::slice::from_raw_parts_mut(inline.as_mut_ptr().cast::<Value>(), len) };
-            free_object(&mut self.data, slots, cell);
+            free_object(&mut self.data, slots);
         }
     }
 }
@@ -994,7 +1167,6 @@ impl<const N: usize> PhpObject for TailBlock<N> {
 /// first.
 impl<const N: usize> Drop for TailBlock<N> {
     fn drop(&mut self) {
-        let cell = Obj::addr_of_payload::<Self>(self);
         let len = self.data.slots.len();
         let flags = self.data.flags.get();
         let (inline, rest) = self.inline.get_mut().split_at_mut(len);
@@ -1011,7 +1183,7 @@ impl<const N: usize> Drop for TailBlock<N> {
         // SAFETY: as in `ObjectBlock`'s drop.
         let slots: &mut [Value] =
             unsafe { std::slice::from_raw_parts_mut(inline.as_mut_ptr().cast::<Value>(), len) };
-        free_object_with(&mut self.data, slots, flags, false, state, cell);
+        free_object_with(&mut self.data, slots, flags, false, state);
     }
 }
 
@@ -1134,7 +1306,6 @@ impl<T: 'static> PhpObject for NativeBlock<T> {
 
 impl<T: 'static> Drop for NativeBlock<T> {
     fn drop(&mut self) {
-        let cell = Obj::addr_of_payload::<Self>(self);
         let flags = self.data.flags.get();
         let state = self.state.get_mut().take();
         // Fast path: no GC roots, no WeakRefs, no dynamic/stale/extra state
@@ -1177,12 +1348,10 @@ impl<T: 'static> Drop for NativeBlock<T> {
             && self.data.dynamic.get_mut().is_none()
         {
             // All that is left of `free_object`, there being no slots.
-            if flags & oflags::GC_BUFFERED != 0 {
-                crate::gc::forget_root(cell, handle);
-            }
-            free_handle(handle);
+            leave_root_buffer(&self.data);
+            free_handle(handle, false);
         } else {
-            free_object(&mut self.data, &mut [], cell);
+            free_object(&mut self.data, &mut []);
         }
     }
 }
@@ -1348,7 +1517,7 @@ struct ObjectStore {
     /// php-src the nested object is destructed and freed inside
     /// `zend_object_std_dtor` of the outer one, before the outer handle
     /// goes on the free list, so the outer handle is reused first.
-    followers: HashMap<u32, Vec<u32>>,
+    followers: crate::builtins::serial::AddrMap<Vec<u32>>,
 }
 
 impl Default for ObjectStore {
@@ -1357,7 +1526,7 @@ impl Default for ObjectStore {
             objects: Vec::with_capacity(STORE_INITIAL),
             free_head: 0,
             no_reuse: false,
-            followers: HashMap::new(),
+            followers: HashMap::default(),
         }
     }
 }
@@ -1431,6 +1600,32 @@ impl ObjectStore {
         self.free_head = handle;
     }
 
+    /// [`ObjectStore::push_free`] for the handle of `o`, whose last handle is
+    /// gone and whose block is still there: the slot's weak handle is given
+    /// back without a look whether it was the last. `false`, and nothing is
+    /// done, when handles wait for others or the slot is not `o`'s.
+    ///
+    /// # Safety
+    /// `o`'s block has not been given up.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // the end of the objects' releases
+    unsafe fn push_free_of(&mut self, o: &Obj, handle: u32) -> bool {
+        let next = self.free_head;
+        let Some(slot) = self.objects.get_mut((handle as usize).wrapping_sub(1)) else {
+            return false;
+        };
+        if !o.is_weak_raw(slot.0) || !self.followers.is_empty() {
+            return false;
+        }
+        // SAFETY: the slot held the weak handle, which it forgets here.
+        unsafe {
+            std::mem::forget(std::mem::replace(slot, StoreSlot::free(next)));
+            o.forget_weak_raw();
+        }
+        self.free_head = handle;
+        true
+    }
+
     /// The slot of `handle` cleared, then [`ObjectStore::release_handle`].
     #[cold]
     #[inline(never)]
@@ -1448,10 +1643,10 @@ impl ObjectStore {
         let waiting = if self.followers.is_empty() {
             None
         } else {
-            self.followers.remove(&handle)
+            self.followers.remove(&(handle as usize))
         };
         if let Some(a) = anchor {
-            let dst = self.followers.entry(a).or_default();
+            let dst = self.followers.entry(a as usize).or_default();
             dst.push(handle);
             if let Some(w) = waiting {
                 dst.extend(w);
@@ -1763,10 +1958,10 @@ fn owns_nothing(v: &Value) -> bool {
 /// The free: `zend_object_std_dtor` and the tail of
 /// `zend_objects_store_del`, once the last handle is gone for good (no
 /// destructor left to run), from the payload's `Drop`. `slots` are the
-/// object's initialized slots and `cell` its [`Obj::addr`]. Only `d`,
-/// `slots` (reached through the payload's own exclusive reference) and weak
-/// counts are touched: the cell is under the drop glue's exclusive borrow.
-fn free_object(d: &mut ObjectData, slots: &mut [Value], cell: usize) {
+/// object's initialized slots. Only `d` and `slots` (reached through the
+/// payload's own exclusive reference) are touched: the block is under the drop
+/// glue's exclusive borrow.
+fn free_object(d: &mut ObjectData, slots: &mut [Value]) {
     let handle = d.handle.get();
     let flags = d.flags.get();
     // The common free: no side tables, no dynamic properties or native
@@ -1777,45 +1972,66 @@ fn free_object(d: &mut ObjectData, slots: &mut [Value], cell: usize) {
     let bare = flags & (oflags::STALE_PROPS | oflags::EXTRA) == 0 && d.dynamic.get_mut().is_none();
     let plain = bare && slots.iter().all(owns_nothing);
     if php_runtime::hint::expected(plain && flags & oflags::WEAKLY_REF == 0) {
-        if flags & oflags::GC_BUFFERED != 0 {
-            // `GC_REMOVE_FROM_BUFFER`: an object that was `$this` of a
-            // constructor or of a method called on a temporary has an entry.
-            crate::gc::forget_root(cell, handle);
-        }
-        return free_handle(handle);
+        // An object that was `$this` of a constructor or of a method called on
+        // a temporary is in the root buffer.
+        leave_root_buffer(d);
+        return free_handle(handle, false);
     }
     if bare && flags & oflags::WEAKLY_REF == 0 {
         let r = slots.as_mut_ptr_range();
         // SAFETY: the values of an object without a handle left, which
         // nobody else reads or drops.
-        return unsafe { free_slots(handle, r.start, r.end, buffered_at(flags, cell)) };
+        return unsafe { free_slots(handle, r.start, r.end, &raw const d.dynamic.gc_info) };
     }
-    free_object_with(d, slots, flags, plain, None, cell);
+    free_object_with(d, slots, flags, plain, None);
 }
 
-/// The address of an object being freed that has an entry in the root buffer
-/// (its `flags` read before), 0 for another. The entry goes once what the
-/// object holds was released (`zend_objects_store_del`: `free_obj`, then
-/// `GC_REMOVE_FROM_BUFFER`): the slots of its children are free before its own,
-/// and the roots that take them later are collected in their order.
+/// `GC_REMOVE_FROM_BUFFER` of an object being freed. It leaves the root buffer
+/// once what it held was released (`zend_objects_store_del`: `free_obj`, then
+/// this): the slots of its children are free before its own, and the roots that
+/// take them later are collected in their order. (So its slot is read here, not
+/// before: a collection may have moved it since.)
 #[inline(always)]
-#[allow(clippy::inline_always)] // a flag test
-fn buffered_at(flags: u32, addr: usize) -> usize {
-    if flags & oflags::GC_BUFFERED != 0 {
-        addr
-    } else {
-        0
+#[allow(clippy::inline_always)] // a load and its test
+fn leave_root_buffer(d: &ObjectData) {
+    let info = d.gc_info();
+    if info != 0 {
+        php_runtime::ref_roots::root_freed(info);
     }
 }
 
-/// The handle of an object that released nothing, so queued no destructor
-/// itself: it goes back unless one is waiting ([`anchor_since`]).
+/// `ZEND_OBJECTS_STORE_PUT_FREE_LIST`: the handle of `o`, all of whose
+/// contents are released, goes back on the free list, unless it waits for a
+/// destructor ([`anchor_since`]): one that is due, or was `queued` by the
+/// release. Without a call where nothing waits, as nearly always.
+///
+/// # Safety
+/// The last handle of `o` is gone, and its block still there.
+#[inline(always)]
+#[allow(clippy::inline_always)] // the end of the objects' releases
+unsafe fn give_handle_back(o: &Obj, handle: u32, queued: bool) {
+    let done = !queued
+        && !has_pending_destructors()
+        && STORE
+            .try_with(|s| match s.try_borrow_mut() {
+                // SAFETY: the caller's.
+                Ok(mut s) => unsafe { s.push_free_of(o, handle) },
+                Err(_) => false,
+            })
+            .unwrap_or(false);
+    if php_runtime::hint::unexpected(!done) {
+        free_handle(handle, queued);
+    }
+}
+
+/// [`give_handle_back`] where something may wait.
+#[cold]
 #[inline(never)]
-fn free_handle(handle: u32) {
-    let anchor = if php_runtime::hint::expected(!has_pending_destructors()) {
-        None
-    } else {
+fn free_handle(handle: u32, queued: bool) {
+    let anchor = if queued || has_pending_destructors() {
         last_pending_handle()
+    } else {
+        None
     };
     release_store_slot(handle, anchor);
 }
@@ -1874,20 +2090,12 @@ unsafe fn release_plain(o: &Obj) {
         }
         let handle = d.handle.get();
         o.count_down_last();
-        let end = first.add(d.slots.len());
-        let mut p = first;
-        while p != end && owns_nothing(&*p) {
-            p = p.add(1);
-        }
-        let buffered = buffered_at(flags, o.addr());
-        if p == end {
-            if buffered != 0 {
-                crate::gc::forget_root(buffered, handle);
-            }
-            free_handle(handle);
-        } else {
-            free_slots(handle, p, end, buffered);
-        }
+        let seq = PENDING_SEQ.with(Cell::get);
+        // `zend_object_std_dtor`'s `i_zval_ptr_dtor` of each property, as a
+        // returning function's variables are released.
+        crate::zend_execute::release_cvs_range(first, first.add(d.slots.len()));
+        leave_root_buffer(d);
+        give_handle_back(&o, handle, PENDING_SEQ.with(Cell::get) != seq);
         drop(ptr::read(&raw const d.class));
         o.free_block();
     }
@@ -1921,17 +2129,15 @@ unsafe fn release_tailed(o: &Obj) {
         }
         let handle = d.handle.get();
         o.count_down_last();
-        let seq = PENDING_SEQ.try_with(Cell::get).unwrap_or(0);
+        let seq = PENDING_SEQ.with(Cell::get);
         if flags & oflags::TAIL_STATE != 0 {
             d.flags.set(flags & !oflags::TAIL_STATE);
             if let Some(state) = d.tail_cell().read().into_inner() {
                 crate::gc::free_block_state(state);
             }
         }
-        if flags & oflags::GC_BUFFERED != 0 {
-            crate::gc::forget_root(o.addr(), handle);
-        }
-        release_store_slot(handle, anchor_since(seq));
+        leave_root_buffer(d);
+        give_handle_back(&o, handle, PENDING_SEQ.with(Cell::get) != seq);
         drop(ptr::read(&raw const d.class));
         o.free_block();
     }
@@ -1967,10 +2173,8 @@ unsafe fn release_closure(o: &Obj) {
         if let Some(c) = &mut *state {
             crate::closure::free_closure_data(c);
         }
-        if flags & oflags::GC_BUFFERED != 0 {
-            crate::gc::forget_root(o.addr(), handle);
-        }
-        free_handle(handle);
+        leave_root_buffer(d);
+        give_handle_back(&o, handle, false);
         drop(ptr::read(&raw const d.class));
         o.free_block_of::<Block>();
     }
@@ -2009,20 +2213,25 @@ fn root_state(state: &dyn Any, in_block: bool) {
 /// [`free_object`] of an object that holds nothing but its declared
 /// properties: they are released in order (`zend_object_std_dtor`'s
 /// `i_zval_ptr_dtor`), as a returning function's variables are, then the
-/// root buffer entry ([`buffered_at`]) and the handle are.
+/// root buffer entry ([`leave_root_buffer`]) and the handle are.
 ///
 /// # Safety
 /// `first` to `end` are values of an object without a handle left: nobody
-/// else reads them, and nobody reads or drops them after.
+/// else reads them, and nobody reads or drops them after. `gc_info` is that
+/// object's.
+#[cold]
 #[inline(never)]
-unsafe fn free_slots(handle: u32, first: *mut Value, end: *mut Value, buffered: usize) {
-    let seq = PENDING_SEQ.try_with(Cell::get).unwrap_or(0);
+unsafe fn free_slots(handle: u32, first: *mut Value, end: *mut Value, gc_info: *const Cell<u32>) {
+    let seq = PENDING_SEQ.with(Cell::get);
     // SAFETY: the caller's.
-    unsafe { crate::zend_execute::release_cvs_range(first, end) };
-    if buffered != 0 {
-        crate::gc::forget_root(buffered, handle);
+    let info = unsafe {
+        crate::zend_execute::release_cvs_range(first, end);
+        (*gc_info).get()
+    };
+    if info != 0 {
+        php_runtime::ref_roots::root_freed(info);
     }
-    release_store_slot(handle, anchor_since(seq));
+    free_handle(handle, PENDING_SEQ.with(Cell::get) != seq);
 }
 
 /// Whom a handle being freed waits for: a destructor queued since the count
@@ -2050,7 +2259,6 @@ fn free_object_with(
     flags: u32,
     plain: bool,
     tail: Option<Box<dyn Any>>,
-    cell: usize,
 ) {
     let handle = d.handle.get();
     let seq = PENDING_SEQ.try_with(Cell::get).unwrap_or(0);
@@ -2074,9 +2282,7 @@ fn free_object_with(
             free_contents(d, slots, flags, tail);
         }
     }
-    if flags & oflags::GC_BUFFERED != 0 {
-        crate::gc::forget_root(cell, handle);
-    }
+    leave_root_buffer(d);
     release_store_slot(handle, anchor_since(seq));
 }
 
@@ -2165,10 +2371,8 @@ pub(crate) fn gc_retire(o: &Obj) {
     if handle == 0 || flags & oflags::STALE_PROPS != 0 {
         return;
     }
-    if flags & oflags::GC_BUFFERED != 0 {
-        d.flags.set(flags & !oflags::GC_BUFFERED);
-        crate::gc::forget_root(o.addr(), handle);
-    }
+    leave_root_buffer(d);
+    d.dynamic.gc_info.set(0);
     if flags & oflags::PROP_ORDER != 0 {
         // Its entry is under the handle the next object gets.
         d.flags.set(d.flags.get() & !oflags::PROP_ORDER);
@@ -2223,10 +2427,10 @@ pub fn new_unregistered_object(class: Rc<Class>, slots: Vec<Value>) -> Obj {
             let first = buf.unwrap_or_else(|| NonNull::new_unchecked(inline.cast::<Value>()));
             ptr::addr_of_mut!((*block).data).write(ObjectData {
                 handle: Cell::new(0),
-                flags: Cell::new(oflags::UNREGISTERED),
+                flags: Cell::new(oflags::UNREGISTERED | oflags::NOT_COLLECTABLE),
                 class,
                 slots: Slots::new(first, len),
-                dynamic: RefCell::new(None),
+                dynamic: Dynamic::new(),
             });
         })
     }
@@ -2319,7 +2523,7 @@ fn new_tail_block<const N: usize>(class: Rc<Class>, defaults: &[Value]) -> Obj {
                     flags: Cell::new(oflags::TAIL_ROOM),
                     class,
                     slots: Slots::new(NonNull::new_unchecked(inline), len),
-                    dynamic: RefCell::new(None),
+                    dynamic: Dynamic::new(),
                 });
             })
         };
@@ -2412,7 +2616,7 @@ fn new_tail_block_with<const N: usize>(
                     flags: Cell::new(oflags::TAIL_ROOM | oflags::TAIL_STATE),
                     class,
                     slots: Slots::new(NonNull::new_unchecked(inline), len),
-                    dynamic: RefCell::new(None),
+                    dynamic: Dynamic::new(),
                 });
             })
         };
@@ -2443,7 +2647,7 @@ fn new_defaults_plain<const N: usize>(class: Rc<Class>, defaults: &[Value; N]) -
                     flags: Cell::new(0),
                     class,
                     slots: Slots::new(NonNull::new_unchecked(inline), N),
-                    dynamic: RefCell::new(None),
+                    dynamic: Dynamic::new(),
                 });
             })
         };
@@ -2488,7 +2692,7 @@ fn new_defaults<const N: usize>(class: Rc<Class>, defaults: &[Value; N]) -> Obj 
                     flags: Cell::new(0),
                     class,
                     slots: Slots::new(NonNull::new_unchecked(inline), N),
-                    dynamic: RefCell::new(None),
+                    dynamic: Dynamic::new(),
                 });
             })
         };
@@ -2633,7 +2837,7 @@ fn new_block<const N: usize>(class: Rc<Class>, fill: Fill<'_>) -> Obj {
                     flags: Cell::new(0),
                     class,
                     slots: Slots::new(first, len),
-                    dynamic: RefCell::new(None),
+                    dynamic: Dynamic::new(),
                 });
             })
         };
@@ -2823,7 +3027,7 @@ pub fn release_deferred_handles(handle: u32) {
             if s.followers.is_empty() {
                 return;
             }
-            if let Some(w) = s.followers.remove(&handle) {
+            if let Some(w) = s.followers.remove(&(handle as usize)) {
                 for h in w {
                     s.push_free(h);
                 }
@@ -3134,7 +3338,7 @@ pub fn new_native_object<T: 'static>(class: Rc<Class>, state: T, has_gc: bool) -
                 flags: Cell::new(flags),
                 class,
                 slots: Slots::new(NonNull::new_unchecked(ops_ptr), 0),
-                dynamic: RefCell::new(None),
+                dynamic: Dynamic::new(),
             });
             ptr::addr_of_mut!((*block).state).write(RefCell::new(Some(
                 std::mem::ManuallyDrop::into_inner(state),
@@ -3174,7 +3378,7 @@ pub(crate) fn new_native_object_from<T: 'static>(
                     flags: Cell::new(flags),
                     class,
                     slots: Slots::new(NonNull::new_unchecked(ops_ptr), 0),
-                    dynamic: RefCell::new(None),
+                    dynamic: Dynamic::new(),
                 });
             })
         };
@@ -3189,6 +3393,7 @@ pub(crate) fn new_native_object_from<T: 'static>(
 pub fn new_unregistered_native_object<T: 'static>(class: Rc<Class>, state: T, has_gc: bool) -> Obj {
     debug_assert!(class.props.is_empty());
     let flags = oflags::UNREGISTERED
+        | oflags::NOT_COLLECTABLE
         | oflags::INLINE_NATIVE
         | if has_gc { 0 } else { oflags::NATIVE_NO_GC };
     let ops_ptr = ptr::from_ref(&NativeBlock::<T>::OPS)
@@ -3205,7 +3410,7 @@ pub fn new_unregistered_native_object<T: 'static>(class: Rc<Class>, state: T, ha
                 flags: Cell::new(flags),
                 class,
                 slots: Slots::new(NonNull::new_unchecked(ops_ptr), 0),
-                dynamic: RefCell::new(None),
+                dynamic: Dynamic::new(),
             });
             ptr::addr_of_mut!((*block).state).write(RefCell::new(Some(state)));
         })

@@ -2016,7 +2016,8 @@ fn sort_method(
         // sorted, and released.
         if let Target::Own(own) = &tgt {
             own.array(|a| {
-                if let Some(z) = a.array.as_array().filter(|z| z.len() > 1) {
+                let sorted = a.array.as_array().filter(|z| z.len() > 1);
+                if let Some(z) = sorted.filter(|z| z.gc_root_mark() == 0) {
                     php_runtime::ref_roots::array_released(z);
                 }
             })?;

@@ -9610,7 +9610,7 @@ fn literal_size(size: usize) -> (u32, u32) {
 #[repr(C)]
 pub(crate) struct ArrBox {
     count: Cell<u32>,
-    /// `GC_INFO`: the root-buffer slot + 1 while buffered, else 0; the
+    /// `GC_INFO`: the root-buffer slot while buffered, else 0; the
     /// top bit says a [`WeakZArray`] watches the array ([`ZArray::watch`]).
     gc: Cell<u32>,
     table: HashTable,
@@ -10389,7 +10389,7 @@ impl ZArray {
         b.gc.get() & !WATCHED != 0
     }
 
-    /// `GC_INFO`: the array's root-buffer slot + 1, 0 while it is not
+    /// `GC_INFO`: the array's root-buffer slot, 0 while it is not
     /// buffered, [`GC_IMMUTABLE`](Self::GC_IMMUTABLE) for uncounted arrays.
     #[inline(always)]
     #[must_use]
@@ -11527,6 +11527,18 @@ impl ElementRelease for PlainRelease {
 }
 
 impl ZArray {
+    /// `rc_dtor_func` of the array at `block`, whose count was taken to 0.
+    ///
+    /// # Safety
+    /// `block` is an array's; no handle of it is left.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // one call
+    #[allow(clippy::cast_ptr_alignment)] // a block's address, 8-aligned
+    pub(crate) unsafe fn free_last(block: *mut u32) {
+        // SAFETY: the caller's.
+        free_array(unsafe { NonNull::new_unchecked(block.cast::<ArrBox>()) });
+    }
+
     /// Releases this handle as dropping it does; when it is the last, the
     /// table is destroyed as `zend_array_destroy` does it: out of the root
     /// buffer if it is in it (`GC_REMOVE_FROM_BUFFER`), then
@@ -11586,6 +11598,19 @@ unsafe fn release_slot<H: ElementRelease>(slot: *mut u8) {
             }
         }
     }
+}
+
+/// `i_zval_ptr_dtor` of the value at `p`, as the elements of an array being
+/// destroyed are released: a possible root when others hold it too.
+///
+/// # Safety
+///
+/// `p` is a valid value, not used again.
+#[inline(always)]
+#[allow(clippy::inline_always)] // the body of a reference's destroy
+pub(crate) unsafe fn release_value(p: *mut Value) {
+    // SAFETY: the caller's.
+    unsafe { release_slot::<EngineRelease>(p.cast()) }
 }
 
 // A string is told from what can become a possible root by one compare.
@@ -11810,7 +11835,7 @@ fn free_array_with<H: ElementRelease>(p: NonNull<ArrBox>) {
             }
             let mark = gc & !WATCHED;
             if mark != 0 {
-                crate::ref_roots::array_freed(b, mark);
+                crate::ref_roots::leave(mark);
             }
             (*b).gc.set(0);
         }
@@ -12059,7 +12084,7 @@ impl DeepRelease {
                 }
                 let mark = gc & !WATCHED;
                 if mark != 0 {
-                    crate::ref_roots::array_freed(b, mark);
+                    crate::ref_roots::leave(mark);
                 }
                 (*b).gc.set(0);
             }

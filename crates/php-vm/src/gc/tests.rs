@@ -4,6 +4,7 @@
 //! `/usr/bin/php8.5 -n`, or php-src master where the two differ).
 
 use crate::{Vm, VmOptions};
+use php_runtime::ref_roots::{self, Root};
 use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
@@ -240,7 +241,7 @@ fn freed_objects_leave_the_root_buffer() {
         b"<?php class Q { function m() {} }\nfor ($i = 0; $i < 1000; $i++) { $q = new Q; $q->m(); }\necho 'ok';",
         "t.php",
     );
-    let len = super::with_state(|s| s.roots.slots.len()).unwrap_or_default();
+    let len = ref_roots::first_unused();
     drop(vm);
     assert_eq!(sink.0.borrow().as_slice(), b"ok");
     assert!(len < 16, "{len} buffered entries");
@@ -617,43 +618,70 @@ fn non_root_garbage_follows_the_collect_white_walk() {
     assert_eq!(out, "132");
 }
 
-/// The buffer compaction (`gc_compact`): the first hole gets the last
-/// entry, until the used slots are the first `num_roots`.
-#[test]
-fn compaction_fills_holes_with_the_last_entries() {
-    let sink = Sink::default();
-    let vm = Vm::new(&VmOptions::default(), Box::new(sink));
-    let objs: Vec<php_runtime::Obj> = (0..5)
-        .map(|_| {
-            crate::object::new_object(vm.find_class(b"stdClass").expect("stdClass"), Vec::new())
-        })
-        .collect();
-    let mut b = super::RootBuffer::default();
-    for o in &objs {
-        assert!(b.push(o).is_some());
-    }
-    assert!(b.push(&objs[0]).is_none());
-    // Free slots 1 and 2: [A, _, _, D, E] becomes [A, E, D].
-    b.release(1);
-    b.release(2);
-    // The last freed slot is reused first.
-    let extra =
-        crate::object::new_object(vm.find_class(b"stdClass").expect("stdClass"), Vec::new());
-    assert_eq!(b.push(&extra), Some(2));
-    b.release(2);
-    b.compact();
-    let order: Vec<usize> = b
-        .roots()
-        .iter()
-        .map(|(_, o)| {
-            objs.iter()
-                .position(|x| php_runtime::Obj::ptr_eq(x, o))
-                .unwrap_or(99)
-        })
-        .collect();
-    assert_eq!(order, vec![0, 4, 3]);
-    assert_eq!((b.num_roots, b.slots.len()), (3, 3));
+/// A VM whose class `stdClass` makes objects, on nothing but them.
+fn with_objects(f: impl FnOnce(&dyn Fn() -> php_runtime::Obj)) {
+    let vm = Vm::new(&VmOptions::default(), Box::new(Sink::default()));
+    let class = vm.find_class(b"stdClass").expect("stdClass");
+    f(&|| crate::object::new_object(class.clone(), Vec::new()));
     drop(vm);
+}
+
+/// One handle of `o` of several goes.
+fn release_copy(o: &php_runtime::Obj) {
+    super::released_held_obj(o);
+}
+
+/// The object handles in the root buffer in slot order, 0 for an array. Each
+/// root knows its slot.
+fn listed() -> Vec<u32> {
+    let slot = |i| match ref_roots::root(i)? {
+        Root::Object(o) => {
+            let d = crate::object::data(&o);
+            assert_eq!(d.gc_info(), i);
+            Some(d.handle.get())
+        }
+        Root::Array(a) => {
+            assert_eq!(a.gc_root_mark(), i);
+            Some(0)
+        }
+    };
+    (1..ref_roots::first_unused()).filter_map(slot).collect()
+}
+
+/// Objects and arrays are roots of one buffer: a slot that one left is the
+/// next one's, whatever it is, and the last ones move into the holes
+/// (`gc_compact`).
+#[test]
+fn objects_and_arrays_share_the_root_buffer() {
+    with_objects(|new| {
+        let array = php_runtime::ZArray::from_values([php_runtime::Value::Int(1)]);
+        let mut objs: Vec<_> = (0..5).map(|_| Some(new())).collect();
+        let h: Vec<u32> = objs
+            .iter()
+            .flatten()
+            .map(|o| crate::object::data(o).handle.get())
+            .collect();
+        objs.iter().flatten().for_each(release_copy);
+        assert_eq!(listed(), h);
+        // Buffered once.
+        objs.iter().flatten().for_each(release_copy);
+        assert_eq!((ref_roots::listed(), ref_roots::len()), (5, 5));
+        objs[1] = None;
+        objs[2] = None;
+        ref_roots::array_released(&array);
+        assert_eq!(listed(), [h[0], 0, h[3], h[4]]);
+        assert_eq!((array.gc_root_mark(), ref_roots::first_unused()), (3, 6));
+        ref_roots::compact(&mut |_, _| {});
+        assert_eq!(listed(), [h[0], h[4], 0, h[3]]);
+        // An object with the handle of one that was freed is another one.
+        let next = new();
+        assert!(!super::is_rooted(&next));
+        release_copy(&next);
+        assert_eq!(crate::object::data(&next).gc_info(), 5);
+        drop(array);
+        drop(objs);
+        assert_eq!(listed(), [crate::object::data(&next).handle.get()]);
+    });
 }
 
 /// A registered self-containing array that is still referenced is left
@@ -668,60 +696,6 @@ fn live_registered_array_is_kept() {
     drop(vm);
     assert_eq!(sink.0.borrow().as_slice(), b"int(0)\n");
     assert_eq!(a.len(), 1);
-}
-
-/// The root index (by object handle, php-src's `GC_INFO`) finds and
-/// forgets every buffered object, and an entry left behind by a freed
-/// object never matches the new object that reuses its handle.
-#[test]
-fn root_index_finds_and_forgets_every_handle() {
-    let sink = Sink::default();
-    let vm = Vm::new(&VmOptions::default(), Box::new(sink));
-    let std_class = vm.find_class(b"stdClass").expect("stdClass");
-    let objs: Vec<php_runtime::Obj> = (0..64)
-        .map(|_| crate::object::new_object(std_class.clone(), Vec::new()))
-        .collect();
-    let handle = |o: &php_runtime::Obj| crate::object::data(o).handle.get();
-    let mut b = super::RootBuffer::default();
-    for (i, o) in objs.iter().enumerate() {
-        assert_eq!(b.push(o), Some(i));
-        assert!(b.contains(handle(o), o.addr()));
-    }
-    for o in objs.iter().step_by(2) {
-        assert!(b.remove(o.addr(), handle(o)));
-        assert!(!b.contains(handle(o), o.addr()));
-        assert!(!b.remove(o.addr(), handle(o)));
-    }
-    assert_eq!(b.num_roots, 32);
-    assert!(objs
-        .iter()
-        .skip(1)
-        .step_by(2)
-        .all(|o| b.contains(handle(o), o.addr())));
-    // A buffered object freed without notice (this buffer is not the
-    // collector's): its handle goes to the next object, which is not
-    // taken for it, and is buffered in a slot of its own.
-    let gone = crate::object::new_object(std_class.clone(), Vec::new());
-    let (h, slot) = (handle(&gone), b.push(&gone).expect("buffered"));
-    drop(gone);
-    let next = crate::object::new_object(std_class.clone(), Vec::new());
-    assert_eq!(handle(&next), h);
-    assert!(!b.contains(h, next.addr()));
-    let mine = b.push(&next).expect("buffered");
-    assert_ne!(mine, slot);
-    b.release_dead(slot);
-    assert!(b.contains(h, next.addr()));
-    // Compaction keeps the index on the moved entries.
-    b.compact();
-    assert_eq!(b.num_roots, 33);
-    assert!(b.contains(h, next.addr()));
-    assert!(objs
-        .iter()
-        .skip(1)
-        .step_by(2)
-        .all(|o| b.contains(handle(o), o.addr())));
-    drop(next);
-    drop(vm);
 }
 
 /// `$this` and closures of calls returning in a loop are buffered once
@@ -781,63 +755,54 @@ fn freeing_another_root_keeps_the_last_root() {
     assert_eq!(out, "int(1)\nint(1)\nint(0)\nint(1)\nint(1)\n");
 }
 
-/// `GC_ROOTED` marks exactly the objects of the current root buffer: set
-/// by buffering, cleared by a release, moved with the buffer when it is
-/// set aside (`freeze`), put back (`thaw`) and swapped for a due run
-/// (`gc_safe_point`), and kept by the late roots appended after it.
+/// An object says that it is in the root buffer (`GC_ROOTED`) unless the buffer
+/// is set aside for a run that is due: what is released then is a root that
+/// comes after the run, and once.
 #[test]
-fn rooted_marks_follow_the_current_buffer() {
-    let sink = Sink::default();
-    let vm = Vm::new(&VmOptions::default(), Box::new(sink));
-    let std_class = vm.find_class(b"stdClass").expect("stdClass");
-    let a = crate::object::new_object(std_class.clone(), Vec::new());
-    let b = crate::object::new_object(std_class, Vec::new());
-    let rooted = |o: &php_runtime::Obj| super::is_rooted(o);
-    // A buffer that is not the current one marks nothing.
-    let mut aside = super::RootBuffer::default();
-    assert_eq!(aside.push(&a), Some(0));
-    assert!(!rooted(&a));
-    drop(aside);
-    let mut cur = super::RootBuffer::new_current();
-    assert_eq!(cur.push(&a), Some(0));
-    assert_eq!(cur.push(&b), Some(1));
-    assert!(rooted(&a) && rooted(&b));
-    cur.release(0);
-    assert!(!rooted(&a) && rooted(&b));
-    assert_eq!(cur.push(&a), Some(0));
-    // Set aside (`freeze`): the new current buffer starts empty.
-    let mut frozen = std::mem::replace(&mut cur, super::RootBuffer::new_current());
-    frozen.set_current(false);
-    assert!(!rooted(&a) && !rooted(&b));
-    // `b` is released again while frozen: buffered in the new buffer.
-    assert_eq!(cur.push(&b), Some(0));
-    assert!(rooted(&b) && !rooted(&a));
-    // The due run's swap (`gc_safe_point`): the frozen roots are current,
-    // the late ones aside; `b`, in both, stays marked.
-    let mut late = std::mem::replace(&mut cur, frozen);
-    late.set_current(false);
-    cur.set_current(true);
-    assert!(rooted(&a) && rooted(&b));
-    cur.release(0);
-    assert!(!rooted(&a) && rooted(&b));
-    // The late roots are appended after the run: `b` is buffered once.
-    cur.append(late);
-    assert!(rooted(&b) && !rooted(&a));
-    assert_eq!(cur.num_roots, 1);
-    // `thaw` of a buffer set aside: its objects are marked again.
-    let mut aside = super::RootBuffer::default();
-    assert_eq!(aside.push(&a), Some(0));
-    let mut later = std::mem::replace(&mut cur, aside);
-    later.set_current(false);
-    cur.set_current(true);
-    cur.append(later);
-    assert!(rooted(&a) && rooted(&b));
-    assert_eq!(cur.num_roots, 2);
-    cur.set_current(false);
-    assert!(!rooted(&a) && !rooted(&b));
-    drop(cur);
-    drop((a, b));
-    drop(vm);
+#[allow(clippy::many_single_char_names)] // four objects, by the order of their release
+fn objects_released_while_a_run_is_due_are_roots_after_it() {
+    with_objects(|new| {
+        let (a, b, c, d) = (new(), new(), new(), new());
+        let h = [&a, &b, &c, &d].map(|o| crate::object::data(o).handle.get());
+        let rooted = || [&a, &b, &c, &d].map(super::is_rooted);
+        let array = php_runtime::ZArray::from_values([php_runtime::Value::Int(1)]);
+        release_copy(&a);
+        release_copy(&b);
+        assert_eq!(rooted(), [true, true, false, false]);
+        ref_roots::set_aside();
+        assert_eq!(rooted(), [false; 4]);
+        release_copy(&c);
+        release_copy(&b);
+        ref_roots::array_released(&array);
+        assert_eq!(rooted(), [false, true, true, false]);
+        assert_eq!((listed(), ref_roots::len()), (vec![h[0], h[1]], 4));
+        // The run looks at the first two; its destructors release `c` and `d`.
+        ref_roots::run_starts();
+        assert_eq!(rooted(), [true, true, false, false]);
+        release_copy(&c);
+        release_copy(&d);
+        assert_eq!(rooted(), [true; 4]);
+        assert_eq!(listed(), h);
+        ref_roots::release_roots(|i| i == 1 || i == 2 || i == 4);
+        ref_roots::compact(&mut |_, _| {});
+        assert_eq!(rooted(), [false, false, true, false]);
+        // After it the late ones: `c` has its place already.
+        ref_roots::add_late();
+        assert_eq!(listed(), [h[2], h[1], 0]);
+        assert_eq!(rooted(), [false, true, true, false]);
+        assert_eq!(ref_roots::len(), 3);
+        // One that is freed is on neither list any more.
+        ref_roots::set_aside();
+        let e = new();
+        release_copy(&e);
+        release_copy(&c);
+        drop((c, e));
+        assert_eq!((listed(), ref_roots::len()), (vec![h[1], 0], 2));
+        ref_roots::add_late();
+        assert_eq!((listed(), ref_roots::len()), (vec![h[1], 0], 2));
+        ref_roots::clear();
+        assert!(!super::is_rooted(&b) && crate::object::data(&b).gc_info() == 0);
+    });
 }
 
 /// An object held by a returning frame's local arrays (unshared, one
@@ -939,10 +904,9 @@ fn root_buffer_growth_matches_zend_gc() {
     assert_eq!(boundary_at, "32768,16384");
 }
 
-/// [`super::root_reusing`], [`super::root_in_new_slot`] and [`super::forget_quick`] leave the buffer the
-/// full paths leave: the same slots, unused list, positions and counts
-/// after a churn of objects, arrays and references, the same runs, and the
-/// destructors in the same order.
+/// The quick paths of a root that comes or goes leave the buffer the long way
+/// leaves: the same slots and counts after a churn of objects, arrays and
+/// references, the same runs, and the destructors in the same order.
 #[test]
 fn quick_roots_leave_what_the_full_paths_leave() {
     let src = r#"<?php
@@ -969,22 +933,12 @@ fn quick_roots_leave_what_the_full_paths_leave() {
         }
         $live = []; echo gc_collect_cycles();"#;
     let state = || {
-        super::with_state(|s| {
-            (
-                s.roots
-                    .slots
-                    .iter()
-                    .map(|r| r.as_ref().map(|r| (r.handle, r.pos)))
-                    .collect::<Vec<_>>(),
-                s.roots.unused.clone(),
-                (s.roots.num_roots, s.ref_pending, s.threshold, s.buf_size),
-            )
-        })
-        .unwrap_or_default()
+        let limits = super::with_state(|s| (s.threshold, s.buf_size));
+        (listed(), ref_roots::first_unused(), limits)
     };
     let on_new_thread = |full: bool| {
         std::thread::spawn(move || {
-            super::NO_QUICK.with(|q| q.set(full));
+            ref_roots::without_quick_paths(full);
             let out = run(src);
             (out, state())
         })
@@ -994,25 +948,6 @@ fn quick_roots_leave_what_the_full_paths_leave() {
     let (quick, full) = (on_new_thread(false), on_new_thread(true));
     assert!(quick.0.lines().count() > 10, "{}", quick.0);
     assert_eq!(quick, full);
-}
-
-/// The index from handles to slots grows well past the handle asked for:
-/// the roots of the objects made next (rising handles) find their entry
-/// without growing it again.
-#[test]
-fn the_handle_index_grows_past_the_handle_asked_for() {
-    let mut b = super::RootBuffer::default();
-    b.set_index(5, 0);
-    assert_eq!(b.by_handle.len(), super::RootBuffer::INDEX_MIN);
-    b.set_index(5000, 7);
-    assert_eq!(b.by_handle.len(), 5001);
-    b.set_index(5001, 8);
-    assert_eq!(b.by_handle.len(), 10002);
-    assert_eq!(
-        (b.by_handle[5], b.by_handle[5000], b.by_handle[5001]),
-        (1, 8, 9)
-    );
-    assert_eq!(b.by_handle.iter().filter(|&&e| e != 0).count(), 3);
 }
 
 /// Values that native code holds until the thread ends (a `thread_local!` of
@@ -1067,7 +1002,7 @@ fn last_handles_released_after_the_root_buffers() {
         KEPT.with(|k| k.0.borrow_mut().extend(values));
         // The buffers are in use before the thread ends.
         drop(list());
-        assert!(super::with_state(|s| s.roots.num_roots).is_some_and(|n| n > 0));
+        assert!(ref_roots::listed() > 0);
         if with_vm {
             std::mem::forget(vm);
         }
@@ -1076,91 +1011,6 @@ fn last_handles_released_after_the_root_buffers() {
         std::thread::spawn(move || keep(with_vm)).join().unwrap();
     }
     assert_eq!(AFTER_THE_BUFFERS.load(Ordering::Relaxed), 2);
-}
-
-/// [`super::Compaction`] is `gc_compact`: roots past the new end move into
-/// the holes, the last one into the first; a position in use twice counts
-/// once.
-#[test]
-fn positions_are_compacted_with_two_fingers() {
-    let compact = |used: &[u32]| -> Vec<u32> {
-        let c = super::Compaction::new(used.iter().copied());
-        used.iter().map(|&p| c.at(p)).collect()
-    };
-    assert_eq!(compact(&[]), []);
-    assert_eq!(compact(&[0, 1, 2]), [0, 1, 2]);
-    assert_eq!(compact(&[2, 0, 1]), [2, 0, 1]);
-    assert_eq!(compact(&[5]), [0]);
-    assert_eq!(compact(&[1, 3, 7, 200]), [1, 3, 2, 0]);
-    assert_eq!(compact(&[4, 4, 9, 0]), [2, 2, 1, 0]);
-    // Many positions, against the definition.
-    let used: Vec<u32> = (0..500u32).map(|i| i * 7 % 1000).collect();
-    let mut sorted = used.clone();
-    sorted.sort_unstable();
-    let holes = (0..500).filter(|p| sorted.binary_search(p).is_err());
-    let moves: Vec<(u32, u32)> = sorted.iter().rev().copied().zip(holes).collect();
-    for (&p, at) in used.iter().zip(compact(&used)) {
-        let to = moves.iter().find(|m| m.0 == p).map_or(p, |m| m.1);
-        assert_eq!(at, to, "position {p}");
-    }
-}
-
-/// [`super::RootBuffer::compact_by_position`] lays the roots out in the
-/// order of their new positions and says where each one was.
-#[test]
-fn roots_follow_their_compacted_positions() {
-    let vm = Vm::new(&VmOptions::default(), Box::new(Sink::default()));
-    let class = vm.find_class(b"stdClass").expect("stdClass");
-    let objs: Vec<php_runtime::Obj> = (0..4)
-        .map(|_| crate::object::new_object(class.clone(), Vec::new()))
-        .collect();
-    let handles = |b: &super::RootBuffer| -> Vec<u32> {
-        b.slots.iter().flatten().map(|r| r.handle).collect()
-    };
-    let h: Vec<u32> = objs
-        .iter()
-        .map(|o| crate::object::data(o).handle.get())
-        .collect();
-    let mut b = super::RootBuffer::default();
-    for (o, pos) in objs.iter().zip([6, 1, 3, 9]) {
-        let i = b.push(o).expect("slot");
-        if let Some(r) = &mut b.slots[i] {
-            r.pos = pos;
-        }
-    }
-    // A reference at 0; 9 moves to 2, 6 to 4.
-    let mut others = [0];
-    assert_eq!(b.compact_by_position(&mut others), Some(vec![1, 3, 2, 0]));
-    assert_eq!(others, [0]);
-    assert_eq!(handles(&b), [h[1], h[3], h[2], h[0]]);
-    for (i, &k) in [1, 3, 2, 0].iter().enumerate() {
-        assert_eq!(b.slot_of(h[k], objs[k].addr()), Some(i));
-    }
-    // Once compacted nothing moves; roots at one position keep their order
-    // (4 moves to 0, 3 to 1).
-    assert_eq!(b.compact_by_position(&mut others), None);
-    // The last entries are in place: only those before them move.
-    for (r, pos) in b.slots.iter_mut().flatten().zip([2, 1]) {
-        r.pos = pos;
-    }
-    assert_eq!(b.compact_by_position(&mut others), Some(vec![1, 0]));
-    assert_eq!(handles(&b), [h[3], h[1], h[2], h[0]]);
-    assert_eq!(b.slot_of(h[3], objs[3].addr()), Some(0));
-    assert_eq!(b.slot_of(h[2], objs[2].addr()), Some(2));
-    // A hole before them: the last one moves there.
-    let first = b.slots[0].take().expect("root");
-    b.num_roots -= 1;
-    assert_eq!(b.compact_by_position(&mut others), Some(vec![3, 1, 2]));
-    assert_eq!(b.slot_of(h[0], objs[0].addr()), Some(0));
-    b.slots.push(Some(first));
-    b.num_roots += 1;
-    for (r, pos) in b.slots.iter_mut().flatten().zip(1..) {
-        r.pos = pos;
-    }
-    for r in b.slots.iter_mut().flatten().take(2) {
-        r.pos = 3;
-    }
-    assert_eq!(b.compact_by_position(&mut []), Some(vec![3, 0, 1, 2]));
 }
 
 /// An array or a reference with several handles is one node, found through
@@ -1346,5 +1196,27 @@ unset($keep, $l); echo gc_collect_cycles(), " ", gc_status()['roots'], "\n";
         "2 29852 10001 4119\n\
          6148 714120\n\
          240 0\n"
+    );
+}
+
+/// The dynamic properties of an object as an array others held too: once they
+/// let go, the table is a root with the object as its only holder, which is no
+/// holder from outside. Handles collected, then the next free one, from C.
+#[test]
+fn a_property_table_that_is_a_root_keeps_nothing() {
+    let out = run(r#"<?php
+$mk = [
+    'cast' => function () { $o = new stdClass; $o->o = $o; $a = (array) $o; unset($o); unset($a); },
+    'vars' => function () { $o = new stdClass; $o->o = $o; $o->l = [1]; $a = get_object_vars($o); unset($o); unset($a); },
+    'clone' => function () { $o = new stdClass; $o->o = $o; $c = clone $o; unset($o); unset($c); },
+    'object' => function () { $a = []; $a['x'] = new stdClass; $o = (object) $a; $a['x']->o = $o; unset($a); unset($o); },
+    'two' => function () { $o = new stdClass; $o->x = new stdClass; $o->x->o = $o; $a = (array) $o->x; unset($o, $a); },
+    'held' => function () { global $keep; $o = new stdClass; $o->o = $o; $a = (array) $o; $keep = $a; unset($o); unset($a); },
+];
+foreach ($mk as $n => $f) { gc_collect_cycles(); $f(); echo $n, " ", gc_collect_cycles(), " ", spl_object_id(new stdClass), "\n"; }
+"#);
+    assert_eq!(
+        out,
+        "cast 2 7\nvars 2 7\nclone 1 7\nobject 2 8\ntwo 3 8\nheld 0 7\n"
     );
 }

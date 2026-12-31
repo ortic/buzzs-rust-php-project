@@ -89,7 +89,6 @@ mod tests {
     /// The roots noted while `f` runs.
     fn noted(f: impl FnOnce()) -> usize {
         let was = ref_roots::set_recording(true);
-        ref_roots::grant_headroom(100);
         let before = ref_roots::len();
         f();
         let n = ref_roots::len() - before;

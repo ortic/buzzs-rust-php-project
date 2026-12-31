@@ -16,7 +16,7 @@
 
 use super::traverse::{traverse, GcVisitor};
 use crate::object::{self, oflags, ObjectData};
-use php_runtime::ref_roots::GC_NODE;
+use php_runtime::ref_roots::{Root, GC_NODE};
 use php_runtime::Kind;
 use php_runtime::{Obj, ObjWeak, PhpRef, Value, ZArray};
 use rustc_hash::FxHashMap;
@@ -161,10 +161,12 @@ pub(super) struct Graph {
     /// `GC_INFO` ([`GC_NODE`]), which is cleared with the graph: those with
     /// more than one handle, one load per edge to them.
     numbered: Vec<u32>,
-    /// The other ones by address: arrays and references in a root buffer
-    /// already (buffered after this run became due), whose `GC_INFO` says
-    /// where.
+    /// The other ones by address: arrays that are roots, but came late for this
+    /// run, whose `GC_INFO` says so.
     index: FxHashMap<usize, u32>,
+    /// The first so many nodes are the roots: the one in slot `i` of the
+    /// buffer is node `i - 1`, which its `GC_INFO` says.
+    roots: u32,
     cond: Vec<CondEdge>,
     /// `(node, value)` of each [`CondEdge`], under its map and under its
     /// key, sorted by the node, once the graph is analysed.
@@ -317,17 +319,34 @@ impl Graph {
         self.reach(v)
     }
 
-    /// Adds the object roots, given by their blocks and handles in slot
-    /// order, to the empty graph: the root in slot `i` is node `i`. The
-    /// buffer holds them weakly and the pass takes no handle of them, so
-    /// all their references are the program's.
-    ///
-    /// # Safety
-    /// The blocks are those of live objects of the VM's, each given once.
-    pub unsafe fn add_root_objs(&mut self, roots: impl Iterator<Item = (NonNull<()>, u32)>) {
-        for (p, h) in roots {
-            self.push_obj(p, h, 0);
-        }
+    /// Adds what is in the root buffer, which has no unused slot, to the empty
+    /// graph: the root in slot `i` is node `i - 1`. The buffer counts none of
+    /// them and the pass takes no handle, so all their references are the
+    /// program's.
+    pub fn add_listed_roots(&mut self) {
+        php_runtime::ref_roots::for_each(&mut |root| {
+            match root {
+                Root::Object(o) => {
+                    // SAFETY: only the VM's own objects are buffered.
+                    let h = unsafe { object::data_unchecked(&o) }.handle.get();
+                    self.push_obj(o.as_raw(), h, 0);
+                }
+                Root::Array(a) => {
+                    self.push_node(Node::new(a.as_raw(), ARR), 0);
+                }
+            }
+            self.roots += 1;
+        });
+    }
+
+    /// The node of the array whose `GC_INFO` is `info`, if it is in the root
+    /// buffer (as it was when the graph was begun).
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // a test, for every array reached
+    fn root_node(&self, info: u32) -> Option<u32> {
+        // (0 is past every root here.)
+        let i = info.wrapping_sub(1);
+        (i < self.roots).then_some(i)
     }
 
     /// [`Graph::add_root`] of an array handle the pass holds.
@@ -408,9 +427,9 @@ impl Graph {
     /// The node of an array table. A table with one handle (the array a
     /// property or an element holds for itself: most of a heap's arrays)
     /// is reached through that handle and no other, so it is neither
-    /// looked up nor numbered: the node is made at once. (The graph holds
-    /// no handle, and nothing makes one while it is built; a root the pass
-    /// holds has a second.) `None` for the immutable empty array.
+    /// looked up nor numbered, unless it is a root: the node is made at once.
+    /// (The graph holds no handle, and nothing makes one while it is built.)
+    /// `None` for the immutable empty array.
     #[inline]
     fn reach_arr(&mut self, a: &ZArray) -> Option<u32> {
         if a.gc_root_mark() == ZArray::GC_IMMUTABLE {
@@ -424,11 +443,15 @@ impl Graph {
     /// [`Graph::reach_arr`] of an array that is not the immutable one.
     #[inline]
     fn reach_arr_node(&mut self, a: &ZArray) -> u32 {
+        let info = a.gc_root_mark();
+        if let Some(i) = self.root_node(info) {
+            self.count(i, EDGE);
+            return i;
+        }
         let n = Node::new(a.as_raw(), ARR);
         if a.refcount() == 1 {
             return self.push_node(n, EDGE);
         }
-        let info = a.gc_root_mark();
         self.numbered_node(info, a.addr())
             .unwrap_or_else(|| self.push_shared(n, info, a.addr()))
     }
@@ -520,7 +543,7 @@ impl Graph {
         match v.kind() {
             Kind::Object(o) => self.edge_obj(o),
             Kind::Array(a) => {
-                if a.refcount() == 1 && is_leaf(a) {
+                if a.refcount() == 1 && self.root_node(a.gc_root_mark()).is_none() && is_leaf(a) {
                     if let Some(k) = self.next_leaf() {
                         self.leaves += 1;
                         self.edges.push(LEAF | k);
@@ -601,7 +624,7 @@ impl Graph {
             Handle::Obj(o) => {
                 counted(o.refcount());
                 // SAFETY: only the VM's own objects are nodes
-                // (`Graph::reach_obj`, `Graph::add_root_objs`).
+                // (`Graph::reach_obj`, `Graph::add_listed_roots`).
                 let d = unsafe { object::data_unchecked(&o) };
                 self.expand_object(i, d);
             }
@@ -651,8 +674,10 @@ impl Graph {
     /// [`Graph::expand_object`]'s part of the dynamic property table.
     #[inline(never)]
     fn expand_dynamic(&mut self, t: &ZArray) {
-        if t.refcount() == 1 {
-            // The object's own table: its values are the object's edges.
+        if t.refcount() == 1 && self.root_node(t.gc_root_mark()).is_none() {
+            // The object's own table: its values are the object's edges. (One
+            // in the root buffer, as an array it was shared with left it, has
+            // its node already, which this handle is counted for.)
             for v in t.values() {
                 self.edge(v);
             }
@@ -843,28 +868,22 @@ impl Graph {
     }
 
     /// The order in which `gc_collect_white` adds garbage to the root
-    /// buffer after the garbage roots (`roots`, the objects among them):
-    /// walking from each root in turn (`starts`: those of all kinds, in the
-    /// buffer's order), a node is added when visited, its first unvisited
+    /// buffer after the garbage roots (`roots`, in the buffer's order): walking
+    /// from each root in turn, a node is added when visited, its first unvisited
     /// garbage child is visited next and the others are stacked (popped last
     /// first); references take no slot. Garbage no root reaches follows,
     /// walked the same way.
     ///
     /// Only the objects of it unless `all`: the arrays' places matter to
     /// the destructor phase alone.
-    pub fn white_order(
-        &mut self,
-        roots: impl Iterator<Item = u32>,
-        starts: impl Iterator<Item = u32>,
-        all: bool,
-    ) -> Vec<u32> {
+    pub fn white_order(&mut self, roots: impl Iterator<Item = u32> + Clone, all: bool) -> Vec<u32> {
         let nodes = u32::try_from(self.nodes.len()).unwrap_or(LEAF);
-        for r in roots {
+        for r in roots.clone() {
             self.nodes[r as usize].mark |= ROOT;
         }
         let mut added = Vec::new();
         let mut stack: Vec<u32> = Vec::new();
-        for start in starts.chain(0..nodes) {
+        for start in roots.chain(0..nodes) {
             let mark = &mut self.nodes[start as usize].mark;
             if *mark & (LIVE | SEEN) != 0 {
                 continue;

@@ -924,7 +924,7 @@ pub(crate) fn var_dump(
             // `GC_DTOR_NO_REF` of the handle taken for the dump: an array
             // still held elsewhere becomes a possible root (an immutable
             // one, or one buffered already, is not buffered again).
-            if a.refcount() > 1 && !a.is_empty_handle() {
+            if a.refcount() > 1 && a.gc_root_mark() == 0 {
                 php_runtime::ref_roots::array_released(&a);
             }
             if level > 1 {

@@ -395,7 +395,8 @@ fn php_usort<C: ArrayContext + ?Sized>(
     let res = user_sort_table(ctx, func, &mut copy, callback, by_key, renumber);
     // `zval_ptr_dtor(&garbage)`: the array sorted may be held elsewhere.
     let garbage = array.replace(Value::Array(ZArray::from_table(copy)));
-    if let Some(a) = garbage.as_array().filter(|a| a.refcount() > 1) {
+    let shared = garbage.as_array().filter(|a| a.refcount() > 1);
+    if let Some(a) = shared.filter(|a| a.gc_root_mark() == 0) {
         php_runtime::ref_roots::array_released(a);
     }
     res

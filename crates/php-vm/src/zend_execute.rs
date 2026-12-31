@@ -27696,48 +27696,33 @@ unsafe fn release_cv_counted(cv: *mut Value) {
     unsafe {
         let count = *cv.cast::<*mut u32>();
         let c = *count;
-        if c > 1 {
-            match (*cv).ty() {
-                ty::OBJECT => {
-                    let o = &*cv.cast::<php_runtime::Obj>();
-                    *count = c - 1;
-                    if crate::object::data_unchecked(o).flags.get()
-                        & crate::object::oflags::NO_NEW_ROOT
-                        == 0
-                    {
-                        crate::gc::root_shared_obj(o);
-                    }
-                    return;
-                }
-                ty::ARRAY => {
-                    let a = &*cv.cast::<php_runtime::ZArray>();
-                    *count = c - 1;
-                    if a.gc_root_mark() == 0 {
-                        php_runtime::ref_roots::array_released(a);
-                    }
-                    return;
-                }
-                ty::REFERENCE => {
-                    drop(ptr::read(cv.cast::<php_runtime::PhpRef>()));
-                    return;
-                }
-                _ => {}
+        if c <= 1 {
+            if (*cv).ty() == ty::STRING {
+                return php_runtime::string::free_block(count.cast());
             }
-        } else if (*cv).ty() == ty::STRING {
-            return php_runtime::string::free_block(count.cast());
+            return Value::release_last(cv);
         }
-        release_cv_last(cv);
+        match (*cv).ty() {
+            ty::OBJECT => {
+                let o = &*cv.cast::<php_runtime::Obj>();
+                *count = c - 1;
+                if crate::object::data_unchecked(o).flags.get() & crate::object::oflags::NO_NEW_ROOT
+                    == 0
+                {
+                    crate::gc::root_shared_obj(o);
+                }
+            }
+            ty::ARRAY => {
+                let a = &*cv.cast::<php_runtime::ZArray>();
+                *count = c - 1;
+                if a.gc_root_mark() == 0 {
+                    php_runtime::ref_roots::array_released(a);
+                }
+            }
+            ty::REFERENCE => drop(ptr::read(cv.cast::<php_runtime::PhpRef>())),
+            _ => *count = c - 1,
+        }
     }
-}
-
-/// [`release_cv_counted`] of a last handle.
-///
-/// # Safety
-/// As [`release_cv_counted`].
-#[inline(never)]
-unsafe fn release_cv_last(cv: *mut Value) {
-    // SAFETY: the caller's.
-    zval_ptr_dtor(unsafe { ptr::read(cv) });
 }
 
 /// The end of a frame's leave with the safe point's flag up: the
