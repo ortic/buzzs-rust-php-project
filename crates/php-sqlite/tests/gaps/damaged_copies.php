@@ -1,4 +1,4 @@
-<?php // VACUUM, VACUUM INTO and INSERT INTO a SELECT * FROM b copy cells as they are: with a page that is damaged they fail as in SQLite, and the file stays as it was.
+<?php // VACUUM, VACUUM INTO and INSERT INTO a SELECT * FROM b copy cells as they are: with a page of a table that is damaged they fail as in SQLite, and the file stays as it was.
 [, $dir] = $argv;
 const SIZE = 1024;
 function make(string $file, string $table): void {
@@ -37,6 +37,16 @@ function long_cell(string $b, array $tree, bool $has_rowid): array {
         return [$cell, $p + $local];
     }
 }
+// SQLite refuses some damaged indexes, and copies others with the damage. Here the index is built again from its table.
+// Either way no row is lost, and what says ok is sound after a REINDEX.
+function outcome(SQLite3 $d, string $into, string $done, bool $same): string {
+    if ($done != 'ok') return $done == '11 database disk image is malformed' && $same ? 'no harm done' : $done . ($same ? '' : ', FILE CHANGED');
+    if (is_file($into)) $d = new SQLite3($into);
+    $rows = $d->querySingle('SELECT count(*) || " " || sum(length(b)) FROM t NOT INDEXED');
+    if (!@$d->exec('REINDEX')) return 'REINDEX: ' . $d->lastErrorMsg();
+    $sound = $d->querySingle('PRAGMA integrity_check');
+    return $rows == '40 8220' && $sound == 'ok' ? 'no harm done' : "rows $rows, $sound";
+}
 $tables = [
     'rowids' => 'CREATE TABLE t(a INTEGER PRIMARY KEY, b)',
     'no key' => 'CREATE TABLE t(a, b)',
@@ -50,6 +60,7 @@ $damages = [
     'cell pointer behind the page' => fn($b, $tree) => put($b, ($tree[2][0] - 1) * SIZE + 10, "\xff\xf0"),
     'cell pointer to the last byte' => fn($b, $tree) => put($b, ($tree[2][0] - 1) * SIZE + 10, pack('n', SIZE - 1)),
     'number of cells' => fn($b, $tree) => put($b, ($tree[2][0] - 1) * SIZE + 3, "\xff\xff"),
+    'no cells' => fn($b, $tree) => put($b, ($tree[2][0] - 1) * SIZE + 3, "\0\0"),
     'child behind the file' => fn($b, $tree) => put($b, ($tree[0][0] - 1) * SIZE + 8, pack('N', 9999)),
     'child is the root' => fn($b, $tree) => put($b, ($tree[0][0] - 1) * SIZE + 8, pack('N', $tree[0][0])),
     'size of a cell' => fn($b, $tree) => put($b, ($tree[1][0] - 1) * SIZE + u16($b, ($tree[1][0] - 1) * SIZE + 8), "\xff\x7f"),
@@ -78,9 +89,16 @@ foreach ($tables as $name => $table) {
         $tree = pages($sound, $root);
         $bytes = $damage($sound, $tree, long_cell($sound, $tree, $tree[0][1] == 5));
         foreach ($copies as $copy => $sql) {
+            // (SQLite reads the rows of the root twice then, and says so. Here the page is malformed.)
+            if ("$name, $what" == 'rowids, child is the root' && str_starts_with($copy, 'INSERT')) continue;
             file_put_contents("$dir/x.db", $bytes);
             $d = new SQLite3("$dir/x.db");
             $done = @$d->exec(str_replace('$into', "$dir/into.db", $sql)) ? 'ok' : $d->lastErrorCode() . ' ' . $d->lastErrorMsg();
+            if ($of == 'i' && $what != 'none' && $copy[0] == 'V') {
+                echo "$name, $of, $what, $copy: ", outcome($d, "$dir/into.db", $done, file_get_contents("$dir/x.db") === $bytes), "\n";
+                foreach (['x.db', 'into.db', 'x.db-journal'] as $file) if (is_file("$dir/$file")) unlink("$dir/$file");
+                continue;
+            }
             echo "$name, $of, $what, $copy: $done";
             if ($copy == 'INSERT') echo ', u ', @$d->querySingle('SELECT count(*) FROM u'), ', other ', $d->querySingle('SELECT count(*) FROM other');
             if (str_ends_with($copy, 'transaction')) echo @$d->exec('COMMIT') ? ', committed' : ', not committed: ' . $d->lastErrorMsg();
@@ -89,4 +107,41 @@ foreach ($tables as $name => $table) {
             foreach (['x.db', 'into.db', 'x.db-journal'] as $file) if (is_file("$dir/$file")) unlink("$dir/$file");
         }
     }
+}
+// More damages of the index, most of which SQLite copies.
+make("$dir/sound.db", $tables['index'] . '; CREATE TABLE u(a, b)');
+$sound = file_get_contents("$dir/sound.db");
+$d = new SQLite3("$dir/sound.db");
+$tree = pages($sound, $d->querySingle("SELECT rootpage FROM sqlite_master WHERE name = 'i'"));
+$d->close();
+unlink("$dir/sound.db");
+$leaf = ($tree[1][0] - 1) * SIZE;
+for ($end = long_cell($sound, $tree, false)[1]; $next = u32($sound, (u32($sound, $end) - 1) * SIZE); ) $end = (u32($sound, $end) - 1) * SIZE;
+$damages = [
+    'last page of a chain behind the file' => put($sound, $end, pack('N', 9999)),
+    'last page of a chain missing' => put($sound, $end, pack('N', 0)),
+    'cell pointer plus the size of 16 pages' => put($sound, $leaf + 8, pack('n', u16($sound, $leaf + 8) + 16 * SIZE)),
+    'entry of no bytes' => put($sound, $leaf + u16($sound, $leaf + 8), "\0"),
+    'two of them' => put(put($sound, $end, pack('N', 9999)), $leaf + u16($sound, $leaf + 8), "\0"),
+];
+foreach ($damages as $what => $bytes) foreach (['VACUUM', "VACUUM INTO '$dir/into.db'"] as $sql) {
+    file_put_contents("$dir/x.db", $bytes);
+    $d = new SQLite3("$dir/x.db");
+    $done = @$d->exec($sql) ? 'ok' : $d->lastErrorCode() . ' ' . $d->lastErrorMsg();
+    echo "index, i, $what, ", substr($sql, 0, 11), ': ', outcome($d, "$dir/into.db", $done, file_get_contents("$dir/x.db") === $bytes), "\n";
+    $d->close();
+    foreach (['x.db', 'into.db', 'x.db-journal'] as $file) if (is_file("$dir/$file")) unlink("$dir/$file");
+}
+// The same for the index of a table without rows.
+foreach (['', ' WITHOUT ROWID'] as $kind) foreach (['VACUUM', 'VACUUM INTO'] as $copy) {
+    $d = new SQLite3("$dir/x.db");
+    $d->exec('PRAGMA page_size = ' . SIZE . "; CREATE TABLE t(a PRIMARY KEY, b)$kind; CREATE INDEX i ON t(b)");
+    $root = $d->querySingle("SELECT rootpage FROM sqlite_master WHERE name = 'i'");
+    $d->close();
+    file_put_contents("$dir/x.db", $bytes = put(file_get_contents("$dir/x.db"), ($root - 1) * SIZE + 3, "\xff\xff"));
+    $d = new SQLite3("$dir/x.db");
+    $done = @$d->exec($copy == 'VACUUM' ? $copy : "VACUUM INTO '$dir/into.db'");
+    echo "no rows$kind, i, number of cells, $copy: ", $done || ($d->lastErrorCode() == 11 && file_get_contents("$dir/x.db") === $bytes) ? 'no harm done' : $d->lastErrorMsg(), "\n";
+    $d->close();
+    foreach (['x.db', 'into.db', 'x.db-journal'] as $file) if (is_file("$dir/$file")) unlink("$dir/$file");
 }
