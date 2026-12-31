@@ -26767,15 +26767,13 @@ impl Vm {
     /// Every variable that is set in that table, in its order, with its
     /// value (`zend_array_dup` of it: `get_defined_vars()`); `None` when
     /// the caller is not on C's ops.
-    pub fn zend_caller_defined_vars(&mut self) -> Option<Vec<(ZStr, Value)>> {
+    pub fn zend_caller_defined_vars(&mut self) -> Option<php_runtime::HashTable> {
         let ex = self.zend_caller_user_frame()?;
         // SAFETY: the caller's live frame; each slot read at once.
         unsafe {
             let t = function_symbol_table(ex);
             let ht: &php_runtime::HashTable = if t.is_null() { &self.globals } else { &*t };
-            let mut out = Vec::new();
-            ht.symtab_for_each(|k, v| out.push((k.clone(), v.clone())));
-            Some(out)
+            Some(ht.symtab_copy())
         }
     }
 }

@@ -1,0 +1,198 @@
+array(5) {
+  ["1"]=>
+  string(3) "one"
+  ["01"]=>
+  string(1) "x"
+  [""]=>
+  string(5) "empty"
+  ["-5"]=>
+  string(1) "m"
+  ["a"]=>
+  int(1)
+}
+bool(false)
+bool(false)
+array(5) {
+  [0]=>
+  string(1) "1"
+  [1]=>
+  string(2) "01"
+  [2]=>
+  string(0) ""
+  [3]=>
+  string(2) "-5"
+  [4]=>
+  string(1) "a"
+}
+int(1)
+array(3) {
+  [0]=>
+  int(1)
+  [1]=>
+  int(2)
+  [2]=>
+  int(3)
+}
+string(7) "changed"
+array(4) {
+  ["byRef"]=>
+  &string(7) "changed"
+  ["alone"]=>
+  int(2)
+  ["x"]=>
+  &array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+    [2]=>
+    int(3)
+  }
+  ["y"]=>
+  &array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(2)
+    [2]=>
+    int(3)
+  }
+}
+string(7) "changed"
+array(0) {
+}
+array(3) {
+  ["a"]=>
+  string(2) "A0"
+  ["b"]=>
+  int(2)
+  ["c"]=>
+  array(1) {
+    ["c"]=>
+    int(0)
+  }
+}
+array(3) {
+  ["a"]=>
+  string(2) "A1"
+  ["b"]=>
+  int(2)
+  ["c"]=>
+  array(1) {
+    ["c"]=>
+    int(1)
+  }
+}
+array(3) {
+  ["a"]=>
+  string(2) "A2"
+  ["b"]=>
+  int(2)
+  ["c"]=>
+  array(1) {
+    ["c"]=>
+    int(2)
+  }
+}
+array(3) {
+  ["a"]=>
+  string(1) "X"
+  ["b"]=>
+  int(1)
+  ["c"]=>
+  array(2) {
+    [0]=>
+    int(2)
+    [1]=>
+    int(3)
+  }
+}
+array(2) {
+  ["q"]=>
+  int(3)
+  ["s"]=>
+  &array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(3)
+    [2]=>
+    int(4)
+  }
+}
+array(2) {
+  ["q"]=>
+  int(4)
+  ["s"]=>
+  &array(3) {
+    [0]=>
+    int(1)
+    [1]=>
+    int(3)
+    [2]=>
+    int(4)
+  }
+}
+array(2) {
+  [0]=>
+  array(2) {
+    ["n"]=>
+    int(2)
+    ["i"]=>
+    int(0)
+  }
+  [1]=>
+  array(2) {
+    ["n"]=>
+    int(2)
+    ["i"]=>
+    int(1)
+  }
+}
+array(4) {
+  ["x"]=>
+  int(1)
+  ["c"]=>
+  int(5)
+  ["outer"]=>
+  &string(5) "after"
+  ["i"]=>
+  &int(3)
+}
+array(1) {
+  ["x"]=>
+  int(8)
+}
+array(2) {
+  [0]=>
+  array(3) {
+    ["o"]=>
+    object(stdClass)#2 (1) {
+      ["n"]=>
+      int(2)
+    }
+    ["title"]=>
+    string(1) "t"
+    ["items"]=>
+    array(2) {
+      [0]=>
+      int(1)
+      [1]=>
+      array(1) {
+        [0]=>
+        int(2)
+      }
+    }
+  }
+  [1]=>
+  array(2) {
+    ["k"]=>
+    int(2)
+    ["title"]=>
+    string(1) "t"
+  }
+}
+[{"a":1},{"a":1,"x":{"a":1},"b":2}]
+_GET _POST _COOKIE _FILES outer v i c f
+bool(false)
+string(5) "after"

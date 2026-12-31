@@ -48,3 +48,11 @@ fn matches_with_names_of_groups() {
 fn properties_of_an_interval() {
     same_as_c("interval.php", include_str!("library_forms/interval.out"));
 }
+
+#[test]
+fn defined_vars() {
+    same_as_c(
+        "defined_vars.php",
+        include_str!("library_forms/defined_vars.out"),
+    );
+}

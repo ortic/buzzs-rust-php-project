@@ -3850,8 +3850,8 @@ impl HashTable {
         }
     }
 
-    /// `zend_proptable_to_symtable(&EG(symbol_table), 1)` (`ZEND_FETCH_GLOBALS`
-    /// and `get_defined_vars`): copies every defined variable in insertion
+    /// `zend_proptable_to_symtable(&EG(symbol_table), 1)`
+    /// (`ZEND_FETCH_GLOBALS`): copies every defined variable in insertion
     /// order, unwrapping `IS_INDIRECT` entries, unwrapping refcount-1
     /// `Reference`s (`zend_array_dup`), and converting canonical numeric names
     /// to integer keys.
@@ -3861,7 +3861,7 @@ impl HashTable {
     #[must_use]
     pub unsafe fn symtab_to_array(&self) -> HashTable {
         // SAFETY: the caller's.
-        if let Some(t) = unsafe { self.symtab_dup() } {
+        if let Some(t) = unsafe { self.symtab_dup::<false>() } {
             return t;
         }
         let mut out = HashTable::with_capacity_mixed(self.used as usize);
@@ -3882,15 +3882,42 @@ impl HashTable {
         out
     }
 
-    /// [`symtab_to_array`](Self::symtab_to_array) when no name is numeric
-    /// (`zend_proptable_to_symtable` going to `zend_array_dup`): each
-    /// defined variable's bucket is copied with its key and hash and
-    /// linked into its chain in the same pass. `None` when a key is numeric or an
-    /// integer, or the table is empty.
+    /// `zend_array_dup(&EG(symbol_table))` (`get_defined_vars()`): copies
+    /// every defined variable in insertion order as
+    /// [`symtab_to_array`](Self::symtab_to_array) does, but under its name
+    /// whatever that is (`"1"` stays a string).
     ///
     /// # Safety
     /// Any `IS_INDIRECT` entry in `self` points to a live CV slot.
-    unsafe fn symtab_dup(&self) -> Option<HashTable> {
+    #[must_use]
+    pub unsafe fn symtab_copy(&self) -> HashTable {
+        // SAFETY: the caller's.
+        if let Some(t) = unsafe { self.symtab_dup::<true>() } {
+            return t;
+        }
+        let mut out = HashTable::new();
+        // SAFETY: the caller's.
+        unsafe {
+            self.symtab_for_each(|k, v| {
+                let v = match v.kind() {
+                    Kind::Reference(r) if r.refcount() == 1 => r.get(),
+                    _ => v.clone(),
+                };
+                drop(out.insert_str_raw_ref(k, v));
+            });
+        }
+        out
+    }
+
+    /// [`symtab_to_array`](Self::symtab_to_array) when no name is numeric
+    /// (`zend_proptable_to_symtable` going to `zend_array_dup`): each
+    /// defined variable's bucket is copied with its key and hash and
+    /// linked into its chain in the same pass. `None` when a key is an integer
+    /// or numeric (unless `ANY_NAME`), or the table is empty.
+    ///
+    /// # Safety
+    /// Any `IS_INDIRECT` entry in `self` points to a live CV slot.
+    unsafe fn symtab_dup<const ANY_NAME: bool>(&self) -> Option<HashTable> {
         if self.is_packed() || self.count == 0 || self.flags & KEYED != 0 {
             return None;
         }
@@ -3919,7 +3946,9 @@ impl HashTable {
                     continue;
                 }
                 let key = *b_key(src);
-                if key == 0 || !ArrayKey::surely_str((*b_key(src).cast::<ZStr>()).as_bytes()) {
+                if key == 0
+                    || (!ANY_NAME && !ArrayKey::surely_str((*b_key(src).cast::<ZStr>()).as_bytes()))
+                {
                     out.used = to;
                     out.count = to;
                     return None;

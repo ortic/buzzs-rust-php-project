@@ -2128,16 +2128,7 @@ fn get_defined_vars(vm: &mut Vm, _a: &mut Args) -> VmResult<Value> {
         return Err(called_dynamically(vm, "get_defined_vars"));
     }
     if let Some(vars) = vm.zend_caller_defined_vars() {
-        let mut out = HashTable::new();
-        for (name, v) in vars {
-            // (The clone read holds the reference once more.)
-            let v = match v.kind() {
-                Kind::Reference(r) if r.refcount() <= 2 => r.get(),
-                _ => v,
-            };
-            out.insert(php_runtime::ArrayKey::Str(name), v);
-        }
-        return Ok(Value::Array(ZArray::from_table(out)));
+        return Ok(Value::Array(ZArray::from_table(vars)));
     }
     Ok(Value::Array(ZArray::new()))
 }
