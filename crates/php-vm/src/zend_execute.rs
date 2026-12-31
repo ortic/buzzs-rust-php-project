@@ -15029,7 +15029,6 @@ unsafe fn prop_cache_write_magic(
         let Some(name) = (*rt_constant(opline, (*opline).op2)).as_str() else {
             return Ok(Err(value));
         };
-        let name = name.clone();
         let data = crate::object::data_unchecked(&o);
         if !data.not_lazy() {
             return Ok(Err(value));
@@ -15039,16 +15038,16 @@ unsafe fn prop_cache_write_magic(
         // only a missing name dispatches `__set`. The slow path redoes the
         // check (a typed reference in the bucket, the deprecation notice).
         let exists = match data.dynamic.try_borrow() {
-            Ok(t) => t.as_ref().is_some_and(|t| t.get_str_pos(&name).is_some()),
+            Ok(t) => t.as_ref().is_some_and(|t| t.get_str_pos(name).is_some()),
             Err(_) => return Ok(Err(value)),
         };
         if exists {
             return Ok(Err(value));
         }
-        if !vm.has_magic(&o, &name, crate::props::G_SET) {
+        if !vm.has_magic(&o, name, crate::props::G_SET) {
             return Ok(Err(value));
         }
-        let v = vm.magic_write(&o, &name, value)?;
+        let v = vm.magic_write(&o, name, value)?;
         Ok(Ok(if used { Some(v) } else { None }))
     }
 }
@@ -19113,7 +19112,18 @@ unsafe fn zend_cast_handler<const T1: u8>(
         // What converts without a diagnostic or code of the program is
         // converted where it is.
         if T1 != IS_CV || !(*val).is_undef() {
-            if let Some(r) = crate::exec::plain_cast(kind, &*zval_deref(val)) {
+            let from = zval_deref(val);
+            let plain = if matches!(kind, CastKind::Object) {
+                None
+            } else if let php_runtime::Kind::Object(o) = (*from).kind() {
+                matches!(kind, CastKind::Array)
+                    .then(|| crate::object::own_property_table(o))
+                    .flatten()
+                    .map(Value::Array)
+            } else {
+                crate::exec::plain_cast(kind, &*from)
+            };
+            if let Some(r) = plain {
                 if T1 & (IS_TMP_VAR | IS_VAR) == 0 {
                     ptr::write(ex_var(ex, (*opline).result), r);
                     return next(opline);
@@ -20484,18 +20494,11 @@ unsafe fn zend_compare_handler<const T1: u8, const T2: u8, const OPC: u8, const 
                 None
             }
         } else {
-            if matches!(OPC, op::IS_EQUAL | op::IS_NOT_EQUAL) {
-                // Two strings (`zend_fast_equal_strings`): no code runs.
-                if let (Some(a), Some(b)) = ((*op1).as_str(), (*op2).as_str()) {
-                    let same = ops::equal_strings(a, b);
-                    if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
-                        zval_ptr_dtor_nogc(zval_take(op1));
-                    }
-                    if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
-                        zval_ptr_dtor_nogc(zval_take(op2));
-                    }
-                    return smart_branch::<SB>(ex, opline, same == (OPC == op::IS_EQUAL));
-                }
+            if matches!(OPC, op::IS_EQUAL | op::IS_NOT_EQUAL)
+                && (*op1).ty() == ty::STRING
+                && (*op2).ty() == ty::STRING
+            {
+                return Ok(Flow::Tail(tc::<CompareStrings<T1, T2, OPC, SB>> as Handler));
             }
             None
         };
@@ -28201,6 +28204,34 @@ impl<const T1: u8, const T2: u8, const OPC: u8> OpBody for Arith<T1, T2, OPC> {
         unsafe { zend_arith_handler::<T1, T2, OPC>(vm, ex, opline) }
     }
 }
+/// `ZEND_IS_EQUAL`, `ZEND_IS_NOT_EQUAL` of two strings
+/// (`zend_fast_equal_strings`): no code runs. (A handler of its own: what it
+/// calls would have [`Compare`]'s way for ints save registers.)
+struct CompareStrings<const T1: u8, const T2: u8, const OPC: u8, const SB: u8>;
+impl<const T1: u8, const T2: u8, const OPC: u8, const SB: u8> OpBody
+    for CompareStrings<T1, T2, OPC, SB>
+{
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract; `Compare` tested the operands' types.
+        unsafe {
+            let op1 = operand::<T1>(ex, opline, (*opline).op1);
+            let op2 = operand::<T2>(ex, opline, (*opline).op2);
+            let _ = vm;
+            let (Some(a), Some(b)) = ((*op1).as_str(), (*op2).as_str()) else {
+                return Ok(Flow::Tail(tc_cold::<CompareHelper<T1, T2, SB>> as Handler));
+            };
+            let same = ops::equal_strings(a, b);
+            if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+                zval_ptr_dtor_nogc(zval_take(op1));
+            }
+            if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+                zval_ptr_dtor_nogc(zval_take(op2));
+            }
+            smart_branch::<SB>(ex, opline, same == (OPC == op::IS_EQUAL))
+        }
+    }
+}
 struct Compare<const T1: u8, const T2: u8, const OPC: u8, const SB: u8>;
 impl<const T1: u8, const T2: u8, const OPC: u8, const SB: u8> OpBody for Compare<T1, T2, OPC, SB> {
     #[inline(always)]
@@ -30725,13 +30756,12 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObj<T1, T3> {
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
         unsafe {
-            // `SAVE_OPLINE()`.
-            (*ex).opline = opline.cast();
             // `ZEND_ASSIGN_OBJ`'s fast path: an object in the variable (or
             // `$this`), the cached class, the declared slot set and holding
             // nothing counted and no reference, a value its type takes as it
-            // is: the value stored (`zend_assign_to_variable`). Anything
-            // else the full handler.
+            // is: the value stored (`zend_assign_to_variable`), which runs
+            // and reports nothing. Any other value of the slot is
+            // [`AssignObjSlot`]'s, anything else the full handler's.
             if (T1 == IS_CV || T1 == IS_UNUSED) && (*opline).result_type == IS_UNUSED {
                 let c: *const Value = if T1 == IS_UNUSED {
                     ptr::addr_of!((*ex).this).cast()
@@ -30770,6 +30800,7 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObj<T1, T3> {
                                 }
                                 return Ok(Flow::Next(opline.add(2)));
                             }
+                            return Ok(Flow::Tail(tc::<AssignObjSlot<T1, T3>> as Handler));
                         } else if is_dyn_word(*pair.add(1)) {
                             return Ok(Flow::Tail(tc::<AssignObjDynamic<T1, T3>> as Handler));
                         }
@@ -30777,6 +30808,76 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObj<T1, T3> {
                 }
             }
             let _ = vm;
+            Ok(Flow::Tail(tc_cold::<AssignObjFull<T1, T3>> as Handler))
+        }
+    }
+}
+/// `ZEND_ASSIGN_OBJ` of the declared slot [`AssignObj`] found, the result
+/// unused, when that holds a counted value or none yet, or its type names
+/// classes: the value stored, the old one released behind it
+/// (`zend_assign_to_variable`).
+struct AssignObjSlot<const T1: u8, const T3: u8>;
+impl<const T1: u8, const T3: u8> OpBody for AssignObjSlot<T1, T3> {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract; `AssignObj` tested that the operand
+        // is an object, and its class. Nothing borrows the slots between
+        // `slot_for_write` and the write, and the old value is released once
+        // the slot has the new one: its destructor may change the object or
+        // let go of it.
+        unsafe {
+            let c: *const Value = if T1 == IS_UNUSED {
+                ptr::addr_of!((*ex).this).cast()
+            } else {
+                ex_var(ex, (*opline).op1)
+            };
+            let data = crate::object::data_unchecked(&*c.cast::<php_runtime::Obj>());
+            let pair = prop_cache_pair(ex, opline);
+            let (slot, takes) = (*pair.add(1), *pair.add(2));
+            let accept = takes as u32;
+            let data_op = opline.add(1);
+            let mut vp = operand::<T3>(ex, data_op, (*data_op).op1);
+            if T3 == IS_CV {
+                vp = zval_deref(vp);
+            }
+            // (The upper half of the word is a readonly property's: that one
+            // is the full handler's. A 4-byte word has none.)
+            let fits = (*vp).ty() > ty::UNDEF
+                && (*vp).ty() != ty::REFERENCE
+                && (accept == u32::MAX
+                    || crate::place::propcache::accepts(accept, &*vp)
+                    || (takes as u64 >> 32 == 0 && object_fits_prop(&data.class, slot, &*vp)));
+            if fits {
+                if let Some(p) = data.slots.slot_for_write(slot) {
+                    let old = (*p).ty();
+                    // (`IS_PROP_UNINIT`: a typed property not set yet is
+                    // written whatever `__set` the class has; one that was
+                    // unset is not.)
+                    if old != ty::REFERENCE
+                        && (old != ty::UNDEF
+                            || (data.not_lazy()
+                                && (data.class.magic.set.is_none()
+                                    || (accept != u32::MAX && !data.slot_unset(slot)))))
+                    {
+                        let old = zval_take(p);
+                        if T3 == IS_TMP_VAR || T3 == IS_VAR {
+                            zval_copy_value(p, vp);
+                            ptr::write(vp.cast::<u8>().add(8).cast::<u32>(), 0);
+                        } else {
+                            zval_copy(p, vp);
+                        }
+                        if old.is_undef() {
+                            data.set_slot_unset(slot, false);
+                        } else if old.is_refcounted() {
+                            // `SAVE_OPLINE()`.
+                            (*ex).opline = opline.cast();
+                            zval_ptr_dtor(old);
+                            poll_destructors(vm)?;
+                        }
+                        return Ok(Flow::Next(opline.add(2)));
+                    }
+                }
+            }
             Ok(Flow::Tail(tc_cold::<AssignObjFull<T1, T3>> as Handler))
         }
     }
@@ -30825,6 +30926,8 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObjDynamic<T1, T3> {
                         let old = slot.replace(v);
                         drop(table);
                         if old.is_refcounted() {
+                            // `SAVE_OPLINE()`.
+                            (*ex).opline = opline.cast();
                             zval_ptr_dtor(old);
                             poll_destructors(vm)?;
                         }

@@ -2949,6 +2949,29 @@ pub fn clone_dynamic(d: &ObjectData) -> Option<ZArray> {
     dup_dynamic(src.as_ref())
 }
 
+/// `(array)` of an object with the standard handlers whose class declares no
+/// property and which has dynamic ones: their table, shared
+/// ([`shared_property_table`]). `None` for any other object.
+#[must_use]
+pub(crate) fn own_property_table(o: &Obj) -> Option<ZArray> {
+    let d = data(o);
+    let plain = d.class.props.is_empty()
+        && d.class.hooks.is_none()
+        && d.flags.get()
+            & (oflags::PROP_ORDER
+                | oflags::STALE_PROPS
+                | oflags::INLINE_NATIVE
+                | oflags::EXTRA
+                | oflags::TAIL_STATE)
+            == 0
+        && d.not_lazy();
+    if plain {
+        shared_property_table(d, false)
+    } else {
+        None
+    }
+}
+
 /// `zend_proptable_to_symtable(zobj->properties, false)` for an object of a
 /// class that declares no property, with the standard handlers: the
 /// object's own table, shared (`GC_ADDREF`), created empty first when the
