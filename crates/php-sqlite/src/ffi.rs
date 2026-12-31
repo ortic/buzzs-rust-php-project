@@ -1810,6 +1810,8 @@ pub(crate) struct Connection {
     busy_ms: Cell<u64>,
     /// How many of its queries are open.
     open: Cell<u32>,
+    /// How many statements give rows that the engine has ended with.
+    showing: Rc<Cell<u32>>,
     /// Whether a transaction was open when the last statement began.
     within: Cell<bool>,
     /// Whether a malformed page was met in the open transaction, which can't
@@ -1819,8 +1821,6 @@ pub(crate) struct Connection {
     readonly_attached: RefCell<HashSet<String>>,
     /// Whether this connection was opened read-only (including read-only directory fallback).
     is_readonly: Cell<bool>,
-    /// `PRAGMA schema_version = N` override as `(engine_schema_version_at_set, override_val)`.
-    schema_version_override: Cell<Option<(u32, i64)>>,
 }
 
 /// What a statement does to the schema beside what the engine does.
@@ -2146,6 +2146,16 @@ impl compat::Settings for Connection {
     }
 
     fn set_case_sensitive_like(&self, on: bool) {
+        // `sqlite3RegisterLikeFunctions()` puts its own in the place of others,
+        // which isn't done while a statement runs.
+        if self.engine().is_some_and(|c| self.is_stepping(&c)) {
+            return;
+        }
+        if self.rules.has_function("like") {
+            for count in [2, 3] {
+                self.create_function(b"like", count, 0, None);
+            }
+        }
         self.rules.set_case_sensitive_like(on);
     }
 
@@ -2156,19 +2166,8 @@ impl compat::Settings for Connection {
         }
     }
 
-    fn schema_version_override(&self) -> Option<i64> {
-        let (base, over) = self.schema_version_override.get()?;
-        let cur = self
-            .engine()
-            .map_or(base, |c| c.with_schema(0, |s| s.schema_version));
-        Some(over + i64::from(cur.wrapping_sub(base)))
-    }
-
-    fn set_schema_version_override(&self, version: i64) {
-        let base = self
-            .engine()
-            .map_or(0, |c| c.with_schema(0, |s| s.schema_version));
-        self.schema_version_override.set(Some((base, version)));
+    fn defensive(&self) -> bool {
+        self.defensive.get()
     }
 
     fn read_schema(&self) -> bool {
@@ -2915,14 +2914,15 @@ fn engine_vacuums() -> bool {
     !cfg!(target_family = "wasm")
 }
 
-/// The database of `conn` as `VACUUM INTO` writes it, in pages of `size` bytes.
-fn copied(conn: &Arc<tc::Connection>, size: i64) -> Result<Vec<u8>, LimboError> {
+/// The database `schema` (in quotes) of `conn` as `VACUUM INTO` writes it, in
+/// pages of `size` bytes.
+fn copied(conn: &Arc<tc::Connection>, schema: &str, size: i64) -> Result<Vec<u8>, LimboError> {
     let had = conn.get_page_size().get();
     let copy = temp_database_path();
     let _ = std::fs::remove_file(&copy);
     let into = copy.to_string_lossy().replace('\'', "''");
     let made = run(conn, &format!("PRAGMA main.page_size = {size}"))
-        .and_then(|()| run(conn, &format!("VACUUM INTO '{into}'")))
+        .and_then(|()| run(conn, &format!("VACUUM {schema} INTO '{into}'")))
         .and_then(|()| {
             std::fs::read(&copy).map_err(|e| LimboError::InternalError(format!("vacuum: {e}")))
         });
@@ -3256,6 +3256,7 @@ impl Connection {
             changed: Cell::new(None),
             busy_ms: Cell::new(0),
             open: Cell::new(0),
+            showing: Rc::default(),
             within: Cell::new(false),
             met_corrupt: Cell::new(false),
             programs: RefCell::default(),
@@ -3263,7 +3264,6 @@ impl Connection {
             can_keep: Cell::new(false),
             readonly_attached: RefCell::default(),
             is_readonly: Cell::new(target.readonly),
-            schema_version_override: Cell::new(None),
         });
         LIVE_FILES.with(|l| {
             let mut l = l.borrow_mut();
@@ -4281,55 +4281,6 @@ impl Connection {
             .copied()
             .unwrap_or(0)
             != 0
-    }
-
-    /// Drops Turso's MVCC-only `__turso_internal_seq___turso_internal_autoincrement_*`
-    /// backing table right after `CREATE TABLE ... AUTOINCREMENT` so on-disk files
-    /// never retain `__turso_internal_*` tables (WAL mode uses `sqlite_sequence`).
-    fn cleanup_autoincrement_backing(&self, sql: &[u8]) {
-        if !starts_with_keyword(sql, b"create") {
-            return;
-        }
-        let lower = String::from_utf8_lossy(sql).to_ascii_lowercase();
-        if !lower.contains("autoincrement") {
-            return;
-        }
-        let Some(conn) = self.engine() else {
-            return;
-        };
-        let saved_changes = conn.changes();
-        let mut names = Vec::new();
-        if let Ok(mut stmt) = conn.prepare_internal(
-            "SELECT name FROM sqlite_schema \
-             WHERE type = 'table' AND name LIKE '__turso_internal_seq___turso_internal_autoincrement_%'",
-        ) {
-            while matches!(step_blocking(&mut stmt), Ok(true)) {
-                if let Some(row) = stmt.row() {
-                    if let tc::Value::Text(t) = row.get_value(0) {
-                        names.push(t.to_string());
-                    }
-                }
-            }
-        }
-        if names.is_empty() {
-            return;
-        }
-        let alone = conn.get_auto_commit();
-        if alone && self.transaction("BEGIN IMMEDIATE").is_err() {
-            return;
-        }
-        conn.start_nested();
-        for name in names {
-            let drop_sql = format!("DROP TABLE IF EXISTS {}", compat::quoted(&name));
-            if let Ok(mut stmt) = conn.prepare_internal(&drop_sql) {
-                while matches!(step_blocking(&mut stmt), Ok(true)) {}
-            }
-        }
-        conn.end_nested();
-        if alone {
-            let _ = self.transaction("COMMIT");
-        }
-        conn.set_changes(saved_changes);
     }
 
     /// Creates or drops backing shadow tables for `fts3`, `fts4` and `fts5`
@@ -5386,7 +5337,7 @@ impl Connection {
         let run = || -> Result<(), (i32, Vec<u8>)> {
             let path = target.path.replace('\'', "''");
             let sql = format!("VACUUM {} INTO '{path}'", compat::quoted(&schema));
-            let _copying = views::Copying::new(&self.rules);
+            let _copying = views::Copying::new(&self.rules, &schema);
             let mut stmt = conn.prepare(&sql).map_err(|e| self.told(e, &sql))?;
             self.ready(&stmt, sql.as_bytes())?;
             while self.stepped(&mut stmt).map_err(|e| self.told(e, &sql))? {}
@@ -5993,7 +5944,6 @@ impl Connection {
                 done = Err((SQLITE_SCHEMA, None));
             }
             if done.is_ok() && makes && !nothing {
-                self.cleanup_autoincrement_backing(text);
                 self.sync_vtab_shadow(text);
             }
             if done.is_ok() && !nothing {
@@ -6079,10 +6029,10 @@ impl Connection {
     /// Takes the free pages out of the file: a `VACUUM`, one transaction like
     /// any other.
     fn compact_database(&self) -> Result<(), Failure> {
-        if !engine_vacuums() && self.rewrite(None)? {
+        if !engine_vacuums() && self.rewrite(None, None)? {
             return Ok(());
         }
-        let _copying = views::Copying::new(&self.rules);
+        let _copying = views::Copying::new(&self.rules, "main");
         self.run_instead("VACUUM")
             .map_err(|(code, message)| (code, Some(message)))
     }
@@ -7270,6 +7220,18 @@ impl Connection {
         Err(Some(msg))
     }
 
+    /// Whether a statement has more to give.
+    fn is_stepping(&self, conn: &tc::Connection) -> bool {
+        conn.has_active_root_statement() || self.showing.get() > 0
+    }
+
+    /// A statement that runs may use the function or the collation.
+    fn in_use(&self, what: &str) -> i32 {
+        let text = format!("unable to delete/modify {what} due to active statements");
+        self.set_error(SQLITE_BUSY, Some(text.into_bytes()));
+        SQLITE_BUSY
+    }
+
     /// `sqlite3_create_function_v2()`; `None` removes the function.
     pub fn create_function(
         &self,
@@ -7278,8 +7240,6 @@ impl Connection {
         flags: i64,
         func: Option<UserFunction>,
     ) -> i32 {
-        self.forget_programs();
-        self.plain.set(false);
         let Some(conn) = self.engine() else {
             return SQLITE_MISUSE;
         };
@@ -7291,6 +7251,11 @@ impl Connection {
         if name.is_empty() || name.len() > 255 || !(-1..=127).contains(&argc) {
             return SQLITE_MISUSE;
         }
+        if func.is_some() && self.is_stepping(&conn) && self.rules.finds(&name, argc) {
+            return self.in_use("user-function");
+        }
+        self.forget_programs();
+        self.plain.set(false);
         let key = name.to_ascii_lowercase();
         let mut functions = self.rules.functions.borrow_mut();
         let mut all = functions.remove(&key).map_or_else(Vec::new, |f| f.to_vec());
@@ -7348,6 +7313,9 @@ impl Connection {
         };
         let name = text_of(until_nul(name));
         let on = func.is_some();
+        if on && self.is_stepping(&conn) && self.rules.has_collation(&name) {
+            return self.in_use("collation sequence");
+        }
         self.rules.set_collation(&name, func.map(Rc::from));
         if !on {
             conn.unregister_external_collation(&name);
@@ -7486,22 +7454,29 @@ impl Connection {
         if size.is_none() && engine_vacuums() {
             return Ok(false);
         }
-        self.rewrite(size)
+        self.rewrite(None, size)
     }
 
     /// Writes the main database anew, in pages of another `size` or of the one
-    /// it has: a copy that the engine makes goes into the file as one
-    /// transaction. False when the engine is to say why not.
-    fn rewrite(&self, size: Option<i64>) -> Result<bool, Failure> {
+    /// it has, or the one that is `attached` with that name, which the engine
+    /// has no `VACUUM` for: a copy that the engine makes goes into the file as
+    /// one transaction. False when the engine is to say why not.
+    fn rewrite(&self, attached: Option<&str>, size: Option<i64>) -> Result<bool, Failure> {
         let Some(conn) = self.engine() else {
             return Ok(false);
         };
-        let Some(file) = self.main_file().filter(|f| f.id.is_some()) else {
+        let engine_can = attached.is_none() && engine_vacuums();
+        let schema = attached.unwrap_or("main");
+        let file = conn.get_database_id_by_name(schema).ok().and_then(|db| {
+            let mine = |f: &&Opened| f.db == db && f.id.is_some();
+            Ref::filter_map(self.files.borrow(), |files| files.iter().find(mine)).ok()
+        });
+        let Some(file) = file else {
             // Nobody else sees that the file of this connection stays as long.
-            return Ok(!engine_vacuums());
+            return Ok(!engine_can);
         };
         if file.readonly || conn.is_query_only() {
-            return if engine_vacuums() {
+            return if engine_can {
                 Ok(false)
             } else {
                 Err((SQLITE_READONLY, None))
@@ -7516,11 +7491,12 @@ impl Connection {
         // The callbacks of collations are those of this connection, also where a
         // prepared statement runs this.
         let _preparing = dialect::preparing(&conn);
-        let _copying = views::Copying::new(&self.rules);
+        let _copying = views::Copying::new(&self.rules, schema);
         // Nobody else writes from here on.
         let done = self.take(&file, Need::Write).and_then(|()| {
             let now = i64::from(conn.get_page_size().get());
-            let copy = copied(&conn, size.unwrap_or(now)).map_err(|e| self.told(e, "VACUUM"))?;
+            let copy = copied(&conn, &compat::quoted(schema), size.unwrap_or(now))
+                .map_err(|e| self.told(e, "VACUUM"))?;
             if let Some(name) = collations::missed() {
                 // The indexes of the copy are in the order of the bytes.
                 return Err(self.told(collations::unknown(&name), "VACUUM"));
@@ -7639,9 +7615,10 @@ impl Connection {
 
     /// What the engine leaves undone of the `VACUUM` in `sql`, which is about
     /// to run: a database without any page gets its first one, where the
-    /// engine only reports an internal error, an attached database is left
-    /// alone where nothing could change, and one that is to have pages of
-    /// another size gets them here: true, there is nothing left to do then.
+    /// engine only reports an internal error, an attached database is written
+    /// anew here, or left alone where nothing could change, and one that is to
+    /// have pages of another size gets them here: true, there is nothing left
+    /// to do then.
     fn prepare_vacuum(&self, sql: &[u8]) -> Result<bool, Failure> {
         if !starts_with_keyword(sql, b"vacuum") {
             return Ok(false);
@@ -7692,9 +7669,7 @@ impl Connection {
             0 => self.write_first_page(&schema).map(|()| !engine_vacuums()),
             _ if main => self.resize(),
             1 => Ok(false),
-            _ => refuse(format!(
-                "VACUUM is only supported for the main database; schema '{name}' is not supported yet"
-            )),
+            _ => self.rewrite(Some(known.as_deref().unwrap_or(&name)), None),
         }
     }
 
@@ -8233,6 +8208,25 @@ fn tail_of(sql: &[u8], consumed: usize) -> usize {
 struct BufferedRows {
     rows: Vec<Vec<tc::Value>>,
     cursor: usize,
+    /// Counts them in [`Connection::showing`].
+    count: Rc<Cell<u32>>,
+}
+
+impl BufferedRows {
+    fn new(conn: &Connection, rows: Vec<Vec<tc::Value>>) -> Self {
+        conn.showing.set(conn.showing.get() + 1);
+        Self {
+            rows,
+            cursor: 0,
+            count: Rc::clone(&conn.showing),
+        }
+    }
+}
+
+impl Drop for BufferedRows {
+    fn drop(&mut self) {
+        self.count.set(self.count.get() - 1);
+    }
 }
 
 /// A prepared statement. A NULL statement (SQL without any statement) is
@@ -8576,13 +8570,17 @@ impl RawStatement {
         // Advancing through already-buffered rows (normalized EXPLAIN or
         // SQLite-compatible custom-collation ORDER BY).
         if self.state.get() == StepState::Row {
-            if let Some(buf) = self.buffered.borrow_mut().as_mut() {
-                drop(guard);
+            let more = self.buffered.borrow_mut().as_mut().map(|buf| {
                 buf.cursor += 1;
-                if buf.cursor < buf.rows.len() {
+                buf.cursor < buf.rows.len()
+            });
+            if let Some(more) = more {
+                drop(guard);
+                if more {
                     self.conn.set_error(SQLITE_ROW, None);
                     return SQLITE_ROW;
                 }
+                *self.buffered.borrow_mut() = None;
                 self.state.set(StepState::Halted);
                 self.closes();
                 *self.result.borrow_mut() = LastError::default();
@@ -8662,10 +8660,8 @@ impl RawStatement {
                         return SQLITE_DONE;
                     }
                     Ok(n) => {
-                        *self.buffered.borrow_mut() = Some(BufferedRows {
-                            rows: vec![Vec::new(); n],
-                            cursor: 0,
-                        });
+                        let rows = vec![Vec::new(); n];
+                        *self.buffered.borrow_mut() = Some(BufferedRows::new(&self.conn, rows));
                         self.state.set(StepState::Row);
                         *self.result.borrow_mut() = LastError::default();
                         self.conn.set_error(SQLITE_ROW, None);
@@ -8836,10 +8832,8 @@ impl RawStatement {
                         *self.buffered.borrow_mut() = None;
                         Ok(false)
                     } else {
-                        *self.buffered.borrow_mut() = Some(BufferedRows {
-                            rows: final_rows,
-                            cursor: 0,
-                        });
+                        *self.buffered.borrow_mut() =
+                            Some(BufferedRows::new(&self.conn, final_rows));
                         Ok(true)
                     }
                 }
@@ -8857,7 +8851,7 @@ impl RawStatement {
                 done.map(|rows| {
                     let any = !rows.is_empty() && begun.is_none();
                     if any {
-                        *self.buffered.borrow_mut() = Some(BufferedRows { rows, cursor: 0 });
+                        *self.buffered.borrow_mut() = Some(BufferedRows::new(&self.conn, rows));
                     }
                     any
                 })
@@ -8891,10 +8885,8 @@ impl RawStatement {
                     && (matches!(err, LimboError::Corrupt(_))
                         || err.sqlite_extended_result_code() & 0xff == SQLITE_CORRUPT)
                 {
-                    *self.buffered.borrow_mut() = Some(BufferedRows {
-                        rows: vec![vec![tc::Value::build_text(err.to_string())]],
-                        cursor: 0,
-                    });
+                    let rows = vec![vec![tc::Value::build_text(err.to_string())]];
+                    *self.buffered.borrow_mut() = Some(BufferedRows::new(&self.conn, rows));
                     res = Ok(true);
                 }
             }
@@ -8905,7 +8897,7 @@ impl RawStatement {
         if let Some(rows) = self.conn.returned_since(returned) {
             // `RETURNING` of a statement on a view, which is done.
             if matches!(res, Ok(false)) {
-                *self.buffered.borrow_mut() = Some(BufferedRows { rows, cursor: 0 });
+                *self.buffered.borrow_mut() = Some(BufferedRows::new(&self.conn, rows));
                 res = Ok(true);
             }
         }
@@ -8959,7 +8951,6 @@ impl RawStatement {
                 return self.failed(SQLITE_SCHEMA, None);
             }
             if self.makes && !nothing {
-                self.conn.cleanup_autoincrement_backing(self.text());
                 self.conn.sync_vtab_shadow(self.text());
             }
             if !self.is_query && !nothing {
@@ -11361,8 +11352,12 @@ mod tests {
             db.exec(b"commit; create table o.t(a); insert into o.t values (1)"),
             Ok(())
         );
-        // What the engine can't do is refused.
-        assert!(db.exec(b"vacuum o").is_err());
+        assert_eq!(
+            db.exec(b"insert into o.t values (zeroblob(100000)); delete from o.t"),
+            Ok(())
+        );
+        assert_eq!(db.exec(b"vacuum o"), Ok(()));
+        assert_eq!(size("d.db"), 2 * 4096);
         assert!(db.get_autocommit());
         assert!(db.exec(b"vacuum nosuch").is_err());
         assert_eq!(db.errmsg(), b"unknown database nosuch");

@@ -1,0 +1,383 @@
+-- journal_mode = delete: one connection, then another
+pragma journal_mode = delete
+  ["delete"]
+create table t(a)
+insert into t values(1)
+pragma schema_version
+  [1]
+select * from t
+  [1]
+pragma schema_version = 100
+pragma schema_version
+  [100]
+select changes(), total_changes()
+  [1, 1]
+pragma schema_version
+  [100]
+select * from t
+  [1]
+select * from pragma_schema_version
+  [100]
+in the header: 100
+-- beside a writer
+begin immediate
+pragma schema_version = 200
+  SQLSTATE[HY000]: General error: 5 database is locked
+pragma schema_version
+  [100]
+rollback
+pragma schema_version
+  [100]
+-- in a transaction
+begin
+pragma schema_version = 300
+pragma schema_version
+  [300]
+pragma schema_version
+  [100]
+begin immediate
+  SQLSTATE[HY000]: General error: 5 database is locked
+rollback
+pragma schema_version
+  [100]
+begin
+insert into t values(2)
+savepoint s
+pragma schema_version = 400
+create table u(a)
+pragma schema_version
+  [401]
+rollback to s
+pragma schema_version
+  [100]
+select * from t
+  [1]
+  [2]
+commit
+pragma schema_version
+  [100]
+select * from t
+  [1]
+  [2]
+begin
+pragma schema_version = 500
+create table u(a)
+insert into u values(7)
+commit
+pragma schema_version
+  [501]
+select * from u
+  [7]
+pragma schema_version
+  [501]
+-- the number that the others know, for a schema of its own
+begin
+create table y(a)
+pragma schema_version = 501
+select * from y
+insert into y values(1)
+select * from y
+  [1]
+rollback
+select * from y
+  SQLSTATE[HY000]: General error: 1 no such table: y
+pragma schema_version
+  [501]
+-- the values it takes
+pragma schema_version = -1
+pragma schema_version
+  [-1]
+pragma schema_version = 0
+pragma schema_version
+  [0]
+pragma schema_version = 2147483647
+pragma schema_version
+  [2147483647]
+pragma schema_version = 2147483648
+pragma schema_version
+  [0]
+pragma schema_version = 4294967296
+pragma schema_version
+  [0]
+pragma schema_version = '7'
+pragma schema_version
+  [7]
+pragma schema_version = "8"
+pragma schema_version
+  [8]
+pragma schema_version = abc
+pragma schema_version
+  [0]
+pragma schema_version = 1.9
+pragma schema_version
+  [1]
+pragma schema_version = +5
+pragma schema_version
+  [5]
+pragma schema_version = 0x10
+pragma schema_version
+  [16]
+pragma schema_version = on
+pragma schema_version
+  [0]
+pragma main.schema_version(660)
+pragma main.schema_version
+  [660]
+create table w(a)
+pragma schema_version
+  [661]
+select * from w
+-- an attached file, and temp
+create table o.v(a)
+pragma o.schema_version = 77
+pragma o.schema_version
+  [77]
+pragma schema_version
+  [661]
+select * from o.v
+pragma schema_version
+  [77]
+begin immediate
+pragma o.schema_version = 78
+  SQLSTATE[HY000]: General error: 5 database is locked
+pragma schema_version = 670
+create temp table x(a)
+pragma temp.schema_version = 88
+pragma temp.schema_version
+  [88]
+select * from x
+-- query_only, and VACUUM
+detach o
+pragma query_only = 1
+pragma schema_version = 99
+  SQLSTATE[HY000]: General error: 8 attempt to write a readonly database
+pragma query_only = 0
+pragma schema_version
+  [670]
+vacuum
+pragma schema_version
+  [671]
+pragma integrity_check
+  ["ok"]
+-- a statement that is prepared already
+[[1], [2]]
+[[1], [2]]
+[[1], [2]]
+-- beside a query that isn't at its end
+[1]
+pragma schema_version = 700
+pragma schema_version
+  [700]
+[[2]]
+-- the text of a table changed by hand, as SQLite's documentation of ALTER TABLE has it
+select * from t
+  [1]
+  [2]
+begin
+pragma writable_schema = on
+update sqlite_schema set sql = 'CREATE TABLE t(a, b DEFAULT 5)' where name = 't'
+pragma schema_version = 701
+pragma writable_schema = off
+commit
+select * from t
+  [1, 5]
+  [2, 5]
+pragma integrity_check
+  ["ok"]
+select * from t
+  [1, 5]
+  [2, 5]
+insert into t values(3, 4)
+pragma schema_version
+  [701]
+-- journal_mode = wal: one connection, then another
+pragma journal_mode = wal
+  ["wal"]
+create table t(a)
+insert into t values(1)
+pragma schema_version
+  [1]
+select * from t
+  [1]
+pragma schema_version = 100
+pragma schema_version
+  [100]
+select changes(), total_changes()
+  [1, 1]
+pragma schema_version
+  [100]
+select * from t
+  [1]
+select * from pragma_schema_version
+  [100]
+-- beside a writer
+begin immediate
+pragma schema_version = 200
+  SQLSTATE[HY000]: General error: 5 database is locked
+pragma schema_version
+  [100]
+rollback
+pragma schema_version
+  [100]
+-- in a transaction
+begin
+pragma schema_version = 300
+pragma schema_version
+  [300]
+pragma schema_version
+  [100]
+begin immediate
+  SQLSTATE[HY000]: General error: 5 database is locked
+rollback
+pragma schema_version
+  [100]
+begin
+insert into t values(2)
+savepoint s
+pragma schema_version = 400
+create table u(a)
+pragma schema_version
+  [401]
+rollback to s
+pragma schema_version
+  [100]
+select * from t
+  [1]
+  [2]
+commit
+pragma schema_version
+  [100]
+select * from t
+  [1]
+  [2]
+begin
+pragma schema_version = 500
+create table u(a)
+insert into u values(7)
+commit
+pragma schema_version
+  [501]
+select * from u
+  [7]
+pragma schema_version
+  [501]
+-- the number that the others know, for a schema of its own
+begin
+create table y(a)
+pragma schema_version = 501
+select * from y
+insert into y values(1)
+select * from y
+  [1]
+rollback
+select * from y
+  SQLSTATE[HY000]: General error: 1 no such table: y
+pragma schema_version
+  [501]
+-- the values it takes
+pragma schema_version = -1
+pragma schema_version
+  [-1]
+pragma schema_version = 0
+pragma schema_version
+  [0]
+pragma schema_version = 2147483647
+pragma schema_version
+  [2147483647]
+pragma schema_version = 2147483648
+pragma schema_version
+  [0]
+pragma schema_version = 4294967296
+pragma schema_version
+  [0]
+pragma schema_version = '7'
+pragma schema_version
+  [7]
+pragma schema_version = "8"
+pragma schema_version
+  [8]
+pragma schema_version = abc
+pragma schema_version
+  [0]
+pragma schema_version = 1.9
+pragma schema_version
+  [1]
+pragma schema_version = +5
+pragma schema_version
+  [5]
+pragma schema_version = 0x10
+pragma schema_version
+  [16]
+pragma schema_version = on
+pragma schema_version
+  [0]
+pragma main.schema_version(660)
+pragma main.schema_version
+  [660]
+create table w(a)
+pragma schema_version
+  [661]
+select * from w
+-- an attached file, and temp
+create table o.v(a)
+pragma o.schema_version = 77
+pragma o.schema_version
+  [77]
+pragma schema_version
+  [661]
+select * from o.v
+pragma schema_version
+  [77]
+begin immediate
+pragma o.schema_version = 78
+  SQLSTATE[HY000]: General error: 5 database is locked
+pragma schema_version = 670
+create temp table x(a)
+pragma temp.schema_version = 88
+pragma temp.schema_version
+  [88]
+select * from x
+-- query_only, and VACUUM
+detach o
+pragma query_only = 1
+pragma schema_version = 99
+  SQLSTATE[HY000]: General error: 8 attempt to write a readonly database
+pragma query_only = 0
+pragma schema_version
+  [670]
+vacuum
+pragma schema_version
+  [671]
+pragma integrity_check
+  ["ok"]
+-- a statement that is prepared already
+[[1], [2]]
+[[1], [2]]
+[[1], [2]]
+-- beside a query that isn't at its end
+[1]
+pragma schema_version = 700
+pragma schema_version
+  [700]
+[[2]]
+-- the text of a table changed by hand, as SQLite's documentation of ALTER TABLE has it
+select * from t
+  [1]
+  [2]
+begin
+pragma writable_schema = on
+update sqlite_schema set sql = 'CREATE TABLE t(a, b DEFAULT 5)' where name = 't'
+pragma schema_version = 701
+pragma writable_schema = off
+commit
+select * from t
+  [1, 5]
+  [2, 5]
+pragma integrity_check
+  ["ok"]
+select * from t
+  [1, 5]
+  [2, 5]
+insert into t values(3, 4)
+pragma schema_version
+  [701]

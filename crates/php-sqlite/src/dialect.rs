@@ -33,6 +33,50 @@ thread_local! {
     static OTHER_LIKE: Cell<usize> = const { Cell::new(0) };
 }
 
+/// The functions of `SQLite` 3.46 by their number of arguments (-1: any).
+const FUNCTIONS: [(i32, &str); 5] = [
+    (
+        -1,
+        "bm25 char coalesce concat concat_ws date datetime format highlight json_array \
+         json_extract json_insert json_object json_remove json_replace json_set \
+         jsonb_array jsonb_extract jsonb_insert jsonb_object jsonb_remove jsonb_replace \
+         jsonb_set julianday max min printf rtreecheck snippet strftime time unixepoch",
+    ),
+    (
+        0,
+        "changes count cume_dist current_date current_time current_timestamp dense_rank \
+         fts5_source_id last_insert_rowid percent_rank pi random rank row_number \
+         sqlite_source_id sqlite_version total_changes",
+    ),
+    (
+        1,
+        "abs acos acosh asin asinh atan atanh avg ceil ceiling cos cosh count degrees \
+         exp first_value floor fts3_tokenizer fts5 group_concat hex json \
+         json_array_length json_error_position json_group_array json_pretty json_quote \
+         json_type json_valid jsonb jsonb_group_array lag last_value lead length likely \
+         ln load_extension log log10 log2 lower ltrim matchinfo max min ntile \
+         octet_length offsets optimize quote radians randomblob round rtreedepth rtrim \
+         sign sin sinh soundex sqlite_compileoption_get sqlite_compileoption_used sqrt \
+         subtype sum tan tanh total trim trunc typeof unhex unicode unlikely upper \
+         zeroblob",
+    ),
+    (
+        2,
+        "-> ->> atan2 fts3_tokenizer glob group_concat ifnull instr json_array_length \
+         json_group_object json_patch json_pretty json_type json_valid \
+         jsonb_group_object jsonb_patch lag lead like likelihood load_extension log \
+         ltrim match matchinfo mod nth_value nullif pow power round rtreenode rtrim \
+         sqlite_log string_agg substr substring timediff trim unhex",
+    ),
+    (3, "iif lag lead like replace substr substring"),
+];
+
+/// Whether `SQLite` has a function `name` with just this number of arguments.
+fn is_sqlites(name: &str, argc: i32) -> bool {
+    let mut names = FUNCTIONS.iter().filter(|(n, _)| *n == argc);
+    names.any(|(_, all)| all.split(' ').any(|n| n.eq_ignore_ascii_case(name)))
+}
+
 /// What a connection has of its own.
 #[derive(Default)]
 pub(crate) struct Rules {
@@ -59,8 +103,10 @@ pub(crate) struct Rules {
     pub has_installed: Cell<bool>,
     /// The `INSTEAD OF` trigger that is being made.
     pub made_trigger: RefCell<Option<views::Stored>>,
-    /// Whether the engine copies the main database now, for `VACUUM`.
+    /// Whether the engine copies a database now, for `VACUUM`, and the name of
+    /// an attached one.
     pub copying: Cell<bool>,
+    pub copied: RefCell<Option<String>>,
     /// Whether there was an `ATTACH`.
     pub attaches: Cell<bool>,
     /// `PRAGMA recursive_triggers`.
@@ -369,6 +415,16 @@ impl Rules {
 
     pub fn has_function(&self, name: &str) -> bool {
         self.functions.borrow().contains_key(name)
+    }
+
+    /// Whether `sqlite3FindFunction()` finds a function with just this number
+    /// of arguments: one of the application's, or one of `SQLite`'s unless
+    /// the application has one for any number.
+    pub fn finds(&self, name: &str, argc: i32) -> bool {
+        let functions = self.functions.borrow();
+        let own = functions.get(&name.to_ascii_lowercase());
+        let has = |count: i32| own.is_some_and(|all| all.iter().any(|(n, _)| *n == count));
+        has(argc) || (!has(-1) && is_sqlites(name, argc))
     }
 
     pub fn connection(&self) -> Option<Arc<tc::Connection>> {
@@ -775,6 +831,11 @@ impl Dialect for PhpDialect {
         Ok(read)
     }
 
+    /// Only the engine's MVCC mode reads that table, and no database is in it.
+    fn autoincrement_has_backing_table(&self) -> bool {
+        false
+    }
+
     fn parse_internal(&self, sql: &str) -> tc::Result<(Option<Cmd>, usize)> {
         let mut read = rewrite::parse_stored(sql)?;
         views::read_stored(read.0.as_mut(), sql);
@@ -900,6 +961,12 @@ impl Dialect for PhpDialect {
         func: &ScalarFunc,
         args: &[tc::Register],
     ) -> tc::Result<tc::Value> {
+        if matches!(func, ScalarFunc::Like | ScalarFunc::Glob) {
+            if let Some(value) = like(context.connection, func, args)? {
+                return Ok(value);
+            }
+            return self.0.call_scalar(context, func, args);
+        }
         // Handle `hex()`, `length()`, and `octet_length()` with raw-byte PUA
         // escapes and `PRAGMA encoding = 'UTF-16le' | 'UTF-16be'`.
         if args.len() == 1 {
@@ -939,8 +1006,6 @@ impl Dialect for PhpDialect {
                 | ScalarFunc::Lower
                 | ScalarFunc::Printf
                 | ScalarFunc::Instr
-                | ScalarFunc::Like
-                | ScalarFunc::Glob
                 | ScalarFunc::Concat
                 | ScalarFunc::ConcatWs
         );
@@ -971,21 +1036,8 @@ impl Dialect for PhpDialect {
             _ => false,
         };
         let raw = args.iter().any(is_raw);
-        if matches!(func, ScalarFunc::Like | ScalarFunc::Glob) && OTHER_LIKE.with(Cell::get) > 0 {
-            if let Some(rules) = rules(context.connection) {
-                let like = matches!(func, ScalarFunc::Like);
-                let name = if like { "like" } else { "glob" };
-                if let Some(all) = rules.function(name, args.len()) {
-                    return call_function(&all, args.iter().map(tc::Register::get_value));
-                }
-                if like && !raw && rules.case_sensitive_like.get() {
-                    return case_sensitive_like(args);
-                }
-            }
-        }
         if raw {
-            let any_case = !rules(context.connection).is_some_and(|r| r.case_sensitive_like.get());
-            if let Some(value) = raw_scalar(func, args, any_case) {
+            if let Some(value) = raw_scalar(func, args) {
                 return Ok(value);
             }
         }
@@ -1105,66 +1157,75 @@ impl Dialect for PhpDialect {
     }
 }
 
-/// A part of a `LIKE` pattern.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Part {
-    Any,
-    One,
-    Char(char),
-}
-
-/// `patternCompare()` with `noCase` off, on whole texts.
-fn matches_exactly(pattern: &str, text: &str, escape: Option<char>) -> bool {
-    let mut parts = Vec::new();
-    let mut chars = pattern.chars();
-    while let Some(c) = chars.next() {
-        parts.push(if Some(c) == escape {
-            match chars.next() {
-                Some(c) => Part::Char(c),
-                None => return false,
+/// `likeFunc()` where it isn't the engine's: `like()` or `glob()` is the
+/// application's, letters have a case, or a text isn't UTF-8. `None` for others.
+fn like(
+    conn: &Arc<tc::Connection>,
+    func: &ScalarFunc,
+    args: &[tc::Register],
+) -> tc::Result<Option<tc::Value>> {
+    let like = matches!(func, ScalarFunc::Like);
+    let mut any_case = like;
+    if OTHER_LIKE.with(Cell::get) > 0 {
+        if let Some(rules) = rules(conn) {
+            if let Some(all) = rules.function(if like { "like" } else { "glob" }, args.len()) {
+                return call_function(&all, args.iter().map(tc::Register::get_value)).map(Some);
             }
-        } else {
-            match c {
-                '%' => Part::Any,
-                '_' => Part::One,
-                c => Part::Char(c),
-            }
-        });
-    }
-    let text: Vec<char> = text.chars().collect();
-    let (mut p, mut t) = (0, 0);
-    // Where to go on when what follows the last `%` doesn't fit.
-    let mut back = None;
-    while t < text.len() {
-        match parts.get(p) {
-            Some(Part::Any) => {
-                back = Some((p + 1, t));
-                p += 1;
-            }
-            Some(Part::One) => {
-                p += 1;
-                t += 1;
-            }
-            Some(Part::Char(c)) if *c == text[t] => {
-                p += 1;
-                t += 1;
-            }
-            _ => match back {
-                Some((after, at)) => {
-                    back = Some((after, at + 1));
-                    p = after;
-                    t = at + 1;
-                }
-                None => return false,
-            },
+            any_case = like && !rules.case_sensitive_like.get();
         }
     }
-    parts[p..].iter().all(|p| *p == Part::Any)
+    let engines = any_case == like;
+    let is_raw = |r: &tc::Register| match r.get_value() {
+        tc::Value::Text(t) => rawtext::has_sentinel_bytes(t.as_str().as_bytes()),
+        tc::Value::Blob(b) => std::str::from_utf8(b).is_err() || rawtext::has_sentinel_bytes(b),
+        _ => false,
+    };
+    if engines && !args.iter().any(is_raw) {
+        return Ok(None);
+    }
+    like_of_characters(args, like, any_case).map(Some)
+}
+
+/// `likeFunc()`, character by character as `SQLite` reads them.
+#[cold]
+fn like_of_characters(args: &[tc::Register], like: bool, any_case: bool) -> tc::Result<tc::Value> {
+    /// `SQLITE_MAX_LIKE_PATTERN_LENGTH`.
+    const MAX_PATTERN: usize = 50_000;
+    let error = |m: &str| Err(LimboError::SqlError(m.to_string()));
+    let bytes = |i: usize| match args.get(i)?.get_value() {
+        tc::Value::Null => None,
+        tc::Value::Text(t) => Some(rawtext::decode_str(t.as_str()).into_owned()),
+        tc::Value::Blob(b) => Some(b.clone()),
+        v @ tc::Value::Numeric(_) => Some(v.to_string().into_bytes()),
+    };
+    let pattern = bytes(0);
+    if pattern.as_ref().is_some_and(|p| p.len() > MAX_PATTERN) {
+        return error("LIKE or GLOB pattern too complex");
+    }
+    let kind = if like {
+        let escape = match args.len() {
+            0..=2 => None,
+            _ => match bytes(2).map(|e| rawtext::code_points(&e)).as_deref() {
+                None => return Ok(tc::Value::Null),
+                Some([c]) => Some(*c),
+                Some(_) => return error("ESCAPE expression must be a single character"),
+            },
+        };
+        rawtext::Pattern::Like { any_case, escape }
+    } else {
+        rawtext::Pattern::Glob
+    };
+    let (Some(pattern), Some(text)) = (pattern, bytes(1)) else {
+        return Ok(tc::Value::Null);
+    };
+    let [pattern, text] = [pattern, text].map(|raw| rawtext::code_points(&raw));
+    let found = rawtext::matches(&pattern, &text, kind);
+    Ok(tc::Value::from_i64(found.into()))
 }
 
 /// The functions that go by the characters of a text, for one whose bytes are
 /// not UTF-8. `None` for others, and for arguments that the engine converts.
-fn raw_scalar(func: &ScalarFunc, args: &[tc::Register], any_case: bool) -> Option<tc::Value> {
+fn raw_scalar(func: &ScalarFunc, args: &[tc::Register]) -> Option<tc::Value> {
     let raw = |i: usize| match args.get(i)?.get_value() {
         tc::Value::Text(t) => Some(rawtext::decode_str(t.as_str())),
         _ => None,
@@ -1191,57 +1252,8 @@ fn raw_scalar(func: &ScalarFunc, args: &[tc::Register], any_case: bool) -> Optio
         (ScalarFunc::Trim, 2) => text(rawtext::trim(&raw(0)?, &raw(1)?, true, true)),
         (ScalarFunc::LTrim, 2) => text(rawtext::trim(&raw(0)?, &raw(1)?, true, false)),
         (ScalarFunc::RTrim, 2) => text(rawtext::trim(&raw(0)?, &raw(1)?, false, true)),
-        (ScalarFunc::Like | ScalarFunc::Glob, 2 | 3) => {
-            let kind = if matches!(func, ScalarFunc::Glob) {
-                rawtext::Pattern::Glob
-            } else {
-                let escape = match args.len() {
-                    2 => None,
-                    // Not one character: the engine has the error.
-                    _ => match rawtext::code_points(&raw(2)?)[..] {
-                        [c] => Some(c),
-                        _ => return None,
-                    },
-                };
-                rawtext::Pattern::Like { any_case, escape }
-            };
-            let [pattern, of] = [raw(0)?, raw(1)?].map(|raw| rawtext::code_points(&raw));
-            tc::Value::from_i64(i64::from(rawtext::matches(&pattern, &of, kind)))
-        }
         _ => return None,
     })
-}
-
-/// `likeFunc()` after `PRAGMA case_sensitive_like = 1`.
-fn case_sensitive_like(args: &[tc::Register]) -> tc::Result<tc::Value> {
-    /// `SQLITE_MAX_LIKE_PATTERN_LENGTH`.
-    const MAX_PATTERN: usize = 50_000;
-    let error = |m: &str| Err(LimboError::SqlError(m.to_string()));
-    let values: Vec<&tc::Value> = args.iter().map(tc::Register::get_value).collect();
-    if values.iter().any(|v| matches!(v, tc::Value::Null)) {
-        return Ok(tc::Value::Null);
-    }
-    let text = |i: usize| match values.get(i) {
-        Some(tc::Value::Blob(b)) => String::from_utf8_lossy(b).into_owned(),
-        Some(v) => v.to_string(),
-        None => String::new(),
-    };
-    let pattern = text(0);
-    if pattern.len() > MAX_PATTERN {
-        return error("LIKE or GLOB pattern too complex");
-    }
-    let escape = if values.len() > 2 {
-        let escape = text(2);
-        let mut chars = escape.chars();
-        match (chars.next(), chars.next()) {
-            (Some(c), None) => Some(c),
-            _ => return error("ESCAPE expression must be a single character"),
-        }
-    } else {
-        None
-    };
-    let found = matches_exactly(&pattern, &text(1), escape);
-    Ok(tc::Value::from_i64(i64::from(found)))
 }
 
 /// `PRAGMA`'s table-valued function `name` for one object of a database.
@@ -1278,14 +1290,19 @@ mod tests {
             ("abc", "a%b", None, false),
             ("", "%", None, true),
             ("", "_", None, false),
-            ("a%c", "a!%c", Some('!'), true),
-            ("abc", "a!%c", Some('!'), false),
-            ("a", "a!", Some('!'), false),
+            ("a%c", "a!%c", Some("!"), true),
+            ("abc", "a!%c", Some("!"), false),
+            ("a", "a!", Some("!"), false),
             ("é", "_", None, true),
         ] {
+            let args: Vec<tc::Register> = [Some(pattern), Some(text), escape]
+                .into_iter()
+                .flatten()
+                .map(|t| tc::Register::Value(tc::Value::build_text(t)))
+                .collect();
             assert_eq!(
-                matches_exactly(pattern, text, escape),
-                want,
+                like_of_characters(&args, true, false).expect("LIKE"),
+                tc::Value::from_i64(want.into()),
                 "{text} {pattern}"
             );
         }

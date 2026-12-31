@@ -1,0 +1,117 @@
+172 functions of SQLite
+  upper with 2: done
+  UPPER with 1: refused
+  max with 3: done
+  like with -1: done
+  regexp with 2: done
+  coalesce with 1: done
+  date with 1: done
+  now with 0: done
+  uuid4 with 0: done
+  new with 1: done
+  collation nocase: refused
+  collation BINARY: refused
+  collation RTrim: refused
+  collation fresh: done
+[["00000",null,null],[2,3]]
+  afterwards upper with 1: done
+  afterwards collation nocase: done
+["mine",0]
+functions of one's own
+SELECT mine(a) FROM t
+  mine with 1: refused
+  Mine with 2: done
+  all_of with 1: refused
+  other with 1: done
+  all_of, an aggregate: refused
+  collation back: refused
+  ["mine"]
+  ["mine",1]
+SELECT 1
+  mine with 1: refused
+  Mine with 2: done
+  all_of with 1: refused
+  other with 1: done
+  all_of, an aggregate: refused
+  collation back: refused
+  ["mine",1]
+SELECT a FROM t WHERE a > 5
+  mine with 1: done
+  Mine with 2: done
+  all_of with 1: done
+  other with 1: done
+  all_of, an aggregate: done
+  collation back: done
+  ["other",0]
+UPDATE t SET a = a RETURNING a
+  mine with 1: refused
+  Mine with 2: done
+  all_of with 1: refused
+  other with 1: done
+  all_of, an aggregate: refused
+  collation back: refused
+  ["mine",1]
+INSERT INTO t VALUES (4)
+  mine with 1: done
+  Mine with 2: done
+  all_of with 1: done
+  other with 1: done
+  all_of, an aggregate: done
+  collation back: done
+  ["other",0]
+PRAGMA user_version
+  mine with 1: refused
+  Mine with 2: done
+  all_of with 1: refused
+  other with 1: done
+  all_of, an aggregate: refused
+  collation back: refused
+  ["mine",1]
+SELECT a FROM t ORDER BY a DESC
+  mine with 1: refused
+  Mine with 2: done
+  all_of with 1: refused
+  other with 1: done
+  all_of, an aggregate: refused
+  collation back: refused
+  ["mine",1]
+EXPLAIN SELECT 1
+  mine with 1: refused
+  Mine with 2: done
+  all_of with 1: refused
+  other with 1: done
+  all_of, an aggregate: refused
+  collation back: refused
+  ["mine",1]
+SQLite3
+  mine with 1: refused
+  5 unable to delete/modify user-function due to active statements
+  upper with 1: refused
+  5 unable to delete/modify user-function due to active statements
+  fresh with 1: done
+  5 unable to delete/modify user-function due to active statements
+  aggregate sum: refused
+  collation nocase: refused
+  5 unable to delete/modify collation sequence due to active statements
+  mine with 1, with exceptions: refused
+  mine with 1, afterwards: done
+  mine with 1, after reset(): done
+a function for any number hides SQLite's
+  upper with -1: refused
+  upper with 1: done
+  lower with 1: refused
+  upper with 1: refused
+which statements run
+  refused, done, refused, done  PRAGMA table_info(t)
+  refused, done, refused, done  PRAGMA database_list
+  done, done, done, done  PRAGMA user_version = 3
+  refused, done, refused, done  EXPLAIN SELECT a FROM t
+  refused, done, refused, done  EXPLAIN QUERY PLAN SELECT a FROM t
+  refused, done, refused, done  VALUES (1), (2)
+  refused, done, refused, done  SELECT count(*) FROM t
+  refused, done, refused, done  SELECT * FROM v
+  refused, done, done, done  DELETE FROM t WHERE b = 1 RETURNING a
+  done, done, done, done  DELETE FROM t WHERE a = 5 RETURNING a
+  refused, done, refused, done  SELECT a COLLATE back FROM t ORDER BY 1 COLLATE back
+  refused, done, refused, done  SELECT DISTINCT a COLLATE back FROM t
+  done  CREATE TABLE u(a)

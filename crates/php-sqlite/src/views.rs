@@ -108,20 +108,23 @@ pub(crate) struct Stored {
     sql: String,
 }
 
-/// While this lives, the engine copies the main database: the triggers it makes
-/// then are those of `main`.
-pub(crate) struct Copying<'a>(&'a Rules, bool);
+/// While this lives, the engine copies one of the databases: the triggers it
+/// makes then are those of that one.
+pub(crate) struct Copying<'a>(&'a Rules, bool, Option<String>);
 
 impl<'a> Copying<'a> {
-    pub fn new(rules: &'a Rules) -> Self {
+    pub fn new(rules: &'a Rules, schema: &str) -> Self {
         crate::rtree::reads_triggers(None);
-        Copying(rules, rules.copying.replace(true))
+        let attached = Some(schema).filter(|name| !name.eq_ignore_ascii_case("main"));
+        let had = rules.copied.replace(attached.map(str::to_string));
+        Copying(rules, rules.copying.replace(true), had)
     }
 }
 
 impl Drop for Copying<'_> {
     fn drop(&mut self) {
         self.0.copying.set(self.1);
+        self.0.copied.replace(self.2.take());
     }
 }
 
@@ -872,8 +875,11 @@ fn create(conn: &Arc<tc::Connection>, rules: &Rules, stmt: &mut Stmt, sql: &str)
     let database = tbl_name.namespace.as_ref().or(of_trigger);
     let database = database.map(|n| n.as_str().to_string());
     let given = tbl_name.name.as_str().to_string();
-    let copied = rules.copying.get().then_some("main");
-    let found = dialect::find(conn, database.as_deref().or(copied), &given);
+    let copied = rules.copying.get().then(|| {
+        let attached = rules.copied.borrow().clone();
+        attached.unwrap_or_else(|| "main".to_string())
+    });
+    let found = dialect::find(conn, database.as_deref().or(copied.as_deref()), &given);
     // A trigger is in the database of its view, only one in `temp` may not be.
     let holds = found.as_ref().map(|o| o.database.clone());
     let holds = holds.or_else(|| database.clone());

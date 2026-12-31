@@ -506,10 +506,10 @@ pub(crate) trait Settings {
     }
     fn set_case_sensitive_like(&self, _on: bool) {}
     fn set_secure_delete(&self, _mode: i64) {}
-    fn schema_version_override(&self) -> Option<i64> {
-        None
+    /// `SQLITE_DBCONFIG_DEFENSIVE`: nothing may change what the file says of itself.
+    fn defensive(&self) -> bool {
+        false
     }
-    fn set_schema_version_override(&self, _version: i64) {}
     /// Reads the schema again; `false` inside a transaction.
     fn read_schema(&self) -> bool {
         true
@@ -756,6 +756,22 @@ fn compound_order_by_collate(sql: &[u8], body: &[Token]) -> Option<Instead> {
     Some(Instead::Sql(format!("SELECT * FROM ({prefix}) {tail}")))
 }
 
+/// `sqlite3Atoi()`: the number a text starts with, 0 if there is none or it is out of range.
+fn atoi(text: &str) -> i32 {
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text.strip_prefix('+').unwrap_or(text)),
+    };
+    let hex = digits.strip_prefix("0x").or(digits.strip_prefix("0X"));
+    let (digits, radix) = match hex {
+        Some(hex) if !negative && hex.starts_with(|c: char| c.is_ascii_hexdigit()) => (hex, 16),
+        _ => (digits, 10),
+    };
+    let end = digits.find(|c: char| !c.is_digit(radix));
+    let n = i64::from_str_radix(&digits[..end.unwrap_or(digits.len())], radix).unwrap_or(0);
+    i32::try_from(if negative { -n } else { n }).unwrap_or(0)
+}
+
 /// The number `getSafetyLevel()` reads (`dflt` for a word it does not know).
 fn safety_level(value: &str, dflt: u8) -> u8 {
     let digits = value.bytes().take_while(u8::is_ascii_digit).count();
@@ -913,15 +929,6 @@ fn setting(conn: &dyn Settings, name: &str, value: Option<&str>, main: bool) -> 
             }
             answer(&conn.kept("secure_delete").unwrap_or(1).to_string())
         }
-        "schema_version" if main => match number {
-            Some(n) => {
-                conn.set_schema_version_override(n);
-                nothing()
-            }
-            None => conn
-                .schema_version_override()
-                .map(|v| Instead::Sql(format!("SELECT {v} AS schema_version"))),
-        },
         // What the engine always does.
         "cell_size_check" | "empty_result_callbacks" | "legacy_alter_table" => match value {
             Some(_) => nothing(),
@@ -948,6 +955,7 @@ fn pragma(conn: &dyn Settings, sql: &[u8], tokens: &[Token]) -> Option<Instead> 
     let value = match value {
         Some([v]) => Some(v.name(sql)),
         // A signed number.
+        Some([sign, v]) if sign.is(sql, "+") => Some(v.name(sql)),
         Some([_, v]) => Some(format!("-{}", v.name(sql))),
         Some(_) => return None,
         None => None,
@@ -1028,6 +1036,12 @@ fn pragma(conn: &dyn Settings, sql: &[u8], tokens: &[Token]) -> Option<Instead> 
             NOTHING.to_string()
         }
         ("incremental_vacuum", _) if main => NOTHING.to_string(),
+        ("schema_version", Some(_)) if conn.defensive() => NOTHING.to_string(),
+        // The engine takes nothing but a number.
+        ("schema_version", Some(v)) => {
+            let schema = schema.map_or(String::new(), |s| quoted(&s) + ".");
+            format!("PRAGMA {schema}schema_version = {}", atoi(&v))
+        }
         ("synchronous", None) if main || attached.is_some() => {
             format!("SELECT {} AS synchronous", conn.synchronous(attached)?)
         }

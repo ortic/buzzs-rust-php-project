@@ -1,0 +1,154 @@
+
+#### delete
+== made
+index ak on a: CREATE INDEX ak ON a(k)
+index bx on b: CREATE UNIQUE INDEX bx on b(y  COLLATE  NOCASE desc) where  y>'a'
+index eo on e: CREATE INDEX eo ON e(o)
+index i j on c: CREATE INDEX "i j" ON c([r s],lower(t))
+index wb on w: CREATE INDEX wb ON w(b  ASC)
+table a on a: CREATE TABLE a(k,v)
+table au on au: CREATE TABLE au(id INTEGER PRIMARY KEY AUTOINCREMENT,x)
+table b on b: CREATE TABLE b ( x INTEGER  PRIMARY KEY , y TEXT DEFAULT 'q' /* why */ , z )
+table c on c: CREATE TABLE c("p q" INT, [r s] TEXT, `t` BLOB, CHECK("p q">0))
+table d on d: CREATE TABLE d(kk,v)
+table e on e: CREATE TABLE e(o)
+table sqlite_sequence on sqlite_sequence: CREATE TABLE sqlite_sequence(name,seq)
+table w on w: CREATE TABLE w(a,b,PRIMARY KEY(a,b))WITHOUT ROWID
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON a BEGIN INSERT INTO b(y) VALUES(new.k);DELETE FROM b WHERE x=99; END
+trigger tb on b: CREATE TRIGGER tb  before  update of y on b when new.y<>old.y begin select  1; end
+view v "3" on v "3": CREATE VIEW "v ""3""" AS SELECT 'it''s'||x'41',1e3,.5,- 1,NOT 0 , k IS NOT NULL,k==1 FROM a
+view va on va: CREATE VIEW va AS SELECT k,v FROM a WHERE k=1
+view vb on vb: CREATE VIEW vb(m,n) as select  x , y  from b -- the rows
+== VACUUM
+1
+1 z1
+ok
+== VACUUM INTO
+2
+2 z2
+ok
+== ALTER TABLE a RENAME TO  a2
+index ak on a2: CREATE INDEX ak ON "a2"(k)
+table a2 on a2: CREATE TABLE "a2"(k,v)
+trigger ta on a2: CREATE TRIGGER ta AFTER INSERT ON "a2" BEGIN INSERT INTO b(y) VALUES(new.k);DELETE FROM b WHERE x=99; END
+view v "3" on v "3": CREATE VIEW "v ""3""" AS SELECT 'it''s'||x'41',1e3,.5,- 1,NOT 0 , k IS NOT NULL,k==1 FROM "a2"
+view va on va: CREATE VIEW va AS SELECT k,v FROM "a2" WHERE k=1
+table a gone
+== VACUUM
+== ALTER TABLE a2 RENAME TO a
+index ak on a: CREATE INDEX ak ON "a"(k)
+table a on a: CREATE TABLE "a"(k,v)
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON "a" BEGIN INSERT INTO b(y) VALUES(new.k);DELETE FROM b WHERE x=99; END
+view v "3" on v "3": CREATE VIEW "v ""3""" AS SELECT 'it''s'||x'41',1e3,.5,- 1,NOT 0 , k IS NOT NULL,k==1 FROM "a"
+view va on va: CREATE VIEW va AS SELECT k,v FROM "a" WHERE k=1
+table a2 gone
+== VACUUM
+== ALTER TABLE b RENAME COLUMN y TO yy
+index bx on b: CREATE UNIQUE INDEX bx on b(yy  COLLATE  NOCASE desc) where  yy>'a'
+table b on b: CREATE TABLE b ( x INTEGER  PRIMARY KEY , yy TEXT DEFAULT 'q' /* why */ , z )
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON "a" BEGIN INSERT INTO b(yy) VALUES(new.k);DELETE FROM b WHERE x=99; END
+trigger tb on b: CREATE TRIGGER tb  before  update of yy on b when new.yy<>old.yy begin select  1; end
+view vb on vb: CREATE VIEW vb(m,n) as select  x , yy  from b -- the rows
+== VACUUM
+== ALTER TABLE b RENAME yy TO "y"
+index bx on b: CREATE UNIQUE INDEX bx on b("y"  COLLATE  NOCASE desc) where  "y">'a'
+table b on b: CREATE TABLE b ( x INTEGER  PRIMARY KEY , "y" TEXT DEFAULT 'q' /* why */ , z )
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON "a" BEGIN INSERT INTO b("y") VALUES(new.k);DELETE FROM b WHERE x=99; END
+trigger tb on b: CREATE TRIGGER tb  before  update of "y" on b when new."y"<>old."y" begin select  1; end
+view vb on vb: CREATE VIEW vb(m,n) as select  x , "y"  from b -- the rows
+== VACUUM
+== ALTER TABLE d ADD COLUMN  n INT  DEFAULT 5
+table d on d: CREATE TABLE d(kk,v, n INT  DEFAULT 5)
+== VACUUM
+== ALTER TABLE d DROP COLUMN kk
+table d on d: CREATE TABLE d(v, n INT  DEFAULT 5)
+== VACUUM
+== ALTER TABLE e RENAME TO [e 2]
+index eo on e 2: CREATE INDEX eo ON "e 2"(o)
+table e 2 on e 2: CREATE TABLE "e 2"(o)
+table e gone
+== VACUUM
+== ALTER TABLE w RENAME COLUMN b TO bb
+index wb on w: CREATE INDEX wb ON w(bb  ASC)
+table w on w: CREATE TABLE w(a,bb,PRIMARY KEY(a,bb))WITHOUT ROWID
+== VACUUM
+2
+2 z2
+ok
+
+#### wal
+== made
+index ak on a: CREATE INDEX ak ON a(k)
+index bx on b: CREATE UNIQUE INDEX bx on b(y  COLLATE  NOCASE desc) where  y>'a'
+index eo on e: CREATE INDEX eo ON e(o)
+index i j on c: CREATE INDEX "i j" ON c([r s],lower(t))
+index wb on w: CREATE INDEX wb ON w(b  ASC)
+table a on a: CREATE TABLE a(k,v)
+table au on au: CREATE TABLE au(id INTEGER PRIMARY KEY AUTOINCREMENT,x)
+table b on b: CREATE TABLE b ( x INTEGER  PRIMARY KEY , y TEXT DEFAULT 'q' /* why */ , z )
+table c on c: CREATE TABLE c("p q" INT, [r s] TEXT, `t` BLOB, CHECK("p q">0))
+table d on d: CREATE TABLE d(kk,v)
+table e on e: CREATE TABLE e(o)
+table sqlite_sequence on sqlite_sequence: CREATE TABLE sqlite_sequence(name,seq)
+table w on w: CREATE TABLE w(a,b,PRIMARY KEY(a,b))WITHOUT ROWID
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON a BEGIN INSERT INTO b(y) VALUES(new.k);DELETE FROM b WHERE x=99; END
+trigger tb on b: CREATE TRIGGER tb  before  update of y on b when new.y<>old.y begin select  1; end
+view v "3" on v "3": CREATE VIEW "v ""3""" AS SELECT 'it''s'||x'41',1e3,.5,- 1,NOT 0 , k IS NOT NULL,k==1 FROM a
+view va on va: CREATE VIEW va AS SELECT k,v FROM a WHERE k=1
+view vb on vb: CREATE VIEW vb(m,n) as select  x , y  from b -- the rows
+== VACUUM
+1
+1 z1
+ok
+== VACUUM INTO
+2
+2 z2
+ok
+== ALTER TABLE a RENAME TO  a2
+index ak on a2: CREATE INDEX ak ON "a2"(k)
+table a2 on a2: CREATE TABLE "a2"(k,v)
+trigger ta on a2: CREATE TRIGGER ta AFTER INSERT ON "a2" BEGIN INSERT INTO b(y) VALUES(new.k);DELETE FROM b WHERE x=99; END
+view v "3" on v "3": CREATE VIEW "v ""3""" AS SELECT 'it''s'||x'41',1e3,.5,- 1,NOT 0 , k IS NOT NULL,k==1 FROM "a2"
+view va on va: CREATE VIEW va AS SELECT k,v FROM "a2" WHERE k=1
+table a gone
+== VACUUM
+== ALTER TABLE a2 RENAME TO a
+index ak on a: CREATE INDEX ak ON "a"(k)
+table a on a: CREATE TABLE "a"(k,v)
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON "a" BEGIN INSERT INTO b(y) VALUES(new.k);DELETE FROM b WHERE x=99; END
+view v "3" on v "3": CREATE VIEW "v ""3""" AS SELECT 'it''s'||x'41',1e3,.5,- 1,NOT 0 , k IS NOT NULL,k==1 FROM "a"
+view va on va: CREATE VIEW va AS SELECT k,v FROM "a" WHERE k=1
+table a2 gone
+== VACUUM
+== ALTER TABLE b RENAME COLUMN y TO yy
+index bx on b: CREATE UNIQUE INDEX bx on b(yy  COLLATE  NOCASE desc) where  yy>'a'
+table b on b: CREATE TABLE b ( x INTEGER  PRIMARY KEY , yy TEXT DEFAULT 'q' /* why */ , z )
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON "a" BEGIN INSERT INTO b(yy) VALUES(new.k);DELETE FROM b WHERE x=99; END
+trigger tb on b: CREATE TRIGGER tb  before  update of yy on b when new.yy<>old.yy begin select  1; end
+view vb on vb: CREATE VIEW vb(m,n) as select  x , yy  from b -- the rows
+== VACUUM
+== ALTER TABLE b RENAME yy TO "y"
+index bx on b: CREATE UNIQUE INDEX bx on b("y"  COLLATE  NOCASE desc) where  "y">'a'
+table b on b: CREATE TABLE b ( x INTEGER  PRIMARY KEY , "y" TEXT DEFAULT 'q' /* why */ , z )
+trigger ta on a: CREATE TRIGGER ta AFTER INSERT ON "a" BEGIN INSERT INTO b("y") VALUES(new.k);DELETE FROM b WHERE x=99; END
+trigger tb on b: CREATE TRIGGER tb  before  update of "y" on b when new."y"<>old."y" begin select  1; end
+view vb on vb: CREATE VIEW vb(m,n) as select  x , "y"  from b -- the rows
+== VACUUM
+== ALTER TABLE d ADD COLUMN  n INT  DEFAULT 5
+table d on d: CREATE TABLE d(kk,v, n INT  DEFAULT 5)
+== VACUUM
+== ALTER TABLE d DROP COLUMN kk
+table d on d: CREATE TABLE d(v, n INT  DEFAULT 5)
+== VACUUM
+== ALTER TABLE e RENAME TO [e 2]
+index eo on e 2: CREATE INDEX eo ON "e 2"(o)
+table e 2 on e 2: CREATE TABLE "e 2"(o)
+table e gone
+== VACUUM
+== ALTER TABLE w RENAME COLUMN b TO bb
+index wb on w: CREATE INDEX wb ON w(bb  ASC)
+table w on w: CREATE TABLE w(a,bb,PRIMARY KEY(a,bb))WITHOUT ROWID
+== VACUUM
+2
+2 z2
+ok

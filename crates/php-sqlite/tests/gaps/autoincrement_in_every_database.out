@@ -1,0 +1,102 @@
+-- main
+SELECT rowid, type, name, tbl_name, rootpage FROM main.sqlite_schema
+    1|table|t|t|2
+    2|index|sqlite_autoindex_t_1|t|3
+    3|table|sqlite_sequence|sqlite_sequence|4
+    4|index|i|t|5
+    5|table|plain|plain|6
+SELECT name FROM main.sqlite_master WHERE type = 'table'
+    t
+    sqlite_sequence
+    plain
+SELECT count(*), max(rootpage) FROM main.sqlite_schema
+    5|6
+SELECT name FROM pragma_table_list WHERE schema = 'main' ORDER BY name
+    plain
+    sqlite_schema
+    sqlite_sequence
+    t
+PRAGMA main.page_count
+    6
+SELECT * FROM main.sqlite_sequence
+    t|2
+SELECT * FROM main.u, main.sqlite_sequence
+    3|z|u|3
+SELECT rowid, name FROM main.sqlite_schema
+    3|sqlite_sequence
+    5|plain
+    6|t2
+PRAGMA main.integrity_check
+    ok
+SELECT name, sql FROM sqlite_schema
+    sqlite_sequence|CREATE TABLE sqlite_sequence(name,seq)
+    plain|CREATE TABLE plain(b)
+    t2|CREATE TABLE t2(id INTEGER PRIMARY KEY AUTOINCREMENT, a)
+PRAGMA page_count
+    6
+-- other
+SELECT rowid, type, name, tbl_name, rootpage FROM other.sqlite_schema
+    1|table|t|t|2
+    2|index|sqlite_autoindex_t_1|t|3
+    3|table|sqlite_sequence|sqlite_sequence|4
+    4|index|i|t|5
+    5|table|plain|plain|6
+SELECT name FROM other.sqlite_master WHERE type = 'table'
+    t
+    sqlite_sequence
+    plain
+SELECT count(*), max(rootpage) FROM other.sqlite_schema
+    5|6
+SELECT name FROM pragma_table_list WHERE schema = 'other' ORDER BY name
+    plain
+    sqlite_schema
+    sqlite_sequence
+    t
+PRAGMA other.page_count
+    6
+SELECT * FROM other.sqlite_sequence
+    t|2
+SELECT * FROM other.u, other.sqlite_sequence
+    3|z|u|3
+SELECT rowid, name FROM other.sqlite_schema
+    3|sqlite_sequence
+    5|plain
+    6|t2
+PRAGMA other.integrity_check
+    ok
+SELECT name, sql FROM sqlite_schema
+    sqlite_sequence|CREATE TABLE sqlite_sequence(name,seq)
+    plain|CREATE TABLE plain(b)
+    t2|CREATE TABLE t2(id INTEGER PRIMARY KEY AUTOINCREMENT, a)
+PRAGMA page_count
+    6
+-- temp
+SELECT rowid, type, name, tbl_name, rootpage FROM temp.sqlite_schema
+    1|table|t|t|2
+    2|index|sqlite_autoindex_t_1|t|3
+    3|table|sqlite_sequence|sqlite_sequence|4
+    4|index|i|t|5
+    5|table|plain|plain|6
+SELECT name FROM temp.sqlite_master WHERE type = 'table'
+    t
+    sqlite_sequence
+    plain
+SELECT count(*), max(rootpage) FROM temp.sqlite_schema
+    5|6
+SELECT name FROM pragma_table_list WHERE schema = 'temp' ORDER BY name
+    plain
+    sqlite_sequence
+    sqlite_temp_schema
+    t
+PRAGMA temp.page_count
+    6
+SELECT * FROM temp.sqlite_sequence
+    t|2
+SELECT * FROM temp.u, temp.sqlite_sequence
+    3|z|u|3
+SELECT rowid, name FROM temp.sqlite_schema
+    3|sqlite_sequence
+    5|plain
+    6|t2
+PRAGMA temp.integrity_check
+    ok

@@ -1,0 +1,54 @@
+== delete
+delete
+VACUUM "o ""q": done
+bool(true)
+int(0)
+bool(true)
+string(2) "ok"
+delete 5 6
+table|t|t|CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT, b)
+table|sqlite_sequence|sqlite_sequence|CREATE TABLE sqlite_sequence(name,seq)
+table|w|w|CREATE TABLE w(k TEXT PRIMARY KEY, v) WITHOUT ROWID
+index|i|t|CREATE INDEX i ON t(b, a DESC) WHERE b > 1
+view|v|v|CREATE VIEW v AS SELECT count(*) AS n FROM t
+trigger|g|w|CREATE TRIGGER g AFTER DELETE ON w BEGIN INSERT INTO t(a) VALUES (old.k); END
+trigger|h|v|CREATE TRIGGER h INSTEAD OF INSERT ON v BEGIN INSERT INTO w VALUES (new.n, 1); END
+seen
+20row 20,3001new,3002k,3003é 9
+VACUUM "o ""q": 1 cannot VACUUM from within a transaction
+VACUUM "o ""q": 1 cannot VACUUM - SQL statements in progress
+VACUUM "o ""q": 8 attempt to write a readonly database
+BEGIN IMMEDIATE: done
+VACUUM "o ""q": 5 database is locked
+VACUUM nosuch: 1 unknown database nosuch
+bool(true)
+bool(true)
+3004 ok 1
+24
+== wal
+wal
+VACUUM "o ""q": done
+bool(true)
+int(0)
+bool(true)
+string(2) "ok"
+wal 5 6
+table|t|t|CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT, b)
+table|sqlite_sequence|sqlite_sequence|CREATE TABLE sqlite_sequence(name,seq)
+table|w|w|CREATE TABLE w(k TEXT PRIMARY KEY, v) WITHOUT ROWID
+index|i|t|CREATE INDEX i ON t(b, a DESC) WHERE b > 1
+view|v|v|CREATE VIEW v AS SELECT count(*) AS n FROM t
+trigger|g|w|CREATE TRIGGER g AFTER DELETE ON w BEGIN INSERT INTO t(a) VALUES (old.k); END
+trigger|h|v|CREATE TRIGGER h INSTEAD OF INSERT ON v BEGIN INSERT INTO w VALUES (new.n, 1); END
+seen
+20row 20,3001new,3002k,3003é 9
+VACUUM "o ""q": 1 cannot VACUUM from within a transaction
+VACUUM "o ""q": 1 cannot VACUUM - SQL statements in progress
+VACUUM "o ""q": 8 attempt to write a readonly database
+BEGIN IMMEDIATE: done
+VACUUM "o ""q": 5 database is locked
+VACUUM nosuch: 1 unknown database nosuch
+bool(true)
+bool(true)
+3004 ok 1
+24

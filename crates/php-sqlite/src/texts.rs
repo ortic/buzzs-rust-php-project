@@ -460,17 +460,20 @@ pub(crate) fn change(sql: &[u8]) -> Option<Change> {
     }
     let head = head(bytes, &all)?;
     let name = all.get(head.name)?;
-    let last = all.last()?.end;
-    // Up to the `;`, blanks included, for an index only
+    // Up to the `;` or the end, comments and blanks included, for an index;
+    // without the blanks at the end for a view; up to the last word for a trigger
     // (`sqlite3CreateIndex()`, `sqlite3CreateView()`, `sqlite3FinishTrigger()`).
-    let end = match (head.kind, semicolon) {
-        ("index", Some(t)) => t.start,
-        ("table", _) => return None,
-        _ => last,
-    };
     let kind = head.kind;
+    let end = match kind {
+        "index" | "view" => semicolon.map_or(sql.len(), |t| t.start),
+        "table" => return None,
+        _ => all.last()?.end,
+    };
     let unique = if head.unique { "UNIQUE " } else { "" };
-    let text = sql.get(name.start..end)?;
+    let mut text = sql.get(name.start..end)?;
+    if kind == "view" {
+        text = text.trim_end_matches([' ', '\t', '\n', '\x0b', '\x0c', '\r']);
+    }
     let on = all.iter().skip(head.name).position(|t| t.is(bytes, "on"));
     let table = on.filter(|_| kind != "view").and_then(|on| {
         let at = head.name + on + 1;
@@ -882,6 +885,24 @@ mod tests {
                 "view",
                 "v",
                 "CREATE VIEW v as select 1",
+            ),
+            (
+                "create view v as select 1 -- one\n ;",
+                "view",
+                "v",
+                "CREATE VIEW v as select 1 -- one",
+            ),
+            (
+                "create index i on t(a) /* all */  ",
+                "index",
+                "i",
+                "CREATE INDEX i on t(a) /* all */  ",
+            ),
+            (
+                "create trigger r after insert on t begin select 1; end -- one",
+                "trigger",
+                "r",
+                "CREATE TRIGGER r after insert on t begin select 1; end",
             ),
         ] {
             assert_eq!(

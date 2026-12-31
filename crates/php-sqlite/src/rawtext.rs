@@ -404,7 +404,12 @@ fn compared(mut pattern: &[u32], mut text: &[u32], kind: Pattern) -> Match {
         Pattern::Like { any_case, escape } => ('%', '_', escape.unwrap_or(0), any_case),
         Pattern::Glob => ('*', '?', u32::from('['), false),
     };
-    let (all, one) = (u32::from(all), u32::from(one));
+    // As `likeFunc()`: a wildcard that is the character of `ESCAPE` is none.
+    let wildcard = |c: char| match u32::from(c) {
+        c if c == other => 0,
+        c => c,
+    };
+    let (all, one) = (wildcard(all), wildcard(one));
     loop {
         let mut c = next(&mut pattern);
         let mut escaped = false;
@@ -415,11 +420,10 @@ fn compared(mut pattern: &[u32], mut text: &[u32], kind: Pattern) -> Match {
                 Match::No
             };
         }
-        // The character of `ESCAPE` comes before the wildcards it may be.
         if c == all {
             loop {
                 c = next(&mut pattern);
-                if c == one {
+                if c == one && one != 0 {
                     if next(&mut text) == 0 {
                         return Match::NoWildcard;
                     }

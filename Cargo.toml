@@ -118,14 +118,14 @@ rust-version = "1.88"
 # Turso 0.9.0-pre.10 with our patches (branch `ferric/0.9.0-pre.10`: tables
 # `WITHOUT ROWID`, rows with equal keys keep their order when a sort goes to disk,
 # TEXT that isn't UTF-8, a schema that the next connection takes over, fewer
-# instructions for a write), all six crates of one commit.
+# instructions for a write, a schema as SQLite writes it), all six crates of one commit.
 [patch.crates-io]
-turso_ast = { git = "https://github.com/FerricPHP/turso", rev = "54d03208a1ae8fc0e22d3171faa7edcdc49abcab" }
-turso_core = { git = "https://github.com/FerricPHP/turso", rev = "54d03208a1ae8fc0e22d3171faa7edcdc49abcab" }
-turso_ext = { git = "https://github.com/FerricPHP/turso", rev = "54d03208a1ae8fc0e22d3171faa7edcdc49abcab" }
-turso_macros = { git = "https://github.com/FerricPHP/turso", rev = "54d03208a1ae8fc0e22d3171faa7edcdc49abcab" }
-turso_parser = { git = "https://github.com/FerricPHP/turso", rev = "54d03208a1ae8fc0e22d3171faa7edcdc49abcab" }
-turso_sqlite = { git = "https://github.com/FerricPHP/turso", rev = "54d03208a1ae8fc0e22d3171faa7edcdc49abcab" }
+turso_ast = { git = "https://github.com/FerricPHP/turso", rev = "da39b399e583a1f9b00962cc907f7a0796d93306" }
+turso_core = { git = "https://github.com/FerricPHP/turso", rev = "da39b399e583a1f9b00962cc907f7a0796d93306" }
+turso_ext = { git = "https://github.com/FerricPHP/turso", rev = "da39b399e583a1f9b00962cc907f7a0796d93306" }
+turso_macros = { git = "https://github.com/FerricPHP/turso", rev = "da39b399e583a1f9b00962cc907f7a0796d93306" }
+turso_parser = { git = "https://github.com/FerricPHP/turso", rev = "da39b399e583a1f9b00962cc907f7a0796d93306" }
+turso_sqlite = { git = "https://github.com/FerricPHP/turso", rev = "da39b399e583a1f9b00962cc907f7a0796d93306" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -1,0 +1,7 @@
+done
+bool(true)
+int(10)
+string(2) "ok"
+table t CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT, a)
+table sqlite_sequence CREATE TABLE sqlite_sequence(name,seq)
+index i CREATE INDEX i ON t(a)

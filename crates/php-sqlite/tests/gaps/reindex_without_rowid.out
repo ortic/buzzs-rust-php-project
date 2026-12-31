@@ -1,0 +1,45 @@
+REINDEX
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x ok; 300 rows, 897000 bytes
+  from x on: x214 X239 x264 X289 X39 x64 X89 Y107 y132 Y157 y182 Y207 y232 Y257 y282 y32 Y57 Y7 y82
+REINDEX t
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x ok; 300 rows, 897000 bytes
+  from x on: x214 X239 x264 X289 X39 x64 X89 Y107 y132 Y157 y182 Y207 y232 Y257 y282 y32 Y57 Y7 y82
+REINDEX main.t
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x ok; 300 rows, 897000 bytes
+  from x on: x214 X239 x264 X289 X39 x64 X89 Y107 y132 Y157 y182 Y207 y232 Y257 y282 y32 Y57 Y7 y82
+REINDEX nocase
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x ok; 300 rows, 897000 bytes
+  from x on: x214 X239 x264 X289 X39 x64 X89 Y107 y132 Y157 y182 Y207 y232 Y257 y282 y32 Y57 Y7 y82
+REINDEX binary
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x ok; 300 rows, 897000 bytes
+  from x on: x214 X239 x264 X289 X39 x64 X89 Y107 y132 Y157 y182 Y207 y232 Y257 y282 y32 Y57 Y7 y82
+REINDEX rtrim
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x row not in PRIMARY KEY order for t; 300 rows, 897000 bytes
+REINDEX i
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x row not in PRIMARY KEY order for t; 300 rows, 897000 bytes
+REINDEX sqlite_autoindex_t_1
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x ok; 300 rows, 897000 bytes
+  from x on: x214 X239 x264 X289 X39 x64 X89 Y107 y132 Y157 y182 Y207 y232 Y257 y282 y32 Y57 Y7 y82
+REINDEX main.SQLITE_AUTOINDEX_T_1
+  before: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  after: 1 x ok; 300 rows, 897000 bytes
+  from x on: x214 X239 x264 X289 X39 x64 X89 Y107 y132 Y157 y182 Y207 y232 Y257 y282 y32 Y57 Y7 y82
+UNIQUE constraint failed: t.a, 1555
+unable to identify the object to be reindexed, 1
+a1,B2,A3, 0
+a TEXT COLLATE BINARY PRIMARY KEY, b COLLATE RTRIM, c: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  REINDEX rtrim: 1 x row not in PRIMARY KEY order for t; A125 A175 A225 A25 A275 A75 B143 B193 B243 B293 B43 B93
+a TEXT COLLATE BINARY, b, c, PRIMARY KEY(a DESC): 1 x row not in PRIMARY KEY order for t; 1 x ok
+  REINDEX t: 1 x ok; y82 Y7 Y57 y32 y282 Y257 y232 Y207 y182 Y157 y132 Y107
+a TEXT COLLATE BINARY, b, c, PRIMARY KEY(b DESC, a): 1 x row 16 missing from index i, 6 x row not in PRIMARY KEY order for t, 1 x row 17 missing from index i, 1 x row 18 missing from index i, 1 x row 19 missing from index i, 1 x row 20 missing from index i, 1 x row 21 missing from index i, 1 x row 22 missing from index i, 1 x row 23 missing from index i, 1 x row 24 missing from index i, 1 x row 25 missing from index i, 1 x row 26 missing from index i, 1 x row 27 missing from index i, 1 x row 28 missing from index i, 1 x row 29 missing from index i, 1 x row 30 missing from index i, 1 x row 31 missing from index i, 1 x row 32 missing from index i, 1 x row 33 missing from index i, 1 x row 44 missing from index i, 1 x row 45 missing from index i, 1 x row 46 missing from index i, 1 x row 47 missing from index i, 1 x row 48 missing from index i, 1 x row 49 missing from index i, 1 x row 50 missing from index i, 1 x row 51 missing from index i, 1 x row 52 missing from index i, 1 x row 53 missing from index i, 1 x row 69 missing from index i, 1 x row 70 missing from index i, 1 x row 71 missing from index i, 1 x row 72 missing from index i, 1 x row 73 missing from index i, 1 x row 74 missing from index i, 1 x row 75 missing from index i, 1 x row 76 missing from index i, 1 x row 77 missing from index i, 1 x row 78 missing from index i, 1 x row 79 missing from index i, 1 x row 80 missing from index i, 1 x row 81 missing from index i, 1 x row 82 missing from index i, 1 x row 83 missing from index i, 1 x row 84 missing from index i, 1 x row 85 missing from index i, 1 x row 86 missing from index i, 1 x row 87 missing from index i, 1 x row 88 missing from index i, 1 x row 89 missing from index i, 1 x row 102 missing from index i, 1 x row 103 missing from index i, 1 x row 104 missing from index i, 1 x row 105 missing from index i, 1 x row 106 missing from index i, 1 x row 107 missing from index i, 1 x row 108 missing from index i, 1 x row 109 missing from index i, 1 x row 110 missing from index i, 1 x row 111 missing from index i, 1 x row 112 missing from index i, 1 x row 113 missing from index i, 1 x row 114 missing from index i, 1 x row 115 missing from index i, 1 x row 116 missing from index i, 1 x row 117 missing from index i, 1 x row 148 missing from index i, 1 x row 149 missing from index i, 1 x row 150 missing from index i, 1 x row 151 missing from index i, 1 x row 152 missing from index i, 1 x row 153 missing from index i, 1 x row 154 missing from index i, 1 x row 155 missing from index i, 1 x row 156 missing from index i, 1 x row 157 missing from index i, 1 x row 158 missing from index i, 1 x row 159 missing from index i, 1 x row 160 missing from index i, 1 x row 161 missing from index i, 1 x row 162 missing from index i, 1 x row 163 missing from index i, 1 x row 164 missing from index i, 1 x row 165 missing from index i, 1 x row 177 missing from index i, 1 x row 178 missing from index i, 1 x row 179 missing from index i, 1 x row 180 missing from index i, 1 x row 181 missing from index i, 1 x row 182 missing from index i, 1 x row 183 missing from index i, 1 x row 212 missing from index i, 1 x row 213 missing from index i, 1 x row 214 missing from index i, 1 x row 215 missing from index i; 1 x ok
+  DROP INDEX i; REINDEX nocase: 1 x ok; A125 B143 C161 D179 E197 F215 G233 g8 H251 h26 I269 i44
+a TEXT COLLATE BINARY PRIMARY KEY, b, c: 1 x row not in PRIMARY KEY order for t; 1 x ok
+  REINDEX i: 1 x row not in PRIMARY KEY order for t; A a b
