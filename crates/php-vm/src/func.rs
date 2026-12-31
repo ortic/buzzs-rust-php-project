@@ -4,7 +4,7 @@
 
 use crate::class::Class;
 use crate::few::Few;
-pub use crate::fun::{Fun, WeakFun};
+pub use crate::fun::{Fun, Handle, WeakFun, WeakHandle};
 use crate::opcode::Code;
 use crate::opcode::ParamInfo;
 use crate::types::TypeDecl;
@@ -166,7 +166,7 @@ pub struct ClosureUse {
 #[repr(C)]
 pub struct UserFunction {
     /// The code.
-    pub code: Rc<Code>,
+    pub code: crate::func::Handle<Code>,
     /// Closure `use` variables.
     pub uses: Few<ClosureUse>,
     /// `ZEND_ACC_*` flags (visibility etc. for methods).

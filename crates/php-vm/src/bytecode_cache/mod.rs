@@ -338,7 +338,10 @@ mod tests {
         let unit = compile_src(PROGRAM, DEFAULT_OPTIMIZATION_LEVEL);
         let back = decode(&encode(&unit).expect("encode")).expect("decode");
         // The unit's table is the main op array's table.
-        assert!(Rc::ptr_eq(&back.decls, &back.main.code.decls));
+        assert!(crate::func::Handle::ptr_eq(
+            &back.decls,
+            &back.main.code.decls
+        ));
         // A function declared inside `outer` is in `outer`'s table and in
         // the unit's table: both must be the same decoded function.
         let unit_fns = &back.decls.functions;

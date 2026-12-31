@@ -157,7 +157,7 @@ pub enum ConstExpr {
     /// Already a value.
     Value(Value),
     /// Code computing the value (ends with `Return`).
-    Code(Rc<Code>),
+    Code(crate::func::Handle<Code>),
     /// An internal class constant's value, computed when the constant is
     /// first read, as a `CONSTANT_AST` value is by
     /// `zend_update_class_constant`: a value only a library can give (say

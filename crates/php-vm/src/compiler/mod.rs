@@ -154,7 +154,7 @@ pub struct CompiledUnit {
     /// The unit's declaration table: the main op array's declarations
     /// (which `hoisted_functions` and `hoisted_classes` index), followed in
     /// compile order by every declaration nested deeper in the unit.
-    pub decls: Rc<DeclTable>,
+    pub decls: crate::func::Handle<DeclTable>,
     /// Compile-time warnings (level bits, message, line) to emit before
     /// execution.
     pub warnings: Vec<(i64, String, u32)>,

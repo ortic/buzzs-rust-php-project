@@ -59,7 +59,7 @@ pub(crate) struct BuiltFn {
     /// source order — the record order restricted to this body). Shares the
     /// unit table's `Rc`s, so `localize_decls` finds each one by
     /// `Rc::ptr_eq`. An empty table for a body with no nested declarations.
-    pub own: Rc<DeclTable>,
+    pub own: crate::func::Handle<DeclTable>,
 }
 
 /// Everything the builder derives from one file's [`DeclRecorder`]: the
@@ -69,7 +69,7 @@ pub(crate) struct BuiltDecls {
     /// The unit's declaration table: every record in record order. Also the
     /// main op array's own table (`Rc::ptr_eq` — the old compiler's main
     /// context declared into the unit table itself).
-    pub table: Rc<DeclTable>,
+    pub table: crate::func::Handle<DeclTable>,
     /// `CompiledUnit::hoisted_functions`: unit-table indices of the
     /// top-level, unconditional function declarations, in table order.
     pub hoisted_functions: Vec<u32>,
@@ -129,7 +129,7 @@ pub(crate) fn place_table(
     functions: &[Fun],
     classes: &[Rc<ClassDecl>],
     const_attributes: &[Rc<Vec<AttributeInfo>>],
-) -> Rc<DeclTable> {
+) -> crate::func::Handle<DeclTable> {
     assert_eq!(
         functions.len(),
         recorder.functions.len(),
@@ -166,7 +166,7 @@ pub(crate) fn place_table(
     table
         .anon_class_starts
         .fill(starts(&recorder.anon_class_starts));
-    Rc::new(table)
+    crate::func::Handle::new(table)
 }
 
 /// Whether a built class declaration may be early bound
@@ -322,7 +322,7 @@ impl<'a> FnAst<'a> {
 pub(crate) fn build_fn_host(
     record: &FnRecord,
     node: &FnAst<'_>,
-    own: Rc<DeclTable>,
+    own: crate::func::Handle<DeclTable>,
     class_name: Option<&ZStr>,
     compiler: &mut DeclMeta,
 ) -> CResult<Fun> {
@@ -341,7 +341,7 @@ pub(crate) fn build_fn_host(
 fn build_fn_host_inner(
     record: &FnRecord,
     node: &FnAst<'_>,
-    own: Rc<DeclTable>,
+    own: crate::func::Handle<DeclTable>,
     class_name: Option<&ZStr>,
     compiler: &mut DeclMeta,
 ) -> CResult<Fun> {
@@ -689,7 +689,7 @@ fn build_fn_host_inner(
         return_type: return_type.map(crate::few::One::new),
         flags: fl,
         code: Code::new(OpArray {
-            cv_names,
+            cv_names: cv_names.into(),
             filename: compiler.filename.clone(),
             num_statics,
             static_vars: static_vars.into(),
@@ -762,10 +762,15 @@ fn collect_static_vars(
 /// Overwrites a freshly built method or property-hook host's own declaration
 /// table (and, when supplied for meta-mode methods, its `static_vars` /
 /// `num_statics`) while its `Rc`s are still unique.
-fn set_host_own_decls(host: &mut Fun, own: Rc<DeclTable>, static_vars: Option<Vec<StaticVarDecl>>) {
+fn set_host_own_decls(
+    host: &mut Fun,
+    own: crate::func::Handle<DeclTable>,
+    static_vars: Option<Vec<StaticVarDecl>>,
+) {
     let uf =
         crate::func::Fun::get_mut(host).expect("freshly built method/hook host must be unique");
-    let code = Rc::get_mut(&mut uf.code).expect("freshly built host code must be unique");
+    let code =
+        crate::func::Handle::get_mut(&mut uf.code).expect("freshly built host code must be unique");
     let data = code
         .data_mut()
         .expect("freshly built host op array must be unique");
@@ -806,7 +811,7 @@ struct DeclWalker<'a, 'c> {
     /// Number of recorded function/class entries not yet joined.
     remaining_decls: usize,
     /// Shared empty own-table for decl-free method bodies.
-    empty_decls: Rc<DeclTable>,
+    empty_decls: crate::func::Handle<DeclTable>,
     /// First compile error encountered during host/class/const-attr replay.
     error: Option<CompileError>,
 }
@@ -846,18 +851,18 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
             at_top_level: true,
             decl_starts,
             remaining_decls,
-            empty_decls: Rc::new(DeclTable::default()),
+            empty_decls: crate::func::Handle::new(DeclTable::default()),
             error: None,
         }
     }
 
     /// The table of the innermost body, which ends here.
-    fn leave_scope(&mut self) -> Rc<DeclTable> {
+    fn leave_scope(&mut self) -> crate::func::Handle<DeclTable> {
         let Scope { functions, classes } = self.scopes.pop().unwrap_or_default();
         let table = DeclTable::default();
         table.functions.fill(functions);
         table.classes.fill(classes);
-        Rc::new(table)
+        crate::func::Handle::new(table)
     }
 
     fn take_fn_record(&mut self, start: u32) -> Option<usize> {
@@ -1101,7 +1106,7 @@ impl<'a, 'c> DeclWalker<'a, 'c> {
         &mut self,
         rec_idx: usize,
         node: &FnAst<'_>,
-        own: Rc<DeclTable>,
+        own: crate::func::Handle<DeclTable>,
         class_name: Option<&ZStr>,
     ) {
         let record = &self.recorder.functions[rec_idx];
@@ -1535,7 +1540,7 @@ pub(crate) fn build_const_expr_decls(
 /// `line_end: 0`. The C-ops pass attaches the real Zend op array onto
 /// `main.code.zend`.
 pub(crate) fn build_main_host(
-    decls: Rc<DeclTable>,
+    decls: crate::func::Handle<DeclTable>,
     filename: ZStr,
     strict_types: bool,
     num_statics: u32,
@@ -1720,8 +1725,8 @@ mod tests {
         panic!("no function statement");
     }
 
-    fn empty_table() -> Rc<DeclTable> {
-        Rc::new(DeclTable::default())
+    fn empty_table() -> crate::func::Handle<DeclTable> {
+        crate::func::Handle::new(DeclTable::default())
     }
 
     #[test]
@@ -1767,7 +1772,10 @@ mod tests {
         )
         .expect("builds");
         let table = &host2.code.decls;
-        assert!(Rc::ptr_eq(table, &own), "the own table is the code's decls");
+        assert!(
+            crate::func::Handle::ptr_eq(table, &own),
+            "the own table is the code's decls"
+        );
         assert!(table.functions.is_empty());
     }
 

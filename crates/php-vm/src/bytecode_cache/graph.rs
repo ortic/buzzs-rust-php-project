@@ -101,7 +101,7 @@ struct Encoder<'w> {
     returns: Vec<One<TypeDecl>>,
     tables: Ids,
     /// Tables referenced but not yet written.
-    pending: Vec<(u32, Rc<DeclTable>)>,
+    pending: Vec<(u32, crate::func::Handle<DeclTable>)>,
     /// Where each code's op array is written.
     bodies: Bodies,
 }
@@ -158,7 +158,7 @@ impl<'w> Encoder<'w> {
         self.tables()
     }
 
-    fn table(&mut self, table: &Rc<DeclTable>) {
+    fn table(&mut self, table: &crate::func::Handle<DeclTable>) {
         // Most functions declare nothing (`num_dynamic_func_defs`).
         if table.functions.is_empty()
             && table.classes.is_empty()
@@ -167,7 +167,7 @@ impl<'w> Encoder<'w> {
             self.w.u32(NO_DECLARATIONS);
             return;
         }
-        let (id, new) = self.tables.get(Rc::as_ptr(table));
+        let (id, new) = self.tables.get(crate::func::Handle::as_ptr(table));
         self.w.u32(id);
         if new {
             self.pending.push((id, table.clone()));
@@ -301,8 +301,8 @@ impl<'w> Encoder<'w> {
         Ok(())
     }
 
-    fn code(&mut self, code: &Rc<Code>) -> EResult {
-        let (id, new) = self.code.get(Rc::as_ptr(code));
+    fn code(&mut self, code: &crate::func::Handle<Code>) -> EResult {
+        let (id, new) = self.code.get(crate::func::Handle::as_ptr(code));
         self.w.u32(id);
         if !new {
             return Ok(());
@@ -695,7 +695,7 @@ impl<T: Clone> Slots<T> {
 struct Decoder<'r, 'a> {
     r: &'r mut Reader<'a>,
     functions: Slots<Fun>,
-    code: Slots<Rc<Code>>,
+    code: Slots<crate::func::Handle<Code>>,
     classes: Slots<Rc<ClassDecl>>,
     hooks: Slots<Rc<PropHooks>>,
     attr_lists: Slots<Rc<Vec<AttributeInfo>>>,
@@ -704,10 +704,10 @@ struct Decoder<'r, 'a> {
     /// Where the lists begin, which is where the rest ends.
     end: usize,
     /// Tables are created empty at first reference and filled later.
-    tables: Vec<Rc<DeclTable>>,
+    tables: Vec<crate::func::Handle<DeclTable>>,
     filled: Vec<bool>,
     /// The table of every code that declares nothing.
-    nothing: Rc<DeclTable>,
+    nothing: crate::func::Handle<DeclTable>,
     /// C's op arrays whose static variables are their function's, by the
     /// address of the code that holds them: each attached when the
     /// function whose code it is has been read (`static_variables_ptr`).
@@ -730,7 +730,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
             end: 0,
             tables: Vec::new(),
             filled: Vec::new(),
-            nothing: Rc::new(DeclTable::default()),
+            nothing: crate::func::Handle::new(DeclTable::default()),
             zend_pending: rustc_hash::FxHashMap::default(),
             image,
         }
@@ -793,7 +793,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
         })
     }
 
-    fn table(&mut self) -> DResult<Rc<DeclTable>> {
+    fn table(&mut self) -> DResult<crate::func::Handle<DeclTable>> {
         let id = self.r.u32()?;
         if id == NO_DECLARATIONS {
             return Ok(self.nothing.clone());
@@ -802,7 +802,7 @@ impl<'r, 'a> Decoder<'r, 'a> {
         match idx.cmp(&self.tables.len()) {
             std::cmp::Ordering::Less => Ok(self.tables[idx].clone()),
             std::cmp::Ordering::Equal => {
-                let t = Rc::new(DeclTable::default());
+                let t = crate::func::Handle::new(DeclTable::default());
                 self.tables.push(t.clone());
                 self.filled.push(false);
                 Ok(t)
@@ -949,13 +949,13 @@ impl<'r, 'a> Decoder<'r, 'a> {
         Ok(out.into())
     }
 
-    fn code(&mut self) -> DResult<Rc<Code>> {
+    fn code(&mut self) -> DResult<crate::func::Handle<Code>> {
         let id = self.r.u32()?;
         if let Some(c) = self.code.lookup(id)? {
             return Ok(c);
         }
         let code = OpArray {
-            cv_names: Vec::decode(self.r)?,
+            cv_names: Few::decode(self.r)?,
             num_statics: self.r.u32()?,
             static_vars: Few::decode(self.r)?,
             filename: self.r.zstr()?,
@@ -977,7 +977,8 @@ impl<'r, 'a> Decoder<'r, 'a> {
         let code = Code::with_ops(code, own.map(Body::into_slot).unwrap_or_default());
         let code = self.code.fill(id, code);
         if let Some(oa) = pending {
-            self.zend_pending.insert(Rc::as_ptr(&code) as usize, oa);
+            self.zend_pending
+                .insert(crate::func::Handle::as_ptr(&code) as usize, oa);
         }
         Ok(code)
     }
@@ -1045,7 +1046,10 @@ impl<'r, 'a> Decoder<'r, 'a> {
         });
         // Its code's op array on C's ops, its static variables this
         // function's.
-        if let Some(mut oa) = self.zend_pending.remove(&(Rc::as_ptr(&f.code) as usize)) {
+        if let Some(mut oa) = self
+            .zend_pending
+            .remove(&(crate::func::Handle::as_ptr(&f.code) as usize))
+        {
             oa.belongs_to(crate::func::Fun::as_ptr(&f));
             f.code.zend.fill(oa.into_slot());
         }

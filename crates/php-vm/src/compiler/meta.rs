@@ -802,7 +802,7 @@ impl DeclMeta {
             oa.decls = Some(table.clone());
             table
         } else {
-            Rc::new(DeclTable::default())
+            crate::func::Handle::new(DeclTable::default())
         };
         let code = Code::new(OpArray {
             filename: self.filename.clone(),
