@@ -70,6 +70,50 @@ fn duplicate_and_mismatched_backing_values() {
 }
 
 #[test]
+fn cases_made_one_by_one_are_checked_by_the_first_fetch() {
+    // `cases()`, reflection and constant expressions make a case without
+    // the check of all the enum's values; the next fetch does it.
+    let out = run(&format!(
+        "<?php enum D: int {{ case A = 0; case B = 0; case C = 1; }}\n\
+         enum S: string {{ case A = 'x'; case B = 'y'; case C = 'x'; const K = self::A; }}\n\
+         enum M: int {{ case A = 1; case B = 'b'; }}\n\
+         const X = 5; enum E: int {{ case A = X; case B = X + 0; case C = X - 1; }}\n\
+         enum N: string {{ case A = '1'; case B = '01'; case C = ''; }}\n\
+         function t(callable $f) {{ try {{ var_dump($f()); }} {CATCH} }}\n\
+         t(fn() => count(D::cases())); t(fn() => D::C); t(fn() => D::from(1));\n\
+         t(fn() => count(D::cases()));\n\
+         t(fn() => (new ReflectionEnum('S'))->getCase('A')->getValue());\n\
+         t(fn() => S::K); t(fn() => S::B); t(fn() => constant('S::B'));\n\
+         t(fn() => count(M::cases())); t(fn() => M::A); t(fn() => M::tryFrom(1));\n\
+         t(fn() => E::C); t(fn() => count(E::cases())); t(fn() => E::C);\n\
+         t(fn() => count(N::cases())); t(fn() => N::from('01')); t(fn() => N::from(1));\n\
+         for ($i = 0; $i < 2; $i++) t(fn() => N::C);"
+    ));
+    assert_eq!(
+        out,
+        "int(3)\n\
+         Error: Duplicate value in enum D for cases A and B\n\
+         Error: Duplicate value in enum D for cases A and B\n\
+         int(3)\n\
+         enum(S::A)\n\
+         Error: Duplicate value in enum S for cases A and C\n\
+         Error: Duplicate value in enum S for cases A and C\n\
+         enum(S::B)\n\
+         int(2)\n\
+         TypeError: Enum case type string does not match enum backing type int\n\
+         TypeError: Enum case type string does not match enum backing type int\n\
+         Error: Duplicate value in enum E for cases A and B\n\
+         int(3)\n\
+         Error: Duplicate value in enum E for cases A and B\n\
+         int(3)\n\
+         enum(N::B)\n\
+         enum(N::A)\n\
+         enum(N::C)\n\
+         enum(N::C)\n"
+    );
+}
+
+#[test]
 fn internal_backed_enum_cases_are_materialized_individually() {
     let sink = Sink::default();
     let mut vm = Vm::new(&VmOptions::default(), Box::new(sink.clone()));

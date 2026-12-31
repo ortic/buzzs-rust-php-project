@@ -1,0 +1,175 @@
+== request 1: v=1
+High
+Low
+none
+2 cases
+Low
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+High
+Low
+none
+2 cases
+Low
+== request 2: v=1
+2 2
+High
+Low
+none
+2 cases
+Low
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+High
+Low
+none
+2 cases
+Low
+== request 3: v=2
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+2 cases
+Error: Duplicate value in enum Level for cases Low and High
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+2 cases
+Error: Duplicate value in enum Level for cases Low and High
+== request 4: v=2
+2 2
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+2 cases
+Error: Duplicate value in enum Level for cases Low and High
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+Error: Duplicate value in enum Level for cases Low and High
+2 cases
+Error: Duplicate value in enum Level for cases Low and High
+== request 5: v=1
+High
+Low
+none
+2 cases
+Low
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+High
+Low
+none
+2 cases
+Low
+== request 6: v=4
+2 2
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+2 cases
+TypeError: Enum case type string does not match enum backing type int
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+2 cases
+TypeError: Enum case type string does not match enum backing type int
+== request 7: v=3
+High
+Low
+none
+2 cases
+Low
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+High
+Low
+none
+2 cases
+Low
+== request 8: v=4
+2 2
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+2 cases
+TypeError: Enum case type string does not match enum backing type int
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+TypeError: Enum case type string does not match enum backing type int
+2 cases
+TypeError: Enum case type string does not match enum backing type int
+== request 9: v=1
+High
+Low
+none
+2 cases
+Low
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+HSSpades- bool(true)
+bool(true)
+enum(Plain::Two)
+bool(true)
+High
+Low
+none
+2 cases
+Low

@@ -131,6 +131,7 @@ pub(crate) fn rebuild_class(
             defaults_last: Cell::new(false),
             update: std::cell::OnceCell::new(),
             backing: cls.backing,
+            cases_at: Cell::new(0),
             enum_cases: php_vm::class::ResetCell::new(cls.enum_cases.borrow().clone()),
             decl: cls.decl.clone(),
             internal: cls.internal,

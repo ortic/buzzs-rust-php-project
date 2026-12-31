@@ -15,6 +15,10 @@ mod callable;
 #[cfg(test)]
 mod tests;
 
+/// The slot of a case's `$value` (`zend_enum_fetch_case_value()`): `$name`
+/// is the first property of every enum, `$value` the second.
+const VALUE_SLOT: usize = 1;
+
 thread_local! {
     /// Backed enums whose case table is being built (guards against
     /// re-entrance from case value expressions).
@@ -64,9 +68,14 @@ impl Vm {
         Ok(self.enum_create_case(cls, c, value))
     }
 
-    /// Evaluates and type-checks the backing value of case `c`.
+    /// The backing value of case `c`, evaluated unless the case has its
+    /// object, and type-checked.
     fn enum_case_backing_value(&mut self, cls: &Rc<Class>, c: &ClassConst) -> VmResult<Value> {
-        let v = self.eval_const_expr(&c.expr, Some(cls))?;
+        let made = c.value.borrow().clone();
+        let v = match made.as_ref().and_then(Value::as_object) {
+            Some(o) => Self::enum_case_value(o).unwrap_or_default(),
+            None => self.eval_const_expr(&c.expr, Some(cls))?,
+        };
         let is_int = cls.backing == Some(mask::LONG);
         let ok = if is_int {
             v.ty_in(php_runtime::tymask::LONG)
@@ -87,22 +96,21 @@ impl Vm {
     }
 
     /// `zend_update_class_constants()` of a user's backed enum, for
-    /// `ZEND_FETCH_CLASS_CONSTANT` and `from()`/`tryFrom()`:
-    /// builds the backed-enum table unless all cases already exist (or it is
-    /// being built further up the stack).
+    /// `ZEND_FETCH_CLASS_CONSTANT` and `from()`/`tryFrom()`: checks the
+    /// backing values and makes the cases once a request (unless that is
+    /// under way further up the stack). Cases made one by one before
+    /// ([`Self::enum_case_alone`]) were not checked.
     pub(crate) fn enum_ensure_backed_table(&mut self, cls: &Rc<Class>) -> VmResult<()> {
-        let complete = cls
-            .consts
-            .iter()
-            .filter(|c| c.is_case)
-            .all(|c| c.value.borrow().is_some());
         let ptr = Rc::as_ptr(cls);
-        if complete || BUILDING.with(|b| b.borrow().contains(&ptr)) {
+        if cls.cases_at.get() == self.cache_epoch || BUILDING.with(|b| b.borrow().contains(&ptr)) {
             return Ok(());
         }
         BUILDING.with(|b| b.borrow_mut().push(ptr));
         let r = self.enum_build_backed_table(cls);
         BUILDING.with(|b| b.borrow_mut().retain(|p| !std::ptr::eq(*p, ptr)));
+        if r.is_ok() {
+            cls.cases_at.set(self.cache_epoch);
+        }
         r
     }
 
@@ -111,18 +119,25 @@ impl Vm {
     fn enum_build_backed_table(&mut self, cls: &Rc<Class>) -> VmResult<()> {
         let cases: Vec<Rc<ClassConst>> = cls.consts.iter().filter(|c| c.is_case).cloned().collect();
         let mut values: Vec<Value> = Vec::with_capacity(cases.len());
-        for c in &cases {
-            let existing = c.value.borrow().clone();
-            let v = match existing.map(Value::into_owned) {
-                Some(Owned::Object(o)) => Self::enum_case_value(&o).unwrap_or_default(),
-                _ => self.enum_case_backing_value(cls, c)?,
+        // The backing values seen, and which case has each.
+        let mut seen = php_runtime::array::HashTable::with_capacity(cases.len());
+        for (i, c) in cases.iter().enumerate() {
+            let v = self.enum_case_backing_value(cls, c)?;
+            #[allow(clippy::cast_possible_wrap)] // a number of cases
+            let at = Value::Int(i as i64);
+            let first = match v.kind() {
+                Kind::Int(k) => seen.insert_int(*k, at),
+                Kind::Str(s) => seen.insert_str_raw_ref(s, at),
+                _ => None,
             };
-            if let Some(i) = values.iter().position(|x| backing_eq(x, &v)) {
+            if let Some(first) = first.and_then(|f| f.as_int()) {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let first = &cases[first as usize];
                 return Err(self.make_throw(
                     "Error",
                     &format!(
                         "Duplicate value in enum {} for cases {} and {}",
-                        cls.name, cases[i].name, c.name
+                        cls.name, first.name, c.name
                     ),
                 ));
             }
@@ -138,14 +153,12 @@ impl Vm {
 
     /// Creates (and caches) the object of case `c`.
     fn enum_create_case(&self, cls: &Rc<Class>, c: &Rc<ClassConst>, value: Option<Value>) -> Value {
-        let mut slots = vec![Value::UNDEF; cls.props.len()];
-        if let Some(pi) = cls.prop_map.get(&ZStr::from("name")) {
-            // The case name is the (interned) constant name.
-            slots[pi.slot as usize] = Value::Str(c.name.interned());
-        }
-        if let (Some(v), Some(pi)) = (value, cls.prop_map.get(&ZStr::from("value"))) {
-            slots[pi.slot as usize] = v;
-        }
+        debug_assert!(cls.props[0].name.as_bytes() == b"name");
+        let mut slots = Vec::with_capacity(cls.props.len());
+        // The case name is the (interned) constant name.
+        slots.push(Value::Str(c.name.interned()));
+        slots.extend(value);
+        slots.resize(cls.props.len(), Value::UNDEF);
         let o = object::new_object(cls.clone(), slots);
         let d = object::data(&o);
         d.flags.set(
@@ -162,12 +175,10 @@ impl Vm {
 
     /// The backing value of an enum case object.
     pub(crate) fn enum_case_value(o: &Obj) -> Option<Value> {
-        let cls = object::class_of(o);
-        let pi = cls.prop_map.get(&ZStr::from("value"))?;
         object::data(o)
             .slots
             .borrow()
-            .get(pi.slot as usize)
+            .get(VALUE_SLOT)
             .cloned()
             .and_then(Value::into_opt)
     }
@@ -257,13 +268,12 @@ impl Vm {
     /// `Enum::from()` / `Enum::tryFrom()` (`zend_enum_from_base`).
     pub(crate) fn enum_from(&mut self, cls: &Rc<Class>, v: Value, try_: bool) -> VmResult<Value> {
         let v = self.enum_from_key(cls, &v, try_)?;
-        // Every case already made (the table php-src builds once): the
-        // cases' objects are compared as they are, without evaluating or
-        // looking anything up by name.
+        self.enum_ensure_backed_table(cls)?;
+        // The cases' objects are compared as they are, without evaluating
+        // or looking anything up by name.
         let found = match Self::enum_find_made_case(cls, &v) {
             Some(found) => found,
             None => {
-                self.enum_ensure_backed_table(cls)?;
                 let mut found = None;
                 for c in cls.consts.iter().filter(|c| c.is_case) {
                     let case = self.enum_case_alone(cls, c)?;
@@ -299,7 +309,6 @@ impl Vm {
     /// has, `None` while a case is still to be made (its value expression
     /// not evaluated yet, which may fail).
     fn enum_find_made_case(cls: &Rc<Class>, v: &Value) -> Option<Option<Value>> {
-        let slot = cls.prop_map.get(&ZStr::from("value"))?.slot as usize;
         let mut found = None;
         for c in cls.consts.iter().filter(|c| c.is_case) {
             let made = c.value.borrow();
@@ -308,7 +317,7 @@ impl Vm {
                 && object::data(o)
                     .slots
                     .borrow()
-                    .get(slot)
+                    .get(VALUE_SLOT)
                     .is_some_and(|cv| backing_eq(cv, v))
             {
                 found = made.clone();

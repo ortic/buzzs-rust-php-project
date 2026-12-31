@@ -16229,21 +16229,25 @@ unsafe fn zend_fetch_class_constant_handler<const T1: u8>(
             .cast::<u8>()
             .add((*opline).extended_value as usize)
             .cast::<usize>();
+        let of = *cache.add(3);
+        if of & CONST_IS_CASE != 0 && names_class_now(vm, ex, T1, (*opline).op1, *cache) {
+            // The case, if this request has its object and has checked the
+            // enum's backing values. (The class, in use, holds the case.)
+            let cls = &*(*cache as *const crate::class::Class);
+            let case = &*((of & !CONST_IS_CASE) as *const crate::class::ClassConst);
+            if cls.backing.is_none() || cls.cases_at.get() == vm.cache_epoch {
+                if let Some(v) = case.value.borrow().as_ref() {
+                    *cache.add(1) = vm.cache_epoch;
+                    *cache.add(2) = ptr::read(ptr::from_ref(v).cast::<usize>());
+                    ptr::write(ex_var(ex, (*opline).result), v.clone());
+                    return next(opline);
+                }
+            }
+        }
         let name = (*rt_constant(opline, (*opline).op2))
             .as_str()
             .cloned()
             .unwrap_or_else(ZStr::empty);
-        if *cache.add(3) & CONST_IS_CASE != 0 && names_class_now(vm, ex, T1, (*opline).op1, *cache)
-        {
-            // The case, if this request has its object.
-            let cls = &*(*cache as *const crate::class::Class);
-            if let Some(v) = cls.enum_cases.borrow().get(&name) {
-                *cache.add(1) = vm.cache_epoch;
-                *cache.add(2) = ptr::read(ptr::from_ref(v).cast::<usize>());
-                ptr::write(ex_var(ex, (*opline).result), v.clone());
-                return next(opline);
-            }
-        }
         let cls = match T1 {
             IS_CONST if declared_now(vm, *cache) => class_of_var(cache.cast::<Value>()),
             IS_CONST => lookup_class_literal(vm, opline, (*opline).op1)?,

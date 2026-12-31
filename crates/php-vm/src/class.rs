@@ -890,6 +890,10 @@ pub struct Class {
     pub defaults: ResetCell<Option<Vec<Value>>>,
     /// Enum backing type mask.
     pub backing: Option<u32>,
+    /// The request (`Vm::cache_epoch`) in which the backing values of all
+    /// cases were checked and every case has its object
+    /// (`ZEND_ACC_CONSTANTS_UPDATED` of a backed enum).
+    pub cases_at: Cell<usize>,
     /// Enum case objects by name.
     pub enum_cases: ResetCell<NameMap<Value>>,
     /// What each request has to evaluate of a class whose defaults do not

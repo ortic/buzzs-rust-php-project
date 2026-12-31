@@ -4422,6 +4422,7 @@ fn build_class(
         defaults_last: Cell::new(false),
         update: std::cell::OnceCell::new(),
         backing: decl.backing,
+        cases_at: Cell::new(0),
         enum_cases: crate::class::ResetCell::new(NameMap::default()),
         decl: Some(decl.clone()),
         internal,
