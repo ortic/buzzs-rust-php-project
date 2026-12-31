@@ -3,7 +3,7 @@
 //! Shared match driver and the capture-array builder used by
 //! `preg_match()`, `preg_match_all()` and `preg_replace_callback()`.
 
-use std::sync::Arc;
+use php_runtime::ZStr;
 
 use crate::cache::MatchConfig;
 use crate::engine::{self, DirectSearch, MatchContext, MatchData, Pooled};
@@ -180,8 +180,8 @@ pub(crate) fn offset_pair(
 
 /// `add_named`: matched values overwrite, unmatched ones never replace an
 /// existing entry (so with `/J` the group that matched wins).
-fn add_named(arr: &mut MatchArray, name: &Arc<[u8]>, val: Value, unmatched: bool) {
-    let key = Key::Name(Arc::clone(name));
+fn add_named(arr: &mut MatchArray, name: &ZStr, val: Value, unmatched: bool) {
+    let key = Key::Name(name.clone());
     if unmatched {
         arr.add(key, val);
     } else {
@@ -199,7 +199,7 @@ fn add_named(arr: &mut MatchArray, name: &Arc<[u8]>, val: Value, unmatched: bool
 pub(crate) fn populate_subpat_array(
     subject: &[u8],
     ov: &[usize],
-    names: Option<&[Option<Arc<[u8]>>]>,
+    names: Option<&[Option<ZStr>]>,
     num_subpats: usize,
     count: usize,
     mark: Option<Vec<u8>>,
@@ -232,7 +232,7 @@ pub(crate) fn populate_subpat_array(
             };
             if let Some(name) = name_of(i) {
                 // Both branches of PHP end up in zend_hash_add for unmatched groups.
-                arr.add(Key::Name(Arc::clone(name)), val.clone());
+                arr.add(Key::Name(name.clone()), val.clone());
             }
             arr.push(val);
         }

@@ -5,7 +5,10 @@
 //! Pattern parsing (`/body/flags`) and compiled regular expressions
 //! (`pcre_get_compiled_regex_cache_ex` in `php_pcre.c`).
 
-use std::sync::{Arc, OnceLock};
+use std::rc::Rc;
+use std::sync::OnceLock;
+
+use php_runtime::ZStr;
 
 use crate::engine::{self, Code};
 use crate::error::CompileError;
@@ -142,10 +145,12 @@ struct Inner {
     /// Optional bytecode fast-path matcher or pre-filter classified once at
     /// compile time.
     fast: Option<FastMatcher>,
-    /// Group number → name (length `capture_count + 1`).
-    group_names: Vec<Option<Arc<[u8]>>>,
+    /// Group number → name (length `capture_count + 1`): strings made once
+    /// with the pattern, which every `$matches` has as its keys
+    /// (`pce->subpats_table`).
+    group_names: Vec<Option<ZStr>>,
     /// The name table in PCRE2 order, `(number, name)`.
-    name_table: Vec<(u16, Arc<[u8]>)>,
+    name_table: Vec<(u16, ZStr)>,
 }
 
 /// A compiled PHP regular expression (a `pcre_cache_entry`).
@@ -155,7 +160,7 @@ struct Inner {
 /// `refcount`.
 #[derive(Debug, Clone)]
 pub struct Regex {
-    inner: Arc<Inner>,
+    inner: Rc<Inner>,
 }
 
 impl Regex {
@@ -205,15 +210,19 @@ impl Regex {
         let mut group_names = vec![None; capture_count as usize + 1];
         let mut name_table = Vec::with_capacity(raw_table.len());
         for (number, name) in raw_table {
-            let name: Arc<[u8]> = Arc::from(name);
+            let valid = std::str::from_utf8(&name).is_ok();
+            let name = ZStr::from(name);
+            if valid {
+                name.mark_valid_utf8();
+            }
             if let Some(slot) = group_names.get_mut(usize::from(number)) {
-                *slot = Some(Arc::clone(&name));
+                *slot = Some(name.clone());
             }
             name_table.push((number, name));
         }
 
         Ok(Self {
-            inner: Arc::new(Inner {
+            inner: Rc::new(Inner {
                 code,
                 compile_options: parsed.compile_options,
                 capture_count,
@@ -239,7 +248,7 @@ impl Regex {
     /// Group number → name table PHP builds (`make_subpats_table`); index 0 is
     /// the whole match and is always `None`.  In result arrays a named group
     /// produces its name key immediately *before* its numeric key.
-    pub fn group_names(&self) -> &[Option<Arc<[u8]>>] {
+    pub fn group_names(&self) -> &[Option<ZStr>] {
         &self.inner.group_names
     }
 
@@ -258,7 +267,7 @@ impl Regex {
     }
 
     /// The raw PCRE2 name table, `(group number, name)` in PCRE2's order.
-    pub fn name_table(&self) -> &[(u16, Arc<[u8]>)] {
+    pub fn name_table(&self) -> &[(u16, ZStr)] {
         &self.inner.name_table
     }
 
@@ -274,12 +283,12 @@ impl Regex {
 
     /// Whether two handles refer to the same compiled pattern (cache identity).
     pub fn ptr_eq(a: &Self, b: &Self) -> bool {
-        Arc::ptr_eq(&a.inner, &b.inner)
+        Rc::ptr_eq(&a.inner, &b.inner)
     }
 
     /// True when another clone of this regex is alive (PHP's `refcount > 0`).
     pub(crate) fn in_use(&self) -> bool {
-        Arc::strong_count(&self.inner) > 1
+        Rc::strong_count(&self.inner) > 1
     }
 
     pub(crate) fn code(&self) -> &Code {
@@ -406,7 +415,7 @@ mod tests {
         let names: Vec<_> = re
             .group_names()
             .iter()
-            .map(|n| n.as_deref().map(<[u8]>::to_vec))
+            .map(|n| n.as_ref().map(|n| n.as_bytes().to_vec()))
             .collect();
         assert_eq!(
             names,

@@ -8,7 +8,7 @@
 //! `HashTable` shows for these functions (named groups before their index,
 //! `zend_hash_update` keeping the original position, `MARK` entries, …).
 
-use std::sync::Arc;
+use php_runtime::ZStr;
 
 /// An array key: an integer index or a (group / `MARK`) name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -16,13 +16,13 @@ pub enum Key {
     /// Integer key.
     Index(i64),
     /// String key (group names are never numeric strings).
-    Name(Arc<[u8]>),
+    Name(ZStr),
 }
 
 impl Key {
     /// Convenience constructor for a string key.
     pub fn name(name: &[u8]) -> Self {
-        Self::Name(Arc::from(name))
+        Self::Name(ZStr::from(name))
     }
 }
 
@@ -153,7 +153,7 @@ impl MatchArray {
     pub fn get_name(&self, name: &[u8]) -> Option<&Value> {
         self.entries
             .iter()
-            .find(|(k, _)| matches!(k, Key::Name(n) if &**n == name))
+            .find(|(k, _)| matches!(k, Key::Name(n) if n.as_bytes() == name))
             .map(|(_, v)| v)
     }
 

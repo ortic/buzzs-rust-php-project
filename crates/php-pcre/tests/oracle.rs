@@ -144,7 +144,7 @@ fn dump_array(out: &mut Vec<u8>, a: &MatchArray, indent: usize) {
             Key::Index(i) => out.extend_from_slice(format!("[{i}]=>\n").as_bytes()),
             Key::Name(n) => {
                 out.extend_from_slice(b"[\"");
-                out.extend_from_slice(n);
+                out.extend_from_slice(n.as_bytes());
                 out.extend_from_slice(b"\"]=>\n");
             }
         }

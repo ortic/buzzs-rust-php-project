@@ -6,7 +6,8 @@
 
 use std::borrow::Cow;
 use std::cell::{Cell, OnceCell};
-use std::sync::Arc;
+
+use php_runtime::ZStr;
 
 use crate::cache::{MatchConfig, Pcre};
 use crate::engine;
@@ -342,7 +343,7 @@ impl Substitute for Lazy<'_> {
 
 struct Callback<'n, F> {
     f: F,
-    names: Option<&'n [Option<Arc<[u8]>>]>,
+    names: Option<&'n [Option<ZStr>]>,
     num_subpats: usize,
     flags: i64,
 }

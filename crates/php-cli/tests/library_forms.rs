@@ -34,3 +34,10 @@ fn same_as_c(script: &str, expected: &str) {
 fn strtr_of_bytes_and_pairs() {
     same_as_c("strtr.php", include_str!("library_forms/strtr.out"));
 }
+
+/// The names are strings made once with the pattern: no array that has them
+/// as keys can change them, and they outlive the pattern in the cache.
+#[test]
+fn matches_with_names_of_groups() {
+    same_as_c("names.php", include_str!("library_forms/names.out"));
+}

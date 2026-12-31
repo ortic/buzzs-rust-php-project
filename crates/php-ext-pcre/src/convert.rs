@@ -18,7 +18,7 @@ pub(crate) fn to_zarray(m: MatchArray, utf: bool) -> ZArray {
     for (k, v) in m {
         let key = match k {
             Key::Index(i) => ArrayKey::Int(i),
-            Key::Name(n) => ArrayKey::Str(str_utf(&n, utf)),
+            Key::Name(n) => ArrayKey::Str(n),
         };
         out.insert(key, to_value(v, utf));
     }
@@ -123,30 +123,18 @@ fn offset_pair(first: Value, offset: i64) -> Value {
 }
 
 /// Stores the value of group `i` in a `$matches` with named groups, which
-/// is a hash from its first element: under the group's pre-built `ZStr` name,
-/// if it has one, then under its number (`add_named()` or
-/// `zend_hash_next_index_insert()` in `populate_subpat_array()`). A name
-/// is never an integer in digits (it starts with a letter or `_`) and the
-/// numbers come in order, each once. An unmatched group does not replace
-/// what its name has (`(?J)`: the group that matched wins).
+/// is a hash from its first element: under the group's name (the pattern's
+/// own string, `pce->subpats_table`), if it has one, then under its number
+/// (`add_named()` or `zend_hash_next_index_insert()` in
+/// `populate_subpat_array()`). A name is never an integer in digits (it
+/// starts with a letter or `_`) and the numbers come in order, each once.
+/// An unmatched group does not replace what its name has (`(?J)`: the
+/// group that matched wins).
 #[inline]
-fn add_group(
-    out: &mut HashTable,
-    name: Option<&[u8]>,
-    i: usize,
-    val: Value,
-    matched: bool,
-    utf: bool,
-) {
+fn add_group(out: &mut HashTable, name: Option<&ZStr>, i: usize, val: Value, matched: bool) {
     if let Some(name) = name {
-        let key = str_utf(name, utf);
-        if matched {
-            drop(out.insert_str_raw(key, val.clone()));
-        } else {
-            let key = ArrayKey::Str(key);
-            if !out.contains_key(&key) {
-                out.insert(key, val.clone());
-            }
+        if matched || out.get_str(name).is_none() {
+            drop(out.insert_str_raw_ref(name, val.clone()));
         }
     }
     let _ = out.lean_add_int(php_offset(i), val);
@@ -251,11 +239,7 @@ pub(crate) fn unnamed_subpats_table(
 /// one never replaces an entry of its name that exists (`add_named`: with
 /// `(?J)` the group that matched wins). `names` is
 /// [`php_pcre::Regex::group_names`]; `utf`: see [`to_zarray`].
-pub(crate) fn named_subpats_table(
-    m: MatchRef<'_>,
-    names: &[Option<std::sync::Arc<[u8]>>],
-    utf: bool,
-) -> HashTable {
+pub(crate) fn named_subpats_table(m: MatchRef<'_>, names: &[Option<ZStr>], utf: bool) -> HashTable {
     let count = m.count();
     let mark = m.mark();
     let named = names.iter().take(count).filter(|n| n.is_some()).count();
@@ -266,8 +250,8 @@ pub(crate) fn named_subpats_table(
             Some(bytes) => str_utf(bytes, utf),
             None => ZStr::empty(),
         });
-        let name = names.get(i).and_then(Option::as_deref);
-        add_group(&mut out, name, i, val, group.is_some(), utf);
+        let name = names.get(i).and_then(Option::as_ref);
+        add_group(&mut out, name, i, val, group.is_some());
     }
     if let Some(mark) = mark {
         out.insert(
@@ -286,7 +270,7 @@ pub(crate) fn named_subpats_table(
 /// matched one too, as unmatched.
 pub(crate) fn named_subpats_table_with(
     m: MatchRef<'_>,
-    names: &[Option<std::sync::Arc<[u8]>>],
+    names: &[Option<ZStr>],
     num_subpats: usize,
     flags: i64,
     utf: bool,
@@ -323,8 +307,8 @@ pub(crate) fn named_subpats_table_with(
                 unset
             }
         };
-        let name = names.get(i).and_then(Option::as_deref);
-        add_group(&mut out, name, i, val, matched, utf);
+        let name = names.get(i).and_then(Option::as_ref);
+        add_group(&mut out, name, i, val, matched);
     }
     if let Some(mark) = mark {
         out.insert(
@@ -343,7 +327,7 @@ pub(crate) fn named_subpats_table_with(
 pub(crate) fn match_all_named_table(
     spans: &MatchSpans<'_>,
     subject: &[u8],
-    names: &[Option<std::sync::Arc<[u8]>>],
+    names: &[Option<ZStr>],
     num_subpats: usize,
     flags: i64,
     utf: bool,
@@ -387,7 +371,7 @@ pub(crate) fn match_all_named_table(
     for (i, set) in sets.into_iter().enumerate() {
         let arr = Value::Array(ZArray::from(set));
         if let Some(Some(name)) = names.get(i) {
-            out.insert(ArrayKey::Str(str_utf(name, utf)), arr.clone());
+            drop(out.insert_str_raw_ref(name, arr.clone()));
         }
         let _ = out.push(arr);
     }

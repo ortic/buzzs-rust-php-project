@@ -338,8 +338,9 @@ fn no_address_space_growth() {
         round();
     }
     let in_a_thread = || {
-        let (re, s) = (re.clone(), s.clone());
+        let s = s.clone();
         std::thread::spawn(move || {
+            let re = Regex::compile(b"/(\\w+)(\\d)/").unwrap();
             let _ = match_one(&re, &MatchConfig::default(), &s, true, 0, 0);
         })
         .join()

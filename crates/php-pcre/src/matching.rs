@@ -12,7 +12,7 @@
 //!
 //! [`match_one`] / [`match_all`] simply do both.
 
-use std::sync::Arc;
+use php_runtime::ZStr;
 
 use crate::cache::MatchConfig;
 use crate::engine;
@@ -253,7 +253,7 @@ impl MatchSpans<'_> {
         let offset_capture = flags & PREG_OFFSET_CAPTURE != 0;
         let unmatched_as_null = flags & PREG_UNMATCHED_AS_NULL != 0;
         let num_subpats = self.re.capture_count() + 1;
-        let names: Option<&[Option<Arc<[u8]>>]> =
+        let names: Option<&[Option<ZStr>]> =
             (self.capture && self.re.name_count() > 0).then(|| self.re.group_names());
         let mut subpats = MatchArray::new();
 
@@ -302,7 +302,7 @@ impl MatchSpans<'_> {
                 }
                 for (i, set) in sets.into_iter().enumerate() {
                     if let Some(name) = names.and_then(|n| n[i].as_ref()) {
-                        subpats.set(Key::Name(Arc::clone(name)), Value::Array(set.clone()));
+                        subpats.set(Key::Name(name.clone()), Value::Array(set.clone()));
                     }
                     subpats.push(Value::Array(set));
                 }
