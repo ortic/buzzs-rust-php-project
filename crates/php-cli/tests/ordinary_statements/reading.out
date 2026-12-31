@@ -163,6 +163,16 @@ stdClass
 ~a ~a ~a [true,true,false]
 ~a yes
 ~a ["gone","before"]
+<Accessing static property Hides::$ps as non static> <Creation of dynamic property Hides::$ps is deprecated> <Accessing static property Hides::$qs as non static> <Creation of dynamic property Hides::$qs is deprecated> <Creation of dynamic property Hides::$dy is deprecated> <Accessing static property HidesChild::$ps as non static> <Creation of dynamic property HidesChild::$ps is deprecated> <Accessing static property HidesChild::$qs as non static> <Creation of dynamic property HidesChild::$qs is deprecated> <Creation of dynamic property HidesChild::$dy is deprecated> ["ps",false,true]
+["qs",false,true]
+["dy",true,false]
+[false,true,false,true,false]
+Cannot access private property Hides::$ps Cannot access protected property Hides::$qs Cannot access private property Hides::$ps {"ps":"dyn","qs":"dyn","dy":"dyncc"}
+["ps",true,true]
+[isset qs]["qs",true,true]
+["dy",true,true]
+[isset qs][true,false,true,true,false]
+Cannot access protected property HidesChild::$qs {"ps":"dyncc","qs":"dyn","dy":"dyncc"}
 ["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
 ["u",true,false,"isset u,10000,in 0,isset u,10000,in 0,get u,in 0,"]
 ["t",true,false,"isset t,isset u,10000,in 0,11000,in 0,isset t,isset u,10000,in 0,11000,in 0,get t,in 0,"]
@@ -176,6 +186,16 @@ stdClass
 [isset none][get none]~[false,"other"]
 ["isset p","before"]
 ["isset none","before"]
+<Accessing static property Hides::$ps as non static> <Creation of dynamic property Hides::$ps is deprecated> <Accessing static property Hides::$qs as non static> <Creation of dynamic property Hides::$qs is deprecated> <Creation of dynamic property Hides::$dy is deprecated> <Accessing static property HidesChild::$ps as non static> <Creation of dynamic property HidesChild::$ps is deprecated> <Accessing static property HidesChild::$qs as non static> <Creation of dynamic property HidesChild::$qs is deprecated> <Creation of dynamic property HidesChild::$dy is deprecated> ["ps",false,true]
+["qs",false,true]
+["dy",true,false]
+[false,true,false,true,false]
+Cannot access private property Hides::$ps Cannot access protected property Hides::$qs Cannot access private property Hides::$ps {"ps":"dyn","qs":"dyn","dy":"dyncc"}
+["ps",true,true]
+[isset qs]["qs",true,true]
+["dy",true,true]
+[isset qs][true,false,true,true,false]
+Cannot access protected property HidesChild::$qs {"ps":"dyncc","qs":"dyn","dy":"dyncc"}
 ["p",true,false,"isset p,isset u,10000,in 0,11001,in 0,isset p,isset u,10000,in 0,11001,in 0,get p,in 0,"]
 ["u",true,false,"isset u,10000,in 0,isset u,10000,in 0,get u,in 0,"]
 ["t",true,false,"isset t,isset u,10000,in 0,11000,in 0,isset t,isset u,10000,in 0,11000,in 0,get t,in 0,"]

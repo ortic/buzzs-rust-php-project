@@ -14373,9 +14373,10 @@ unsafe fn prop_cache_look_up(
                 }
                 // A static property of that name (`zend_get_property_offset`:
                 // "Accessing static property %s::$%s as non static", then
-                // `ZEND_DYNAMIC_PROPERTY_OFFSET` without the cache): every
-                // access is the slow path's, which gives the notice.
-                if cls.find_static(&name).is_some() {
+                // `ZEND_DYNAMIC_PROPERTY_OFFSET` without the cache), the
+                // class's or a private one of the scope's: every access is
+                // the slow path's, which gives the notice.
+                if cls.has_static(name) || scope.is_some_and(|s| !own && (*s).has_static(name)) {
                     return None;
                 }
                 if write && cls.magic.set.is_some() {

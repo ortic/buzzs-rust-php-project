@@ -114,7 +114,8 @@ pub(crate) enum Has {
     Answer(bool),
     /// `__isset()` is to be asked ([`Vm::has_by_magic`]).
     Magic,
-    /// The general path's: a hook, or a conversion that may run code.
+    /// The general path's: a hook, a conversion that may run code, or a
+    /// static property of the name.
     Unknown,
 }
 
@@ -650,6 +651,8 @@ impl Vm {
         }
         let table = data.dynamic.borrow();
         match table.as_ref().and_then(|t| t.get_str(name)) {
+            // (A static property of the name may hide it.)
+            Some(_) if cls.has_static(name) => Has::Unknown,
             Some(v) => answer(v, empty),
             None => Has::missing(cls, empty),
         }
@@ -728,6 +731,7 @@ impl Vm {
             || !data.not_lazy()
             || name.as_bytes().first() == Some(&0)
             || cls.prop_map.contains_key(name)
+            || cls.has_static(name)
         {
             return None;
         }

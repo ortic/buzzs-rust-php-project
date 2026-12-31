@@ -183,7 +183,9 @@ for ($i = 0; $i < 3; $i++) {
     try { $r = 'before'; $r = isset((new SeenThrows)->a); } catch (Exception $e) { show($e->getMessage(), $r); }
     if ($i == 1) { unset($o->in->a); $o->in->in->more = null; }
 }
-// What `__isset()` is asked, and with what guard.
+// A static property of the name hides a dynamic one from outside; what `__isset()` is asked, and with what guard.
+class Hides { private static $ps = 1; protected static $qs = 1; function mk() { @$this->ps = 'dyn'; @$this->qs = 'dyn'; $this->dy = 'dyn'; return $this; } }
+class HidesChild extends Hides { function __isset($n) { echo "[isset $n]"; return true; } }
 class Guard
 {
     private $p = 'p'; private $u; protected ?int $t; public int $w; public $log = '';
@@ -195,6 +197,13 @@ class LetsGo { private $p = 1; function __isset($n) { global $gone, $name; $gone
 class AskThrows { private $p = 1; function __isset($n) { throw new Exception("isset $n"); } }
 function asked($o, $n) { $r = isset($o->$n); $o->log .= 'in ' . (int) $r . ','; return !$r; }
 for ($i = 0; $i < 2; $i++) {
+    foreach ([(new Hides)->mk(), @(new HidesChild)->mk()] as $o) {
+        foreach (['ps', 'qs', 'dy'] as $n) { show($n, isset($o->$n), $o instanceof HidesChild ?: empty($o->$n)); }
+        show(isset($o->ps), empty($o->ps), isset($o->qs), isset($o->dy), empty($o->dy));
+        foreach (['ps', 'qs', 'dy'] as $n) { try { $o->$n .= 'c'; } catch (Error $e) { echo $e->getMessage(), ' '; } }
+        try { $o->ps .= 'c'; } catch (Error $e) { echo $e->getMessage(), ' '; } $o->dy .= 'c';
+        echo json_encode((array) $o), "\n";
+    }
     $o = new Guard;
     foreach (['p', 'u', 't', 'w', 'none', 'p', 'none'] as $n) { $o->log = ''; show($n, isset($o->$n), empty($o->$n), $o->log); }
     foreach (['p', 'none'] as $n) { $gone = new LetsGo; $name = $n; show(isset($gone->$name), $name); $gone = new LetsGo; $name = $n; show(empty($gone->$name), $name); }
