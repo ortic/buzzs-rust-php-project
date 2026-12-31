@@ -66,3 +66,11 @@ fn reading_properties() {
 fn references_and_calls() {
     check("refs.php", include_str!("ordinary_statements/refs.out"));
 }
+
+#[test]
+fn answers_and_reads() {
+    check(
+        "answers.php",
+        include_str!("ordinary_statements/answers.out"),
+    );
+}
