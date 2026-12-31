@@ -5519,7 +5519,7 @@ mod tests {
             line_end: 1,
             held_by: std::cell::Cell::default(),
             doc_comment: None,
-            statics: crate::func::Statics::default(),
+            own_statics: crate::func::Statics::default(),
             uses: crate::few::Few::new(),
             class_name: None,
             attributes: crate::few::Few::new(),

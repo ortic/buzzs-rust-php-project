@@ -247,7 +247,9 @@ impl KeptCaches {
         if self.id == 0 || address >> ADDRESS_BITS != 0 {
             return None;
         }
-        if f.held_by.get() != self.id {
+        // (One in the script cache's segment stays there until a new generation
+        // begins: `Vm::forget_shared_functions`.)
+        if !f.is_for_all() && f.held_by.get() != self.id {
             f.held_by.set(self.id);
             self.functions.hold(Fun::downgrade(f));
         }
@@ -263,7 +265,21 @@ impl KeptCaches {
     pub(crate) fn activate(&self, internal_fn_gen: u64) {
         let swept = self.classes.sweep() | self.functions.sweep();
         let internal = self.internal_fn_gen.replace(internal_fn_gen) != internal_fn_gen;
-        if swept || internal || self.generation.get() == 0 {
+        if swept || internal {
+            self.generation.set(0);
+        }
+        self.begin();
+    }
+
+    /// A new generation begins with this request: addresses it may know are
+    /// given up. (No code of the VM has run in it.)
+    pub(crate) fn start_over(&self) {
+        self.generation.set(0);
+        self.begin();
+    }
+
+    fn begin(&self) {
+        if self.generation.get() == 0 {
             self.generation.set(new_generation());
         }
         let generation = self.generation.get();

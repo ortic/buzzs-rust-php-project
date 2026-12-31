@@ -253,7 +253,7 @@ impl ImageBuilder {
             line_end: original.line_end,
             held_by: std::cell::Cell::default(),
             doc_comment: original.doc_comment.clone(),
-            statics: crate::func::Statics::default(),
+            own_statics: crate::func::Statics::default(),
             uses: original.uses.to_vec().into(),
             class_name: original.class_name.clone(),
             attributes: self.attributes(&original.attributes).into(),
@@ -373,6 +373,7 @@ impl ImageBuilder {
             in_script_cache: Cell::new(original.in_script_cache.get()),
             brief: std::cell::OnceCell::new(),
             ct_asked: original.ct_asked.clone(),
+            lease: original.lease.clone(),
         })
     }
 

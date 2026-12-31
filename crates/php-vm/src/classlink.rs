@@ -2898,7 +2898,7 @@ fn trait_function_copy(u: &Fun, name: &ZStr, scope_lc: &ZStr, class_name: Option
         line_end: u.line_end,
         held_by: std::cell::Cell::default(),
         doc_comment: u.doc_comment.clone(),
-        statics: crate::func::Statics::default(),
+        own_statics: crate::func::Statics::default(),
         uses: u.uses.clone(),
         class_name,
         attributes: u.attributes.clone(),
@@ -5086,9 +5086,9 @@ impl FreshState {
         // unit's functions' do (`CompiledUnit::clear_runtime_caches`; the
         // run-time caches start every request empty by themselves).
         for u in &self.trait_methods {
-            if u.code.was_used() {
-                u.code.clear_mark();
-                u.statics.clear();
+            if u.was_used() {
+                u.clear_mark();
+                u.clear_statics();
             }
         }
     }
@@ -5238,6 +5238,13 @@ pub(crate) fn end_request() {
     if DECLS_GONE.with(|g| g.replace(false)) || epoch.is_multiple_of(SWEEP_EVERY) {
         LINKED.with(|l| l.borrow_mut().retain(|_, e| e.is_of_a_script()));
     }
+}
+
+/// Drops the links of declarations no script holds any more: before opcache's
+/// segment, where their functions lie, is another generation's.
+pub(crate) fn drop_links_of_no_script() {
+    DECLS_GONE.with(|g| g.set(false));
+    LINKED.with(|l| l.borrow_mut().retain(|_, e| e.is_of_a_script()));
 }
 
 /// Leaks this thread's kept links: [`Vm::discard`], for a process that

@@ -5364,8 +5364,8 @@ impl CompiledUnit {
             Some(b) => &b.code,
             None => &self.main.code,
         };
-        if code.was_used() {
-            code.clear_mark();
+        if self.main.was_used() {
+            self.main.clear_mark();
             // (A run on C's ops drops its own, `zend_execute::FileStatics`:
             // these are a run's that is still going.)
             if code.has_zend_op_array() {
@@ -5373,7 +5373,7 @@ impl CompiledUnit {
             }
             // Dropped with nothing borrowed: a value's destructor may run
             // code that includes the unit.
-            let own = self.main.statics.take();
+            let own = self.main.statics().take();
             drop(own);
         }
     }
@@ -5383,33 +5383,36 @@ impl CompiledUnit {
 /// static variables, its parameters' defaults and attributes and its own.
 pub(crate) fn clear_function(f: &crate::func::UserFunction, keep: bool) {
     // Static variables are set only while the function runs (or through
-    // `Code::mark_used`): without a run since the last clear they are
+    // `UserFunction::mark_used`): without a run since the last clear they are
     // empty, and borrowing them would write to the function's page.
-    if f.code.was_used() {
-        f.statics.clear();
+    if f.was_used() {
+        f.clear_statics();
+        if !keep {
+            f.clear_mark();
+        }
     }
-    f.code.clear_caches(keep);
+    f.code.clear_runtime_caches();
     for p in f.params.iter() {
         if let Some(e) = &p.default_expr {
-            clear_expr(e, keep);
+            clear_expr(e);
         }
-        clear_attributes(&p.attributes, keep);
+        clear_attributes(&p.attributes);
     }
-    clear_attributes(&f.attributes, keep);
+    clear_attributes(&f.attributes);
 }
 
 /// [`CompiledUnit::clear_runtime_caches`] of a constant expression's code.
-fn clear_expr(e: &crate::class::ConstExpr, keep: bool) {
+fn clear_expr(e: &crate::class::ConstExpr) {
     if let crate::class::ConstExpr::Code(code) = e {
-        code.clear_caches(keep);
+        code.clear_runtime_caches();
     }
 }
 
 /// [`clear_expr`] of attribute arguments.
-fn clear_attributes(attrs: &[crate::class::AttributeInfo], keep: bool) {
+fn clear_attributes(attrs: &[crate::class::AttributeInfo]) {
     for a in attrs {
         for (_, e) in &a.args {
-            clear_expr(e, keep);
+            clear_expr(e);
         }
     }
 }

@@ -99,7 +99,7 @@ pub(crate) fn drop_cached_closures() {
         }
     });
     for f in cached.iter().filter_map(WeakFun::upgrade) {
-        let st = f.statics.take();
+        let st = f.statics().take();
         drop(st);
     }
 }
@@ -746,7 +746,7 @@ impl Vm {
             return self.zend_new_closure(f, this, scope, called);
         }
         // (Read in place: a handle is taken of the closure handed out only.)
-        if let Some(Some(r)) = f.statics.borrow().first() {
+        if let Some(Some(r)) = f.statics().borrow().first() {
             if let Some(Kind::Object(o)) = r.try_borrow().as_deref().map(Value::kind) {
                 // SAFETY: a class is read of the state, nothing runs.
                 let d = unsafe { object::internal_peek::<ClosureData>(o) };
@@ -756,8 +756,8 @@ impl Vm {
             }
         }
         let o = self.zend_new_closure(crate::func::Fun::clone(&f), this, scope, called);
-        f.code.mark_used(self.request_id);
-        let mut st = f.statics.borrow_mut();
+        f.mark_used(self.request_id);
+        let mut st = f.statics().borrow_mut();
         if st.is_empty() {
             st.push(Some(PhpRef::new(Value::Object(o.clone()))));
             CACHED_CLOSURES.with(|c| c.borrow_mut().push(crate::func::Fun::downgrade(&f)));
@@ -1779,7 +1779,7 @@ fn closure_debug_table(d: &ClosureData) -> HashTable {
         let names = static_var_names(u);
         if !names.is_empty() {
             let store = d.statics.as_ref().map(|s| s.borrow());
-            let fstore = u.statics.borrow();
+            let fstore = u.statics().borrow();
             let slots: &[Option<PhpRef>] = if d.fake {
                 &fstore
             } else {

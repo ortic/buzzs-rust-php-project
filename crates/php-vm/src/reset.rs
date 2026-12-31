@@ -89,7 +89,7 @@ impl Written {
         *list.borrow_mut() = entries;
     }
 
-    /// `f` was given a static variable to hold (`Code::mark_used` says once
+    /// `f` was given a static variable to hold (`UserFunction::mark_used` says once
     /// a request).
     pub(crate) fn note_function(&self, f: Fun) {
         Self::add(&self.functions, f);
@@ -120,8 +120,8 @@ impl Written {
     fn clear_functions(&self) {
         let mut old = DeepRelease::new();
         Self::take_each(&self.functions, |f| {
-            f.code.clear_mark();
-            let held = f.statics.take();
+            f.clear_mark();
+            let held = f.statics().take();
             for r in held.into_iter().flatten() {
                 old.push(Value::Reference(r));
             }
@@ -1281,9 +1281,9 @@ echo substr($c, strrpos($c, '$')), ",";
         let Some(crate::func::Func::User(f)) = vm.functions.get(&ZStr::from("f")).cloned() else {
             panic!("f is declared");
         };
-        assert!(!f.statics.borrow().is_empty());
+        assert!(!f.statics().borrow().is_empty());
         drop(vm);
-        assert!(f.statics.borrow().is_empty() && !f.code.was_used());
+        assert!(f.statics().borrow().is_empty() && !f.was_used());
     }
 
     /// The static variables of a method start over with each request, and

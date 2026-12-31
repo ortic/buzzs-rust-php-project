@@ -1232,7 +1232,8 @@ fn functions_lie_once_in_the_segment() {
         &format!(
             "<?php function own() {{
                 $s = file_get_contents('/proc/self/smaps_rollup');
-                return (int) trim(substr($s, strpos($s, 'Private_Dirty:') + 14, 20));
+                // (Not `Private_Dirty`: the segment's pages count as the only worker's.)
+                return (int) trim(substr($s, strpos($s, 'Anonymous:') + 10, 20));
             }}
             function numbers() {{ return [{}]; }}
             function sum($x) {{ {} return $x; }}
@@ -1255,7 +1256,7 @@ fn functions_lie_once_in_the_segment() {
         let got = fpm.get(&main, &[("QUERY_STRING", "own")]);
         let more = got.strip_prefix(want).and_then(|n| n.strip_suffix(']'));
         let more: i64 = more.and_then(|n| n.parse().ok()).expect(&got);
-        assert!(more < 350, "{more} KB of its own, restarted: {restarted}");
+        assert!(more < 100, "{more} KB of its own, restarted: {restarted}");
         assert_eq!(fpm.get(&reset, &[]), "true");
     }
 }
@@ -1290,11 +1291,11 @@ fn built_in_functions_are_ready_before_the_fork() {
     assert!(kb.len() == 2 && kb[0] < 1000, "{got} KB of its own");
 }
 
-/// The parameters of functions are read where the segment has them: what a
-/// worker needs of its own for a function does not grow with them.
+/// Functions are read where the segment has them: a worker needs nothing of
+/// its own for one that it does not call.
 #[test]
-fn parameters_are_not_a_workers_own() {
-    let fpm = Fpm::start("params", &LATE_INI);
+fn functions_are_not_a_workers_own() {
+    let fpm = Fpm::start("ownfn", &LATE_INI);
     let functions = |params: &str, ret: &str| -> String {
         let one = |i| format!("function f{i}({params}){ret} {{}}\n");
         "<?php\n".to_owned() + &(0..3000).map(one).collect::<String>()
@@ -1304,7 +1305,6 @@ fn parameters_are_not_a_workers_own() {
         ("none.php", functions("", "")),
         ("six.php", functions(six, ": ?Third\\Name")),
     ];
-    let mut own = Vec::new();
     for (name, text) in &libs {
         fpm.write(name, text);
         let main = fpm.write(
@@ -1318,14 +1318,15 @@ fn parameters_are_not_a_workers_own() {
                 $before = own(); include '{name}'; echo own() - $before;"
             ),
         );
-        // (The first one compiles the scripts, the second one shares the lists.)
+        // (The first one compiles the scripts, the second one shares the functions.)
         for _ in 0..2 {
             fpm.get(&main, &[]);
             fpm.next_worker();
         }
-        own.push(fpm.get(&main, &[]).parse::<i64>().expect("KB"));
+        // (What is left is the request's table of functions.)
+        let own: i64 = fpm.get(&main, &[]).parse().expect("KB");
+        assert!(own < 500, "{own} KB of its own for {name}");
     }
-    assert!(own[1] - own[0] < 700, "{own:?} KB of its own");
 }
 
 /// After a restart another function's type lies where one was that took
@@ -1404,6 +1405,121 @@ fn arrays_at_the_address_of_another_after_a_restart() {
             assert_eq!(got, *want, "script {i}");
         }
         assert_eq!(fpm.get(&reset, &[]), "true");
+    }
+}
+
+/// Asks until both workers of `fpm` answered three times: `main` ends its
+/// answer with a space and its process. (The one that compiled a script has
+/// functions of its own, the other one those in the segment.)
+fn from_both(fpm: &Fpm, main: &Path, want: &str) {
+    let mut answers = std::collections::HashMap::<String, u32>::new();
+    for _ in 0..500 {
+        let got = fpm.get(main, &[("QUERY_STRING", "ask")]);
+        let (got, worker) = got.rsplit_once(' ').expect(&got);
+        assert_eq!(got, want);
+        *answers.entry(worker.to_owned()).or_default() += 1;
+        if answers.len() == 2 && answers.values().all(|&n| n > 2) {
+            return;
+        }
+    }
+    panic!("one worker answers: {answers:?}");
+}
+
+/// After a restart other functions lie where those of a script were, with the
+/// same names and numbers: calls by name, methods, closures and static
+/// variables are those of the script that runs, and nothing writes to them.
+#[test]
+fn functions_at_the_address_of_another_after_a_restart() {
+    let ini = [&LATE_INI[..], &["opcache.protect_memory=1"]].concat();
+    let fpm = Fpm::with_workers(2, "fnaddr", &ini);
+    let lib = |n: u32| {
+        format!(
+            "<?php trait T {{ function t() {{ static $n = {n}; return $n++; }} }}
+            class A {{ use T;
+                function m(int $x = {n}) {{ return $x + {n}; }}
+                static function s(...$of) {{ return count($of) * {n}; }}
+                function __toString(): string {{ return 'a{n}'; }}
+                function many() {{ $a = $b = $c = $d = $e = $f = $g = $h = {n}; $i{n} = 2;
+                    return array_sum(get_defined_vars()) . count(compact('a', 'i{n}')); }}
+            }}
+            function f($x) {{ static $calls = 0; $calls += {n}; return $x . $calls; }}
+            function g() {{ return array_map(fn ($x) => $x * {n}, [1, 2]); }}
+            function h() {{ static $f; $f ??= function () {{ static $n = {n}; return $n++; }}; return $f; }}"
+        )
+    };
+    let main = fpm.write(
+        "main.php",
+        "<?php include 'lib.php';
+        if (empty($_SERVER['QUERY_STRING'])) exit('made');
+        $r = []; $f = 'f'; $a = new A; $m = 'm';
+        for ($i = 0; $i < 3; $i++) {
+            $r[] = [f('x'), $f('y'), implode(',', g()), $a->m(), $a->$m(1), [new A, 't'](),
+                A::s(1, 2), \"$a\", $a->many(), h()(), call_user_func('A::s', 1),
+                (new ReflectionFunction('f'))->getStaticVariables()['calls']];
+        }
+        echo json_encode($r), ' ', getmypid();",
+    );
+    let reset = fpm.write("reset.php", "<?php echo json_encode(opcache_reset());");
+    let want = |n: u32| {
+        let row = |i: u32| {
+            format!(
+                r#"["x{}","y{}","{n},{}",{},{},{},{},"a{n}","{}2",{},{n},{}]"#,
+                n * (2 * i + 1),
+                n * (2 * i + 2),
+                2 * n,
+                2 * n,
+                n + 1,
+                n + i,
+                2 * n,
+                8 * n + 2,
+                n + i,
+                n * (2 * i + 2),
+            )
+        };
+        format!("[{}]", [row(0), row(1), row(2)].join(","))
+    };
+    for n in [3, 5, 7, 3, 4, 9] {
+        fpm.write("lib.php", &lib(n));
+        assert_eq!(fpm.get(&main, &[]), "made");
+        from_both(&fpm, &main, &want(n));
+        assert_eq!(fpm.get(&reset, &[]), "true");
+    }
+}
+
+/// A script that changes while its functions run: closures and objects of the
+/// old one stay what they were in that request, the next has the new one.
+#[test]
+fn a_script_invalidated_while_its_functions_run() {
+    let ini = [&LATE_INI[..], &["opcache.protect_memory=1"]].concat();
+    let fpm = Fpm::with_workers(2, "fninval", &ini);
+    let lib = |n: u32| {
+        format!(
+            "<?php return [function ($then) {{ static $n = {n}; $then(); return $n++ + {n}; }},
+                new class {{ function m() {{ return {n}; }} function late() {{ return -{n}; }} }}];"
+        )
+    };
+    let main = fpm.write(
+        "main.php",
+        "<?php [$f, $o] = include 'lib.php'; $new = null; $r = [$f(fn () => 0), $o->m()];
+        $r[] = $f(function () use (&$new) {
+            if ($_SERVER['QUERY_STRING'] != 'change') return;
+            rename(__DIR__ . '/next.php', __DIR__ . '/lib.php');
+            opcache_invalidate(__DIR__ . '/lib.php', true);
+            $new = include 'lib.php';
+        });
+        $r[] = $o->late(); $r[] = $f(fn () => 0);
+        if ($new) { $r[] = $new[0](fn () => 0); $r[] = $new[1]->late(); }
+        echo json_encode($r), ' ', getmypid();",
+    );
+    fpm.write("lib.php", &lib(1));
+    for n in 1..9 {
+        let old = format!("[{},{n},{},{},{}", 2 * n, 2 * n + 1, -(n as i32), 2 * n + 2);
+        from_both(&fpm, &main, &format!("{old}]"));
+        let next = n + 1;
+        fpm.write("next.php", &lib(next));
+        let got = fpm.get(&main, &[("QUERY_STRING", "change")]);
+        let (got, _) = got.rsplit_once(' ').expect(&got);
+        assert_eq!(got, format!("{old},{},-{next}]", 2 * next));
     }
 }
 

@@ -15436,14 +15436,14 @@ unsafe fn static_store<'o>(
         // Listed for the end of the request, which clears its static
         // variables; a file's own code (it has no name) starts without any
         // at every include (`CompiledUnit::clear_runtime_caches`).
-        if uf.code.mark_used(vm.request_id) && (uf.hook_prop.is_some() || !uf.name.is_empty()) {
+        if uf.mark_used(vm.request_id) && (uf.hook_prop.is_some() || !uf.name.is_empty()) {
             // (A function's address is its `Rc`'s, held by its class, the
             // function table or its unit.)
             crate::func::Fun::increment_strong_count(oa.statics_of);
             vm.written
                 .note_function(crate::func::Fun::from_raw(oa.statics_of));
         }
-        Some((&*uf.statics, 0))
+        Some((&**uf.statics(), 0))
     }
 }
 
@@ -37157,7 +37157,7 @@ pub(crate) fn build_unit_op_array(
                     line_end: 0,
                     held_by: std::cell::Cell::default(),
                     doc_comment: None,
-                    statics: crate::func::Statics::default(),
+                    own_statics: crate::func::Statics::default(),
                     uses: crate::few::Few::new(),
                     class_name: None,
                     attributes: crate::few::Few::new(),
@@ -37295,14 +37295,14 @@ impl FileStatics {
             crate::func::Fun::increment_strong_count(oa.statics_of);
             crate::func::Fun::from_raw(oa.statics_of)
         };
-        let outer = main.statics.take();
+        let outer = main.statics().take();
         Some(Self { main, outer })
     }
 }
 
 impl Drop for FileStatics {
     fn drop(&mut self) {
-        let own = self.main.statics.replace(std::mem::take(&mut self.outer));
+        let own = self.main.statics().replace(std::mem::take(&mut self.outer));
         // (With nothing borrowed: a destructor may include the file.)
         drop(own);
     }
