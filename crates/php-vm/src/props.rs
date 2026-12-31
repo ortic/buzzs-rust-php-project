@@ -3291,10 +3291,10 @@ impl Vm {
     pub(crate) fn std_object(&self) -> Value {
         let cls = self
             .classes
-            .get(&b"stdclass"[..])
+            .get(&php_runtime::zstr!("stdclass"))
             .cloned()
             .expect("stdClass");
-        Value::Object(object::new_object(cls, Vec::new()))
+        Value::Object(object::new_object_from_defaults(cls, &[]))
     }
 
     /// The property table with mangled names (`var_dump`, `foreach`,
@@ -3432,12 +3432,28 @@ impl Vm {
         let dynamic = d.dynamic.borrow();
         let more = dynamic.as_ref().map_or(0, |t| t.len());
         let mut t = HashTable::with_capacity_mixed(d.class.props.len() + more);
+        // What the private names of one class start with, made once.
+        let mut start: Vec<u8> = Vec::new();
+        let mut of: Option<&ZStr> = None;
         for pi in &d.class.props {
             if pi.is_virtual() {
                 continue;
             }
             if let Some(v) = slots.get(pi.slot as usize).and_then(Value::as_opt) {
-                t.insert_str_raw(mangled_name(pi), copy(v));
+                let name = if pi.visibility() == flags::PRIVATE {
+                    if of != Some(&pi.class) {
+                        start.clear();
+                        start.push(0);
+                        start.extend_from_slice(pi.class.as_bytes());
+                        start.push(0);
+                        of = Some(&pi.class);
+                    }
+                    ZStr::concat(&start, pi.name.as_bytes())
+                } else {
+                    mangled_name(pi)
+                };
+                // (No two declared properties have the same mangled name.)
+                t.add_new_str(name, copy(v));
             }
         }
         if let Some(dynamic) = dynamic.as_ref() {

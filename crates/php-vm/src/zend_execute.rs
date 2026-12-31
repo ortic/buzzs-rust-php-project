@@ -18953,6 +18953,31 @@ unsafe fn zend_cast_handler<const T1: u8>(
         }
         // `SAVE_OPLINE()`.
         (*ex).opline = opline.cast();
+        let kind = match (*opline).extended_value {
+            4 => CastKind::Int,
+            5 => CastKind::Float,
+            6 => CastKind::String,
+            7 => CastKind::Array,
+            _ => CastKind::Object,
+        };
+        // What converts without a diagnostic or code of the program is
+        // converted where it is.
+        if T1 != IS_CV || !(*val).is_undef() {
+            if let Some(r) = crate::exec::plain_cast(kind, &*zval_deref(val)) {
+                if T1 & (IS_TMP_VAR | IS_VAR) == 0 {
+                    ptr::write(ex_var(ex, (*opline).result), r);
+                    return next(opline);
+                }
+                let old = zval_take(val);
+                ptr::write(ex_var(ex, (*opline).result), r);
+                if old.is_refcounted() {
+                    // `FREE_OP1()`: an array may hold objects.
+                    zval_ptr_dtor_nogc(old);
+                    poll_destructors(vm)?;
+                }
+                return next(opline);
+            }
+        }
         let raw = if T1 == IS_CV && (*val).is_undef() {
             zval_undefined_cv(vm, ex, opline, (*opline).op1)?;
             Value::Null
@@ -18964,13 +18989,6 @@ unsafe fn zend_cast_handler<const T1: u8>(
             (*val).deref()
         } else {
             (*val).clone()
-        };
-        let kind = match (*opline).extended_value {
-            4 => CastKind::Int,
-            5 => CastKind::Float,
-            6 => CastKind::String,
-            7 => CastKind::Array,
-            _ => CastKind::Object,
         };
         // `zend_cast_zval_to_array` / `_object` of a variable holding NAN:
         // `expr` is the variable's slot, so what the warning's handler left
