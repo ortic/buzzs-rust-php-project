@@ -4,10 +4,8 @@
 //!
 //! When something is rolled back, `SQLite` has the cursors of all queries note
 //! their places, and they go on from there. The engine forgets the places, and
-//! a query ends as if it had no more rows. But like `SQLite` it has cursors
-//! note them before a statement writes to what they read. So before a rollback
-//! each table of an open query is written to, with the values it has
-//! ([`Readings::hold`]): the rollback takes that back too.
+//! a query ends as if it had no more rows. So it is told to note them before a
+//! rollback ([`Readings::hold`]).
 //!
 //! The engine itself rolls back when a statement fails. One that may do so
 //! beside an open query gets a savepoint here ([`Beside`]) that is rolled back
@@ -21,7 +19,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
 use turso_core as tc;
 use turso_core::ast::ResolveType;
 use turso_core::{Insn, LimboError, NamespaceId};
@@ -54,8 +51,6 @@ pub(crate) struct Readings {
     open: RefCell<Vec<Rc<Reading>>>,
     /// Whether all of them know their places, whatever fails now.
     held: Cell<bool>,
-    /// The rows [`Self::hold`] wrote, which `total_changes()` leaves out.
-    pub uncounted: Cell<i64>,
 }
 
 /// While this lives, a query is open that is run to its end at once.
@@ -537,86 +532,26 @@ impl Readings {
         }
     }
 
-    /// Has all of them note their places, as something is rolled back next: in
-    /// `all` databases, as the engine does it for a savepoint, or in those that
-    /// were written to. Queries of a table that can't be written to are lost.
-    /// `lock` says whether a database can be written to.
-    pub fn hold(&self, conn: &Arc<tc::Connection>, all: bool, lock: impl Fn(usize) -> bool) {
-        let open: Vec<_> = self.open.borrow().clone();
-        let mut known: Vec<((usize, String), bool)> = Vec::new();
-        let (changes, total) = (conn.changes(), conn.total_changes());
-        // Another program may be writing: then there is no waiting for it.
-        let wait = conn.get_busy_timeout();
-        conn.set_busy_timeout(Duration::ZERO);
-        for reading in open.iter().filter(|r| !r.is_lost()) {
-            let tables = reading.tables().into_iter();
-            for table in tables.filter(|(db, _)| all || writes(conn, *db)) {
-                let done = known
-                    .iter()
-                    .find(|(t, _)| *t == table)
-                    .map(|(_, done)| *done);
-                let done = done.unwrap_or_else(|| {
-                    let done =
-                        lock(table.0) && write_again(conn, table.0, &table.1).unwrap_or(false);
-                    known.push((table, done));
-                    done
-                });
-                if !done {
+    /// Has all of them note their places, as something is rolled back next. Those
+    /// that can't are lost.
+    pub fn hold(&self, conn: &tc::Connection) {
+        let mut known: Vec<(usize, bool)> = Vec::new();
+        for reading in self.open.borrow().iter().filter(|r| !r.is_lost()) {
+            for (db, _) in reading.tables() {
+                let held = match known.iter().find(|(other, _)| *other == db) {
+                    Some(&(_, held)) => held,
+                    None => {
+                        let held = conn.save_open_cursors(db).is_ok();
+                        known.push((db, held));
+                        held
+                    }
+                };
+                if !held {
                     reading.lose(Lost::Places);
                 }
             }
         }
-        conn.set_busy_timeout(wait);
-        conn.set_changes(changes);
-        self.uncounted
-            .set(self.uncounted.get() + conn.total_changes() - total);
     }
-}
-
-/// Whether database `db` may have been written to in this transaction.
-fn writes(conn: &Arc<tc::Connection>, db: usize) -> bool {
-    match db {
-        0 => conn.is_in_write_tx(),
-        1 => true,
-        _ => conn
-            .get_pager_from_database_index(&db)
-            .map_or(true, |pager| pager.holds_write_lock()),
-    }
-}
-
-/// Runs a statement of our own in the transaction there is. It isn't one of the
-/// engine's internal ones: the connection wouldn't know that it wrote.
-fn run(conn: &Arc<tc::Connection>, sql: &str) -> Result<()> {
-    let _preparing = crate::dialect::preparing(conn);
-    let mut stmt = conn.prepare(sql)?;
-    let alone = &stmt.get_program().needs_stmt_subtransactions;
-    alone.store(false, Ordering::Relaxed);
-    while step_blocking(&mut stmt)? {}
-    Ok(())
-}
-
-fn quoted(name: &str) -> String {
-    format!("\"{}\"", name.replace('"', "\"\""))
-}
-
-/// Whether something may have been written in the transaction there is.
-pub(crate) fn wrote(conn: &Arc<tc::Connection>) -> bool {
-    conn.is_in_write_tx() || !matches!(database(conn, usize::MAX), Ok((_, 1)))
-}
-
-/// The name of database `db`, in SQL, and how many there are.
-fn database(conn: &Arc<tc::Connection>, db: usize) -> Result<(Option<String>, usize)> {
-    let mut stmt = conn.prepare_internal("PRAGMA database_list")?;
-    let (mut name, mut count) = (None, 0);
-    while step_blocking(&mut stmt)? {
-        count += 1;
-        if let Some(row) = stmt.row() {
-            if row.get_value(0).to_string() == db.to_string() {
-                name = Some(quoted(&row.get_value(1).to_string()));
-            }
-        }
-    }
-    Ok((name, count))
 }
 
 /// Whether the schema was changed in the transaction there is.
@@ -624,123 +559,6 @@ pub(crate) fn changed_schema(conn: &Arc<tc::Connection>) -> bool {
     use tc::connection::TransactionState::Write;
     let state = conn.get_tx_state();
     matches!(state, Write { schema_did_change } if schema_did_change)
-}
-
-/// What [`write_again`] needs to know of a table.
-struct Written {
-    /// The statements that write to it and to each index with only some of its
-    /// rows, `{}` being its name.
-    sql: Vec<String>,
-    fires: bool,
-    checks: bool,
-}
-
-impl Written {
-    fn new(schema: &tc::schema::Schema, table: &str) -> Option<Self> {
-        let root = NamespaceId::ROOT;
-        let known = schema.get_btree_table(root, table)?;
-        let columns = known.columns();
-        let own = columns.iter().filter(|c| !c.is_generated());
-        let own: Vec<(bool, &str)> = own
-            .filter_map(|c| Some((c.is_rowid_alias(), c.name.as_deref()?)))
-            .collect();
-        let sql = if known.has_rowid {
-            let mut free = ["rowid", "_rowid_", "oid"].into_iter();
-            let rowid = free.find(|r| {
-                !columns
-                    .iter()
-                    .filter_map(|c| c.name.as_deref())
-                    .any(|name| name.eq_ignore_ascii_case(r))
-            })?;
-            let some = own.iter().any(|(is_rowid, _)| !is_rowid);
-            let same = own.iter().filter(|(is_rowid, _)| *is_rowid != some);
-            let same = same.map(|(_, name)| format!("{0} = {0}", quoted(name)));
-            let same = same.collect::<Vec<_>>().join(", ");
-            let which = schema.get_indices(root, table);
-            let which = which.filter_map(|index| index.where_clause.as_ref());
-            let which = which.map(|which| format!(" WHERE {which}"));
-            let which = std::iter::once(String::new()).chain(which);
-            which
-                .map(|which| {
-                    format!(
-                        "UPDATE {{}} SET {same} WHERE {rowid} = \
-                         (SELECT {rowid} FROM {{}}{which} LIMIT 1)"
-                    )
-                })
-                .collect()
-        } else {
-            // The engine has no UPDATE for it: a row more, with a key of the
-            // same type.
-            let key = &known.primary_key_columns.first()?.0;
-            let names = own.iter().map(|(_, name)| quoted(name));
-            let values = own.iter().map(|(_, name)| {
-                let column = quoted(name);
-                if name.eq_ignore_ascii_case(key) {
-                    format!(
-                        "CASE typeof({column}) WHEN 'integer' THEN random() \
-                         WHEN 'real' THEN random() + 0.5 \
-                         WHEN 'text' THEN hex(randomblob(16)) ELSE randomblob(16) END"
-                    )
-                } else {
-                    column
-                }
-            });
-            let names = names.collect::<Vec<_>>().join(", ");
-            let values = values.collect::<Vec<_>>().join(", ");
-            vec![format!(
-                "INSERT INTO {{}}({names}) SELECT {values} FROM {{}} LIMIT 1"
-            )]
-        };
-        Some(Self {
-            sql,
-            fires: schema.get_triggers_for_table(root, table).next().is_some(),
-            checks: !known.check_constraints.is_empty(),
-        })
-    }
-}
-
-/// Writes a row of `table` again as it is, and one of each index with only some
-/// of them. False if that can't be.
-fn write_again(conn: &Arc<tc::Connection>, db: usize, table: &str) -> Result<bool> {
-    let database = match db {
-        0 => Some("main".to_string()),
-        1 => Some("temp".to_string()),
-        _ => database(conn, db)?.0,
-    };
-    let written = conn.with_schema(db, |schema| Written::new(schema, table));
-    let (Some(written), Some(database)) = (written, database) else {
-        return Ok(false);
-    };
-    let name = format!("{database}.{}", quoted(table));
-    let fires = |temp: &tc::schema::Schema| {
-        let mut triggers = temp.get_triggers_for_table(NamespaceId::ROOT, table);
-        triggers.next().is_some()
-    };
-    // The engine compiles all statements anew after a change of these.
-    let triggers = conn.triggers_enabled() && (written.fires || conn.with_schema(1, fires));
-    let keys = conn.foreign_keys_enabled();
-    let checks = written.checks && !conn.check_constraints_ignored();
-    if triggers {
-        conn.set_triggers_enabled(false);
-    }
-    if keys {
-        conn.set_foreign_keys_enabled(false);
-    }
-    if checks {
-        conn.set_check_constraints_ignored(true);
-    }
-    let mut sql = written.sql.iter();
-    let done = sql.try_for_each(|sql| run(conn, &sql.replace("{}", &name)));
-    if triggers {
-        conn.set_triggers_enabled(true);
-    }
-    if keys {
-        conn.set_foreign_keys_enabled(true);
-    }
-    if checks {
-        conn.set_check_constraints_ignored(false);
-    }
-    done.map(|()| true)
 }
 
 /// The savepoint of a statement that writes beside open queries.
@@ -815,7 +633,6 @@ impl Beside {
         conn: &Arc<tc::Connection>,
         stmt: &mut tc::Statement,
         run: impl Fn(&str) -> Result<()>,
-        lock: impl Fn(usize) -> bool,
     ) -> Result<Option<Self>> {
         if !readings.any() || stmt.get_program().is_readonly() {
             return Ok(None);
@@ -834,7 +651,7 @@ impl Beside {
                 return Ok(None);
             }
             if rolls_back(conn, stmt) {
-                // Its places are noted now, and that takes the lock.
+                // It ends the transaction by itself.
                 run(RELEASE)?;
                 run("BEGIN IMMEDIATE")?;
                 whole = true;
@@ -844,7 +661,7 @@ impl Beside {
         }
         let was_held = readings.held.get();
         if whole || rolls_back(conn, stmt) {
-            readings.hold(conn, true, lock);
+            readings.hold(conn);
             readings.held.set(true);
         }
         let alone = &stmt.get_program().needs_stmt_subtransactions;
@@ -868,7 +685,6 @@ impl Beside {
         stmt: &mut tc::Statement,
         done: Result<T>,
         run: impl Fn(&str) -> Result<()>,
-        lock: impl Fn(usize) -> bool,
         commits: impl FnOnce() -> Result<()>,
     ) -> Result<T> {
         let program = stmt.get_program();
@@ -902,7 +718,7 @@ impl Beside {
         if keeps && self.commits {
             if let Err(e) = commits() {
                 // The savepoint can't be released either: that commits.
-                readings.hold(conn, false, lock);
+                readings.hold(conn);
                 // (It may tell of the same failure once more.)
                 let undone = run("ROLLBACK");
                 conn.set_changes(0);
@@ -915,14 +731,10 @@ impl Beside {
         // A deferred key may refuse the end of the transaction.
         let ended = if keeps { run(release) } else { Ok(()) };
         if conn.get_auto_commit() && ended.is_err() {
-            // What failed was the commit, and the engine has undone it all. The
-            // places are noted in a transaction that never gets into the file.
-            // (`run` would tell of the failure again, and leave it open.)
-            self::run(conn, "BEGIN")?;
-            readings.hold(conn, true, lock);
-            self::run(conn, "ROLLBACK")?;
+            // What failed was the commit, and the engine has undone it all.
+            readings.hold(conn);
         } else if !keeps || ended.is_err() {
-            readings.hold(conn, !self.whole, lock);
+            readings.hold(conn);
             let undone = run(undo);
             let undone = undone.and_then(|()| if self.whole { Ok(()) } else { run(release) });
             if undone.is_err() && self.commits && !conn.get_auto_commit() {

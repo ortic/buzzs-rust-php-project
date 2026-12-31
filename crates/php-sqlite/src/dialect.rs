@@ -1041,12 +1041,6 @@ impl Dialect for PhpDialect {
                 return Ok(value);
             }
         }
-        if matches!(func, ScalarFunc::TotalChanges) {
-            let ours = rules(context.connection).map_or(0, |r| r.readings.uncounted.get());
-            return Ok(tc::Value::from_i64(
-                context.connection.total_changes() - ours,
-            ));
-        }
         self.0.call_scalar(context, func, args)
     }
 

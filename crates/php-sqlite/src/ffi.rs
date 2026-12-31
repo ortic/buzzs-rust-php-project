@@ -3548,16 +3548,6 @@ impl Connection {
         step_blocking(stmt)
     }
 
-    /// Whether this connection may write to database `db` now. A row of a table
-    /// that an open query reads is written again for the query to note its
-    /// place ([`crate::reading::Readings::hold`]), and the table may be in
-    /// another file than those the statement asked for.
-    fn locks_to_write(&self, db: usize) -> bool {
-        let files = self.files.borrow();
-        let file = files.iter().find(|f| f.db == db);
-        file.is_none_or(|file| self.take(file, Need::Write).is_ok())
-    }
-
     /// Gives the lock on `main` back for a statement that has no use for it, if
     /// it writes to the same file by another name: else it would wait for this
     /// connection itself.
@@ -6900,7 +6890,7 @@ impl Connection {
         if !readings.any() {
             return step();
         }
-        let Some(rest) = after_keyword(sql, b"rollback") else {
+        if after_keyword(sql, b"rollback").is_none() {
             let pragma = after_keyword(sql, b"pragma").map(skip_space);
             let name = pragma.map(|rest| {
                 let end = rest
@@ -6915,31 +6905,17 @@ impl Connection {
             } else {
                 step()
             };
-        };
+        }
         let Some(conn) = self.engine().filter(|conn| !conn.get_auto_commit()) else {
             return step();
         };
-        let rest = after_keyword(rest, b"transaction").unwrap_or(rest);
-        let savepoint = after_keyword(rest, b"to");
-        if savepoint.is_none() || crate::reading::wrote(&conn) {
-            let changed = crate::reading::changed_schema(&conn);
-            readings.hold(&conn, savepoint.is_some(), |db| self.locks_to_write(db));
-            let done = step()?;
-            if changed {
-                readings.schema_is_undone(&conn);
-            }
-            return Ok(done);
+        let changed = crate::reading::changed_schema(&conn);
+        readings.hold(&conn);
+        let done = step()?;
+        if changed {
+            readings.schema_is_undone(&conn);
         }
-        // Nothing was written, and a table isn't written to for the places:
-        // that would lock the database. The savepoint is only begun again.
-        let savepoint = savepoint.unwrap_or_default();
-        let savepoint = after_keyword(savepoint, b"savepoint").unwrap_or(savepoint);
-        for word in ["RELEASE", "SAVEPOINT"] {
-            let sql = format!("{word} {}", String::from_utf8_lossy(savepoint));
-            let mut stmt = conn.prepare(sql)?;
-            while self.stepped(&mut stmt)? {}
-        }
-        Ok(false)
+        Ok(done)
     }
 
     /// Runs `stmt`, which writes, to its end, and gives its rows, if queries are
@@ -6967,9 +6943,8 @@ impl Connection {
             while self.stepped(&mut stmt)? {}
             Ok(())
         };
-        let lock = |db| self.locks_to_write(db);
         let commits = || self.exclude_others();
-        let beside = match crate::reading::Beside::begin(readings, &conn, stmt, run, lock) {
+        let beside = match crate::reading::Beside::begin(readings, &conn, stmt, run) {
             Ok(beside) => beside?,
             Err(e) => return Some(Err(e)),
         };
@@ -6985,7 +6960,7 @@ impl Connection {
                 Err(e) => break Err(e),
             }
         };
-        Some(beside.end(readings, &conn, stmt, done, run, lock, commits))
+        Some(beside.end(readings, &conn, stmt, done, run, commits))
     }
 
     /// The objects of a database that have a text, with their rowids; or the

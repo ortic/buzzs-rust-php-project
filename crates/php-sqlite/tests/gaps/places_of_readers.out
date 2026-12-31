@@ -1,0 +1,55 @@
+index on json, alone: malformed JSON, 1 2 3 4 5, w: 1,2, ok
+index on json, BEGIN: malformed JSON, 1 2 3 4 5, committed, w: 1,2,70, ok
+index on json, savepoint: ok, 1 2 3 4 5, committed, w: 1,2,70, ok
+index on json, nothing written: ok, 1 2 3 4 5, committed, w: 1,2, ok
+index on json, query_only: ok, 1 2 3 4 5, w: 1,2, ok
+without rowid, alone: UNIQUE constraint failed: w.a, 1 2 3 4 5, w: 1,2, ok
+without rowid, BEGIN: UNIQUE constraint failed: w.a, 1 2 3 4 5, committed, w: 1,2,70, ok
+without rowid, savepoint: ok, 1 2 3 4 5, committed, w: 1,2,70, ok
+without rowid, nothing written: ok, 1 2 3 4 5, committed, w: 1,2, ok
+without rowid, query_only: ok, 1 2 3 4 5, w: 1,2, ok
+without rowid, NOCASE, alone: UNIQUE constraint failed: w.a, k1 k2 k3 k4 k5, w: 1,2, ok
+without rowid, NOCASE, BEGIN: UNIQUE constraint failed: w.a, k1 k2 k3 k4 k5, committed, w: 1,2,70, ok
+without rowid, NOCASE, savepoint: ok, k1 k2 k3 k4 k5, committed, w: 1,2,70, ok
+without rowid, NOCASE, nothing written: ok, k1 k2 k3 k4 k5, committed, w: 1,2, ok
+without rowid, NOCASE, query_only: ok, k1 k2 k3 k4 k5, w: 1,2, ok
+sqlite_master, alone: UNIQUE constraint failed: w.a, r1 r2 r3 w sqlite_autoindex_w_1, w: 1,2, ok
+sqlite_master, BEGIN: UNIQUE constraint failed: w.a, r1 r2 r3 w sqlite_autoindex_w_1, committed, w: 1,2,70, ok
+sqlite_master, savepoint: ok, r1 r2 r3 w sqlite_autoindex_w_1, committed, w: 1,2,70, ok
+sqlite_master, nothing written: ok, r1 r2 r3 w sqlite_autoindex_w_1, committed, w: 1,2, ok
+sqlite_master, query_only: ok, r1 r2 r3 w sqlite_autoindex_w_1, w: 1,2, ok
+sqlite_sequence, alone: UNIQUE constraint failed: w.a, r1 r2, w: 1,2, ok
+sqlite_sequence, BEGIN: UNIQUE constraint failed: w.a, r1 r2, committed, w: 1,2,70, ok
+sqlite_sequence, savepoint: ok, r1 r2, committed, w: 1,2,70, ok
+sqlite_sequence, nothing written: ok, r1 r2, committed, w: 1,2, ok
+sqlite_sequence, query_only: ok, r1 r2, w: 1,2, ok
+read-only file, alone: UNIQUE constraint failed: w.a, 1 2 3 4, w: 1,2, ok
+read-only file, BEGIN: UNIQUE constraint failed: w.a, 1 2 3 4, committed, w: 1,2,70, ok
+read-only file, savepoint: ok, 1 2 3 4, committed, w: 1,2,70, ok
+read-only file, nothing written: ok, 1 2 3 4, committed, w: 1,2, ok
+read-only file, query_only: ok, 1 2 3 4, w: 1,2, ok
+a file that another writes to, alone: UNIQUE constraint failed: w.a, 1 2 3 4, w: 1,2, ok
+a file that another writes to, BEGIN: UNIQUE constraint failed: w.a, 1 2 3 4, committed, w: 1,2,70, ok
+a file that another writes to, savepoint: ok, 1 2 3 4, committed, w: 1,2,70, ok
+a file that another writes to, nothing written: ok, 1 2 3 4, committed, w: 1,2, ok
+a file that another writes to, query_only: ok, 1 2 3 4, w: 1,2, ok
+with a CHECK, alone: UNIQUE constraint failed: w.a, 1 2 3 4 5, w: 1,2, ok
+with a CHECK, BEGIN: UNIQUE constraint failed: w.a, 1 2 3 4 5, committed, w: 1,2,70, ok
+with a CHECK, savepoint: ok, 1 2 3 4 5, committed, w: 1,2,70, ok
+with a CHECK, nothing written: ok, 1 2 3 4 5, committed, w: 1,2, ok
+with a CHECK, query_only: ok, 1 2 3 4 5, w: 1,2, ok
+empty beside, alone: UNIQUE constraint failed: w.a, 1 2 3 4 5, w: 1,2, ok
+empty beside, BEGIN: UNIQUE constraint failed: w.a, 1 2 3 4 5, committed, w: 1,2,70, ok
+empty beside, savepoint: ok, 1 2 3 4 5, committed, w: 1,2,70, ok
+empty beside, nothing written: ok, 1 2 3 4 5, committed, w: 1,2, ok
+empty beside, query_only: ok, 1 2 3 4 5, w: 1,2, ok
+generated columns, alone: UNIQUE constraint failed: w.a, 1 2 3 4 5, w: 1,2, ok
+generated columns, BEGIN: UNIQUE constraint failed: w.a, 1 2 3 4 5, committed, w: 1,2,70, ok
+generated columns, savepoint: ok, 1 2 3 4 5, committed, w: 1,2,70, ok
+generated columns, nothing written: ok, 1 2 3 4 5, committed, w: 1,2, ok
+generated columns, query_only: ok, 1 2 3 4 5, w: 1,2, ok
+expression, unique, alone: UNIQUE constraint failed: w.a, 1 2 3 4 5, w: 1,2, ok
+expression, unique, BEGIN: UNIQUE constraint failed: w.a, 1 2 3 4 5, committed, w: 1,2,70, ok
+expression, unique, savepoint: ok, 1 2 3 4 5, committed, w: 1,2,70, ok
+expression, unique, nothing written: ok, 1 2 3 4 5, committed, w: 1,2, ok
+expression, unique, query_only: ok, 1 2 3 4 5, w: 1,2, ok
