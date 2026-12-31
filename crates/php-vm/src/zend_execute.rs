@@ -30692,8 +30692,6 @@ impl OpBody for FetchObjLast {
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract; the operand is a temporary.
         unsafe {
-            // `SAVE_OPLINE()`.
-            (*ex).opline = opline.cast();
             free_op::<IS_TMP_VAR>(ex_var(ex, (*opline).op1));
             poll_destructors(vm)?;
             next(opline)
@@ -30706,6 +30704,9 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS>
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
         unsafe {
+            // `SAVE_OPLINE()`: also where nothing is reported here, as the
+            // `memory_limit` fatal of a later op that doesn't save names it.
+            (*ex).opline = opline.cast();
             // `ZEND_FETCH_OBJ_R`'s fast path: an object in the variable, in
             // the temporary (or `$this`), the cached class, the declared slot
             // set: its value copied (`ZVAL_COPY_DEREF` of a non-reference),
@@ -30844,6 +30845,8 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObj<T1, T3> {
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
         unsafe {
+            // `SAVE_OPLINE()`, as in `FetchObj`.
+            (*ex).opline = opline.cast();
             // `ZEND_ASSIGN_OBJ`'s fast path: an object in the variable (or
             // `$this`), the cached class, the declared slot set and holding
             // nothing counted and no reference, a value its type takes as it
@@ -30957,8 +30960,6 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObjSlot<T1, T3> {
                         if old.is_undef() {
                             data.set_slot_unset(slot, false);
                         } else if old.is_refcounted() {
-                            // `SAVE_OPLINE()`.
-                            (*ex).opline = opline.cast();
                             zval_ptr_dtor(old);
                             poll_destructors(vm)?;
                         }
@@ -31014,8 +31015,6 @@ impl<const T1: u8, const T3: u8> OpBody for AssignObjDynamic<T1, T3> {
                         let old = slot.replace(v);
                         drop(table);
                         if old.is_refcounted() {
-                            // `SAVE_OPLINE()`.
-                            (*ex).opline = opline.cast();
                             zval_ptr_dtor(old);
                             poll_destructors(vm)?;
                         }
