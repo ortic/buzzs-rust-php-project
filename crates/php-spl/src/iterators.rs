@@ -1298,12 +1298,18 @@ fn caching_rewind(host: &mut dyn SplHost, st: &SplObject) -> RtResult<()> {
     if st.dual(|d| d.left == Left::Move)? {
         return caching_next(host, st);
     }
-    dual_rewind(host, st)?;
-    st.dual(|d| {
-        if let DualKind::Caching { cache, .. } = &mut d.kind {
-            *cache = ZArray::new();
-        }
+    // What the inner iterator's `rewind()` throws does not keep the cache,
+    // nor the element.
+    let rewound = dual_rewind(host, st);
+    let old = st.dual(|d| match &mut d.kind {
+        DualKind::Caching { cache, .. } => std::mem::replace(cache, ZArray::new()),
+        _ => ZArray::new(),
     })?;
+    drop(old);
+    if rewound.is_err() {
+        set_caching_flags(st, |f| f & !CIT_VALID)?;
+        return rewound;
+    }
     caching_next(host, st)
 }
 

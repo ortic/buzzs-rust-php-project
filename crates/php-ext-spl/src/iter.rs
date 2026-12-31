@@ -187,6 +187,9 @@ pub fn new_internal_iterator(vm: &mut Vm, it: Box<dyn ObjectIterator>) -> VmResu
         return Err(vm.throw("Error", "Class \"InternalIterator\" not found"));
     };
     let o = vm.new_object(&cls)?;
+    // Nothing to do before it is freed: that is when its last holder lets go,
+    // not when the destructors that are due run.
+    php_vm::object::mark_destructed(&o);
     php_vm::object::set_internal(
         &o,
         InternalIt {

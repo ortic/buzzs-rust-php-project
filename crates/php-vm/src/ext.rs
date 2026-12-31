@@ -1410,9 +1410,15 @@ pub trait NativeIterator {
         None
     }
     /// The `dtor` handler, run when the `InternalIterator` wrapping the
-    /// iterator is destroyed.
+    /// iterator is destroyed; for an iterator with [`Self::has_dtor`].
     fn dtor(&mut self, _vm: &mut Vm) -> VmResult<()> {
         Ok(())
+    }
+    /// Whether [`Self::dtor`] does something. An `InternalIterator` around
+    /// any other iterator is freed as soon as its last holder lets go, not
+    /// when the destructors that are due run.
+    fn has_dtor(&self) -> bool {
+        false
     }
 }
 
