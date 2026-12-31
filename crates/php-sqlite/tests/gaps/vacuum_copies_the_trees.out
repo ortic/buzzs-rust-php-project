@@ -1,0 +1,155 @@
+no key, VACUUM: t2,u3,last4,uz5,v0
+  pages: 35 0 6 ok
+  t: 1125 1 1125 633375 844875 Text 1  text 999  102618
+  last: 12,23
+no key, VACUUM INTO: t2,u3,last4,uz5,v0
+  pages: 35 0 6 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+an index, VACUUM: t2,u3,last4,i5,uz6,v0
+  pages: 73 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+an index, VACUUM INTO: t2,u3,last4,i5,uz6,v0
+  pages: 73 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+a partial index, VACUUM: t2,u3,last4,i5,uz6,v0
+  pages: 38 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+a partial index, VACUUM INTO: t2,u3,last4,i5,uz6,v0
+  pages: 38 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+an index of an expression, VACUUM: t2,u3,last4,i5,uz6,v0
+  pages: 74 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+an index of an expression, VACUUM INTO: t2,u3,last4,i5,uz6,v0
+  pages: 74 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+UNIQUE, VACUUM: t2,sqlite_autoindex_t_13,u4,last5,uz6,v0
+  pages: 39 0 6 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+UNIQUE, VACUUM INTO: t2,sqlite_autoindex_t_13,u4,last5,uz6,v0
+  pages: 39 0 6 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+PRIMARY KEY, VACUUM: t2,sqlite_autoindex_t_13,u4,last5,uz6,v0
+  pages: 39 0 6 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+PRIMARY KEY, VACUUM INTO: t2,sqlite_autoindex_t_13,u4,last5,uz6,v0
+  pages: 39 0 6 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+INTEGER PRIMARY KEY, VACUUM: t2,u3,last4,i5,j6,uz7,v0
+  pages: 112 0 8 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+INTEGER PRIMARY KEY, VACUUM INTO: t2,u3,last4,i5,j6,uz7,v0
+  pages: 112 0 8 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+AUTOINCREMENT, VACUUM: t2,sqlite_sequence3,s4,u5,last6,uz7,v0
+  pages: 37 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+  sequence: 1s7,2t1500
+  next: 1501
+AUTOINCREMENT, VACUUM INTO: t2,sqlite_sequence3,s4,u5,last6,uz7,v0
+  pages: 37 0 7 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+  sequence: 1s7,2t1500
+  next: 1501
+hidden rowid, VACUUM: t2,u3,last4,i5,uz6,v0
+  pages: 73 0 7 ok
+  t: 1125 844875 Text 1  text 999  102618
+  last: 12,23
+hidden rowid, VACUUM INTO: t2,u3,last4,i5,uz6,v0
+  pages: 73 0 7 ok
+  t: 1125 844875 Text 1  text 999  102618
+  last: 22,33
+NOCASE, VACUUM: t2,u3,last4,i5,j6,uz7,v0
+  pages: 111 0 8 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+NOCASE, VACUUM INTO: t2,u3,last4,i5,j6,uz7,v0
+  pages: 111 0 8 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+WITHOUT ROWID, VACUUM: t2,u3,last4,i5,uz6,v0
+  pages: 80 0 7 ok
+  t: 1125 844875 Text 1  text 999  102618
+  last: 12,23
+WITHOUT ROWID, VACUUM INTO: t2,u3,last4,i5,uz6,v0
+  pages: 80 0 7 ok
+  t: 1125 844875 Text 1  text 999  102618
+  last: 22,33
+WITHOUT ROWID, two columns, VACUUM: t2,u3,last4,i5,uz6,v0
+  pages: 80 0 7 ok
+  t: 1125 844875 Text 1  text 999  102618
+  last: 12,23
+WITHOUT ROWID, two columns, VACUUM INTO: t2,u3,last4,i5,uz6,v0
+  pages: 80 0 7 ok
+  t: 1125 844875 Text 1  text 999  102618
+  last: 22,33
+STRICT, generated, VACUUM: t2,u3,last4,i5,j6,uz7,v0
+  pages: 78 0 8 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 12,23
+STRICT, generated, VACUUM INTO: t2,u3,last4,i5,j6,uz7,v0
+  pages: 78 0 8 ok
+  t: 1125 2 1500 844875 844875 Text 1  text 999  102618
+  last: 22,33
+another affinity, before VACUUM: 1 ok
+  rows: integer 1 real 322E30, real 2.5 text 78, blob X'00FF' real 372E30, text '7' real 382E30
+  VACUUM: done
+another affinity, before REINDEX: 1 ok
+  rows: integer 1 real 322E30, real 2.5 text 78, blob X'00FF' real 372E30, text '7' real 382E30
+  REINDEX: done
+a CHECK that rows break, before VACUUM: 1 CHECK constraint failed in t
+  rows: integer 1 integer 31, integer 2 integer 39
+  VACUUM: done
+a CHECK that rows break, before REINDEX: 1 CHECK constraint failed in t
+  rows: integer 1 integer 31, integer 2 integer 39
+  REINDEX: done
+NULL in a NOT NULL column, before VACUUM: 1 NULL value in t.a
+  rows: null NULL integer 31, integer 2 integer 39
+  VACUUM: done
+NULL in a NOT NULL column, before REINDEX: 1 NULL value in t.a
+  rows: null NULL integer 31, integer 2 integer 39
+  REINDEX: done
+an index in the wrong order, before VACUUM: 2 row 1 missing from index i
+  rows: integer 1 integer 31, integer 2 integer 32, integer 3 integer 33
+  VACUUM: done
+an index in the wrong order, before REINDEX: 2 row 1 missing from index i
+  rows: integer 1 integer 31, integer 2 integer 32, integer 3 integer 33
+  REINDEX: done
+an index with another collation, before VACUUM: 1 row 2 missing from index i
+  rows: text 'a' integer 31, text 'B' integer 32, text 'c' integer 33
+  VACUUM: done
+an index with another collation, before REINDEX: 1 ok
+  rows: text 'a' integer 31, text 'B' integer 32, text 'c' integer 33
+  REINDEX: done
+an entry too many, before VACUUM: 1 ok
+  rows: integer 1 integer 31, integer 2 integer 32, integer 3 integer 33
+  VACUUM: done
+an entry too many, before REINDEX: 1 ok
+  rows: integer 1 integer 31, integer 2 integer 32, integer 3 integer 33
+  REINDEX: done
+WITHOUT ROWID in the wrong order, before VACUUM: 1 row not in PRIMARY KEY order for t
+  rows: integer 1 integer 31, integer 2 integer 32
+  VACUUM: done
+WITHOUT ROWID in the wrong order, before REINDEX: 1 row not in PRIMARY KEY order for t
+  rows: integer 1 integer 31, integer 2 integer 32
+  REINDEX: done
+texts that are not UTF-8: E4F6131,F3B08280FF900100FF
+size 512, auto_vacuum 0: 512 0 794 0 ok 267 374269 none 400
+size 4096, auto_vacuum 1: 4096 1 
+size 65536, auto_vacuum 2: 65536 2
+size 1024, auto_vacuum 0: 1024 0 421 0 ok 267 374269 none 400
