@@ -40,7 +40,7 @@ pub(crate) const KEPT_NUMBERS: u32 = 1 << 16;
 pub struct ClassTable {
     classes: NameMap<Rc<Class>>,
     /// The VM's request (`Vm::cache_epoch`), noted in the classes declared
-    /// ([`Class::declared_in`]).
+    /// ([`declared_in`](crate::class::ClassState::declared_in)).
     pub(crate) epoch: usize,
     /// Classes of the table, or null; empty until the first is remembered.
     known: Vec<Cell<*const Class>>,
@@ -225,7 +225,7 @@ impl ClassTable {
         self.remember_at(name_hash, class);
         self.mark_kept(number);
         // (On the line the count is on.)
-        class.declared_in.set(self.epoch);
+        class.state.declared_in.set(self.epoch);
         true
     }
 
@@ -268,11 +268,11 @@ impl ClassTable {
         let own = (class.lc_name == lc).then(|| class.clone());
         let old = self.classes.insert(lc, class);
         if let Some(old) = &old {
-            old.declared_in.set(0);
+            old.state.declared_in.set(0);
             self.forget();
         }
         if let Some(class) = own {
-            class.declared_in.set(self.epoch);
+            class.state.declared_in.set(self.epoch);
             self.remember(&class.name, &class);
         }
         old
@@ -295,7 +295,7 @@ impl ClassTable {
         self.forget();
         let gone = self.classes.remove(lc);
         if let Some(c) = &gone {
-            c.declared_in.set(0);
+            c.state.declared_in.set(0);
         }
         gone
     }

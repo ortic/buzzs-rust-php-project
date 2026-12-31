@@ -109,10 +109,12 @@ impl Vm {
             for k in &c.consts {
                 *k.value.borrow_mut() = None;
             }
-            *c.defaults.borrow_mut() = None;
+            if let Some(x) = c.extra() {
+                *x.defaults.borrow_mut() = None;
+                x.enum_cases.borrow_mut().clear();
+            }
             c.clear_defaults_raw();
-            c.defaults_last.set(false);
-            c.enum_cases.borrow_mut().clear();
+            c.set_defaults_last(false);
         }
         // The user part of each table, which `zend_hash_discard()` unlinks:
         // released here, so that the objects and resources reachable only

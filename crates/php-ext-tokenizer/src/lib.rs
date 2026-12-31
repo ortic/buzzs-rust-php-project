@@ -388,8 +388,8 @@ fn tokenize_direct_subclass(
     out: &mut HashTable,
 ) -> VmResult<Vec<LexWarning>> {
     {
-        let guard = cls.defaults.borrow();
-        if let Some(defaults) = guard.as_deref() {
+        let guard = cls.extra().map(|x| x.defaults.borrow());
+        if let Some(defaults) = guard.as_ref().and_then(|d| d.as_deref()) {
             let all_plain = defaults.iter().all(|v| !v.is_refcounted());
             return stream_tokens(src, opts, ident_offsets, |id, text, line, pos| {
                 let o = php_vm::object::new_object_from_defaults_fast(
@@ -406,8 +406,8 @@ fn tokenize_direct_subclass(
     let mut cached_all_plain: Option<bool> = None;
     stream_tokens(src, opts, ident_offsets, |id, text, line, pos| {
         let o = if let Some(all_plain) = cached_all_plain {
-            let guard = cls.defaults.borrow();
-            if let Some(defaults) = guard.as_deref() {
+            let guard = cls.extra().map(|x| x.defaults.borrow());
+            if let Some(defaults) = guard.as_ref().and_then(|d| d.as_deref()) {
                 php_vm::object::new_object_from_defaults_fast(Rc::clone(cls), defaults, all_plain)
             } else {
                 drop(guard);
@@ -415,11 +415,10 @@ fn tokenize_direct_subclass(
             }
         } else {
             let o = vm.new_object(cls)?;
-            cached_all_plain = cls
-                .defaults
-                .borrow()
-                .as_deref()
-                .map(|d| d.iter().all(|v| !v.is_refcounted()));
+            cached_all_plain = cls.extra().and_then(|x| {
+                let defaults = x.defaults.borrow();
+                Some(defaults.as_deref()?.iter().all(|v| !v.is_refcounted()))
+            });
             o
         };
         write_token_slots(&o, id, text, line, pos);

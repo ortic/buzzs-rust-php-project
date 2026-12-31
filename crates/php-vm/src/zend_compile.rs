@@ -9630,7 +9630,7 @@ impl ZendCompile {
             (o.op1_type, o.op1) = (IS_UNUSED, t);
         }
         // (The class a literal names stays while it is declared:
-        // `Class::declared_in`.)
+        // `ClassState::declared_in`.)
         let slot = if class_node.is_some() {
             self.alloc_kept_slots(1)
         } else {

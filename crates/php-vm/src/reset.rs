@@ -148,14 +148,15 @@ impl Written {
         // the class's fresh state since: it is kept, see `ResetCell`.)
         Self::take_each(&self.consts, |k| k.value.clear_with(|| None));
         Self::take_each(&self.classes, |c| {
-            if !c.defaults_last.get() {
-                if c.defaults.borrow().is_some() {
+            let Some(x) = c.extra() else { return };
+            if !c.defaults_last() {
+                if x.defaults.borrow().is_some() {
                     ClassUpdate::keep(c);
                 }
-                c.defaults.clear_with(|| None);
+                x.defaults.clear_with(|| None);
                 c.clear_defaults_raw();
             }
-            c.enum_cases.clear_with(Default::default);
+            x.enum_cases.clear_with(Default::default);
         });
     }
 }
@@ -1410,7 +1411,7 @@ echo substr($c, strrpos($c, '$')), ",";
         );
         let last = |vm: &Vm, name: &str| {
             let cls = vm.find_class(name.as_bytes()).expect("the class");
-            cls.defaults_last.get()
+            cls.defaults_last()
         };
         assert!(last(&vm, "lit"));
         assert!(last(&vm, "sub"));

@@ -2968,15 +2968,18 @@ impl Vm {
 
     /// Default slot values of a class (evaluated once).
     pub(crate) fn class_defaults(&mut self, cls: &Rc<Class>) -> VmResult<Vec<Value>> {
-        if let Some(d) = cls.defaults.borrow().as_deref() {
-            return Ok(object::copy_slots(d));
+        if let Some(d) = cls
+            .extra()
+            .and_then(|x| x.defaults.borrow().as_deref().map(object::copy_slots))
+        {
+            return Ok(d);
         }
         if cls.flags & cflags::HAS_CODE_DEFAULTS != 0 {
             if let Some(p) = cls.parent.as_ref().filter(|p| p.awaits_update()) {
                 self.class_defaults(p)?;
             }
         }
-        if let Some(Some(update)) = cls.update.get() {
+        if let Some(Some(update)) = cls.extra().and_then(|x| x.update.get()) {
             return self.class_defaults_again(cls, update);
         }
         for constant in &cls.consts {
@@ -3016,9 +3019,9 @@ impl Vm {
         } else {
             copy()
         };
-        *cls.defaults.borrow_mut() = Some(saved);
+        *cls.extra_mut().defaults.borrow_mut() = Some(saved);
         cls.sync_defaults_raw();
-        cls.defaults_last.set(last);
+        cls.set_defaults_last(last);
         if !last {
             self.written.note_class(cls);
         }
@@ -3053,7 +3056,7 @@ impl Vm {
             }
         }
         let saved = php_memlimit::persistent(|| out.clone());
-        *cls.defaults.borrow_mut() = Some(saved);
+        *cls.extra_mut().defaults.borrow_mut() = Some(saved);
         cls.sync_defaults_raw();
         self.written.note_class(cls);
         Ok(out)
@@ -3216,7 +3219,7 @@ impl Vm {
         // the slow path, which fills the cache.
         let (dptr, dlen, all_plain) = cls.defaults_raw();
         let o = if !dptr.is_null() {
-            // SAFETY: `defaults_raw` mirrors `cls.defaults` which stays live for the request.
+            // SAFETY: `defaults_raw` mirrors the class's defaults, which stays live for the request.
             let d = unsafe { std::slice::from_raw_parts(dptr, dlen) };
             object::new_object_from_defaults_fast(cls.clone(), d, all_plain)
         } else {

@@ -667,7 +667,13 @@ fn prop_default_repr(vm: &mut Vm, p: &PropMeta, cls: &Rc<Class>) -> Option<Vec<u
     }
     let e = p.default.clone()?;
     let decl = vm.find_class_named(&p.class).unwrap_or_else(|| cls.clone());
-    if let (Some(pi), Some(defs)) = (&p.info, decl.defaults.borrow().as_ref()) {
+    if let (Some(pi), Some(defs)) = (
+        &p.info,
+        decl.extra()
+            .map(|x| x.defaults.borrow())
+            .as_ref()
+            .and_then(|d| d.as_ref()),
+    ) {
         if let Some(v) = defs.get(pi.slot as usize).and_then(Value::as_opt) {
             return Some(format_default_value(vm, v));
         }

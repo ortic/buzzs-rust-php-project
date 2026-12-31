@@ -72,8 +72,6 @@ pub(crate) fn build_magic(methods: &NameMap<Rc<Method>>) -> Magic {
         unserialize: g("__unserialize"),
         sleep: g("__sleep"),
         wakeup: g("__wakeup"),
-        array_access: crate::class::ArrayAccessCache::default(),
-        named: crate::class::NamedMethodCache::default(),
         traversal: crate::class::TraversalCache::default(),
     }
 }
@@ -1503,7 +1501,7 @@ impl Vm {
         traits: &[Rc<Class>],
     ) -> Result<TraitRules, String> {
         let find = |n: &ZStr| -> Result<usize, String> {
-            let Some(t) = self.find_class_named(n).filter(|c| c.linked.get()) else {
+            let Some(t) = self.find_class_named(n) else {
                 return Err(format!("Could not find trait {n}"));
             };
             // `zend_check_trait_usage`.
@@ -4406,18 +4404,12 @@ fn build_class(
         static_map,
         methods,
         method_order,
-        reflection_methods: std::cell::OnceCell::new(),
-        declared_in: std::cell::Cell::new(0),
         implicit_abstract: std::cell::OnceCell::new(),
+        destructor: std::cell::OnceCell::new(),
         magic,
-        defaults: crate::class::ResetCell::new(None),
-        defaults_at: Cell::default(),
-        new_with: Cell::new(0),
-        defaults_last: Cell::new(false),
-        update: std::cell::OnceCell::new(),
+        state: crate::class::ClassState::default(),
+        extra: std::cell::OnceCell::new(),
         backing: decl.backing,
-        cases_at: Cell::new(0),
-        enum_cases: crate::class::ResetCell::new(NameMap::default()),
         decl: Some(decl.clone()),
         internal,
         attributes: decl.attributes.clone(),
@@ -4425,7 +4417,6 @@ fn build_class(
         line_start: decl.line_start,
         line_end: decl.line_end,
         doc_comment: decl.doc_comment.clone(),
-        linked: Cell::new(true),
         hooks,
     }
 }
@@ -4658,7 +4649,7 @@ impl LinkedEntry {
         // (Defaults that do not last go at the end of their request; a VM
         // dropped without that end leaves them. `defaults_raw` is null
         // exactly when there are none.)
-        let evaluated = !cls.defaults_raw().0.is_null() && !cls.defaults_last.get();
+        let evaluated = !cls.defaults_raw().0.is_null() && !cls.defaults_last();
         if evaluated || self.stale.get() {
             self.fresh.restore(cls);
             self.stale.set(!self.fresh.is_plain());
@@ -5025,13 +5016,14 @@ impl FreshState {
             };
             consts.push((k.clone(), evaluated));
         }
-        let defaults = cls.defaults.borrow().clone();
+        let extra = cls.extra();
+        let defaults = extra.and_then(|x| x.defaults.borrow().clone());
         if defaults
             .iter()
             .flatten()
             .filter(|v| v.is_def())
             .any(|v| !plain(v))
-            || !cls.enum_cases.borrow().is_empty()
+            || extra.is_some_and(|x| !x.enum_cases.borrow().is_empty())
         {
             return None;
         }
@@ -5040,8 +5032,10 @@ impl FreshState {
         for (k, _) in &consts {
             k.value.mark_fresh();
         }
-        cls.defaults.mark_fresh();
-        cls.enum_cases.mark_fresh();
+        if let Some(x) = extra {
+            x.defaults.mark_fresh();
+            x.enum_cases.mark_fresh();
+        }
         let trait_methods = cls
             .methods
             .values()
@@ -5095,12 +5089,14 @@ impl FreshState {
             }
         }
         // (Linked without defaults and not written since, it has none.)
-        if (self.defaults.is_some() || cls.defaults.is_dirty()) && !cls.defaults_last.get() {
-            cls.defaults.restore_with(|| self.defaults.clone());
-            cls.sync_defaults_raw();
-        }
-        if self.is_enum {
-            cls.enum_cases.restore_with(NameMap::default);
+        if let Some(x) = cls.extra() {
+            if (self.defaults.is_some() || x.defaults.is_dirty()) && !cls.defaults_last() {
+                x.defaults.restore_with(|| self.defaults.clone());
+                cls.sync_defaults_raw();
+            }
+            if self.is_enum {
+                x.enum_cases.restore_with(NameMap::default);
+            }
         }
         // Its trait methods' static variables start the request empty, as a
         // unit's functions' do (`CompiledUnit::clear_runtime_caches`; the

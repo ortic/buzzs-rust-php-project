@@ -10,7 +10,6 @@ use php_runtime::ZStr;
 use php_vm::class::{Class, Magic, NameMap};
 use php_vm::func::{flags, Builtin, Func, Method};
 use php_vm::Vm;
-use std::cell::Cell;
 use std::rc::{Rc, Weak};
 
 /// Replaces the native function `name` with an edited copy.
@@ -63,8 +62,6 @@ pub(crate) fn magic_of(methods: &NameMap<Rc<Method>>) -> Magic {
         unserialize: g("__unserialize"),
         sleep: g("__sleep"),
         wakeup: g("__wakeup"),
-        array_access: php_vm::class::ArrayAccessCache::default(),
-        named: php_vm::class::NamedMethodCache::default(),
         traversal: php_vm::class::TraversalCache::default(),
     }
 }
@@ -122,17 +119,11 @@ pub(crate) fn rebuild_class(
             magic: Magic::default(),
             methods,
             method_order: cls.method_order.clone(),
-            reflection_methods: std::cell::OnceCell::new(),
-            declared_in: Cell::new(0),
             implicit_abstract: std::cell::OnceCell::new(),
-            defaults: php_vm::class::ResetCell::new(cls.defaults.borrow().clone()),
-            defaults_at: Cell::default(),
-            new_with: Cell::new(0),
-            defaults_last: Cell::new(false),
-            update: std::cell::OnceCell::new(),
+            destructor: std::cell::OnceCell::new(),
+            state: php_vm::class::ClassState::default(),
+            extra: cls.copied_extra(),
             backing: cls.backing,
-            cases_at: Cell::new(0),
-            enum_cases: php_vm::class::ResetCell::new(cls.enum_cases.borrow().clone()),
             decl: cls.decl.clone(),
             internal: cls.internal,
             attributes: cls.attributes.clone(),
@@ -140,7 +131,6 @@ pub(crate) fn rebuild_class(
             line_start: cls.line_start,
             line_end: cls.line_end,
             doc_comment: cls.doc_comment.clone(),
-            linked: Cell::new(cls.linked.get()),
             hooks: cls.hooks.clone(),
         };
         edit(&mut c, weak);

@@ -235,9 +235,13 @@ pub(crate) fn props(vm: &Vm, c: &Rc<Class>) -> Vec<PropMeta> {
 }
 
 /// The methods of `c` (`function_table`) in php-src order, worked out once
-/// per class ([`Class::reflection_methods`]).
+/// per class ([`ClassExtra::reflection_methods`]).
 pub(crate) fn methods(c: &Rc<Class>) -> Rc<[Rc<Method>]> {
-    Rc::clone(c.reflection_methods.get_or_init(|| method_order(c).into()))
+    Rc::clone(
+        c.extra_mut()
+            .reflection_methods
+            .get_or_init(|| method_order(c).into()),
+    )
 }
 
 /// [`methods`] worked out.

@@ -102,14 +102,14 @@ impl Vm {
     /// ([`Self::enum_case_alone`]) were not checked.
     pub(crate) fn enum_ensure_backed_table(&mut self, cls: &Rc<Class>) -> VmResult<()> {
         let ptr = Rc::as_ptr(cls);
-        if cls.cases_at.get() == self.cache_epoch || BUILDING.with(|b| b.borrow().contains(&ptr)) {
+        if cls.has_cases_of(self.cache_epoch) || BUILDING.with(|b| b.borrow().contains(&ptr)) {
             return Ok(());
         }
         BUILDING.with(|b| b.borrow_mut().push(ptr));
         let r = self.enum_build_backed_table(cls);
         BUILDING.with(|b| b.borrow_mut().retain(|p| !std::ptr::eq(*p, ptr)));
         if r.is_ok() {
-            cls.cases_at.set(self.cache_epoch);
+            cls.extra_mut().cases_at.set(self.cache_epoch);
         }
         r
     }
