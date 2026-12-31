@@ -1,0 +1,88 @@
+512 DELETE auto_vacuum 0, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 0, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 0, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 0, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 0, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 0, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 0, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 1, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 1, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 1, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 1, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 1, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 1, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 1, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 2, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 2, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 2, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 2, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 2, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 2, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 DELETE auto_vacuum 2, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 0, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 0, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 0, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 0, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 0, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 0, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 0, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 1, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 1, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 1, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 1, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 1, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 1, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 1, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 2, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 2, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 2, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 2, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 2, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 2, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+512 WAL auto_vacuum 2, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 0, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 0, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 0, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 0, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 0, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 0, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 0, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 1, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 1, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 1, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 1, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 1, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 1, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 1, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 2, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 2, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 2, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 2, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 2, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 2, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 DELETE auto_vacuum 2, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 0, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 0, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 0, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 0, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 0, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 0, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 0, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 1, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 1, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 1, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 1, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 1, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 1, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 1, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 2, DELETE FROM t WHERE a % 3; DEL: 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 2, BEGIN; DELETE FROM t WHERE a <: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 2, UPDATE t SET b = 1: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 2, PRAGMA incremental_vacuum(5): 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 2, PRAGMA incremental_vacuum: 71 rows, rowids 90 to 300, 13845 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 2, VACUUM: 71 rows, rowids 1 to 71, 2556 | 71 rows, rowids 90 to 300, 13845 | 100 rows, rowids 3 to 300, 15150 ok
+4096 WAL auto_vacuum 2, DELETE FROM t WHERE a > 250; D: 54 rows, rowids 1 to 54, 1485 | 54 rows, rowids 90 to 249, 9153 | 100 rows, rowids 3 to 300, 15150 ok
+another page size: 100 rows, rowids 1 to 100, 5050 | 100 rows, rowids 3 to 300, 15150 | 300 rows, rowids 1 to 300, 45150 ok
+attached: 100 rows, rowids 1 to 100, 5050 | 100 rows, rowids 3 to 300, 15150 | 300 rows, rowids 1 to 300, 45150 ok
+VACUUM INTO: 150 rows, rowids 2 to 300, 22650 | 300 rows, rowids 1 to 300, 45150 | 300 rows, rowids 1 to 300, 45150 ok
+VACUUM after it: 150 rows, rowids 1 to 150, 11325 | 300 rows, rowids 1 to 300, 45150 | 300 rows, rowids 1 to 300, 45150 ok

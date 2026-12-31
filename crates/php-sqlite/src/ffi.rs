@@ -2914,6 +2914,24 @@ fn engine_vacuums() -> bool {
     !cfg!(target_family = "wasm")
 }
 
+/// As long as it lives, a `VACUUM` of the connection keeps the rowids of tables
+/// without a key and an index, as `auto_vacuum` does, or gives them new ones, as
+/// the `VACUUM` of a program does in `SQLite`, whatever way the engine makes it.
+struct VacuumRowids(Arc<tc::Connection>);
+
+impl VacuumRowids {
+    fn keep(conn: &Arc<tc::Connection>, keep: bool) -> Self {
+        conn.set_vacuum_keeps_rowids(Some(keep));
+        Self(Arc::clone(conn))
+    }
+}
+
+impl Drop for VacuumRowids {
+    fn drop(&mut self) {
+        self.0.set_vacuum_keeps_rowids(None);
+    }
+}
+
 /// The database `schema` (in quotes) of `conn` as `VACUUM INTO` writes it, in
 /// pages of `size` bytes.
 fn copied(conn: &Arc<tc::Connection>, schema: &str, size: i64) -> Result<Vec<u8>, LimboError> {
@@ -6026,10 +6044,11 @@ impl Connection {
     /// Takes the free pages out of the file: a `VACUUM`, one transaction like
     /// any other.
     fn compact_database(&self) -> Result<(), Failure> {
-        if !engine_vacuums() && self.rewrite(None, None)? {
+        if !engine_vacuums() && self.rewrite(None, None, true)? {
             return Ok(());
         }
         let _copying = views::Copying::new(&self.rules, "main");
+        let _rowids = self.engine().map(|conn| VacuumRowids::keep(&conn, true));
         self.run_instead("VACUUM")
             .map_err(|(code, message)| (code, Some(message)))
     }
@@ -7436,14 +7455,20 @@ impl Connection {
         if size.is_none() && engine_vacuums() {
             return Ok(false);
         }
-        self.rewrite(None, size)
+        self.rewrite(None, size, false)
     }
 
     /// Writes the main database anew, in pages of another `size` or of the one
     /// it has, or the one that is `attached` with that name, which the engine
     /// has no `VACUUM` for: a copy that the engine makes goes into the file as
-    /// one transaction. False when the engine is to say why not.
-    fn rewrite(&self, attached: Option<&str>, size: Option<i64>) -> Result<bool, Failure> {
+    /// one transaction. `keep_rowids`: see [`VacuumRowids`]. False when the engine
+    /// is to say why not.
+    fn rewrite(
+        &self,
+        attached: Option<&str>,
+        size: Option<i64>,
+        keep_rowids: bool,
+    ) -> Result<bool, Failure> {
         let Some(conn) = self.engine() else {
             return Ok(false);
         };
@@ -7474,6 +7499,7 @@ impl Connection {
         // prepared statement runs this.
         let _preparing = dialect::preparing(&conn);
         let _copying = views::Copying::new(&self.rules, schema);
+        let _rowids = VacuumRowids::keep(&conn, keep_rowids);
         // Nobody else writes from here on.
         let done = self.take(&file, Need::Write).and_then(|()| {
             let now = i64::from(conn.get_page_size().get());
@@ -7651,7 +7677,7 @@ impl Connection {
             0 => self.write_first_page(&schema).map(|()| !engine_vacuums()),
             _ if main => self.resize(),
             1 => Ok(false),
-            _ => self.rewrite(Some(known.as_deref().unwrap_or(&name)), None),
+            _ => self.rewrite(Some(known.as_deref().unwrap_or(&name)), None, false),
         }
     }
 

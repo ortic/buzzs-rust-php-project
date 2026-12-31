@@ -1,0 +1,754 @@
+nothing but columns, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+nothing but columns, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+nothing but columns, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+nothing but columns, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+nothing but columns, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+nothing but columns, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+nothing but columns, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+nothing but columns, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+nothing but columns, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+nothing but columns, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+nothing but columns, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+nothing but columns, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+nothing but columns, no rows in s, INSERT: ok, 0, 4:  ok
+an index, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+an index, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+an index, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+an index, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+an index, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+an index, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+an index, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index, no rows in s, INSERT: ok, 0, 4:  ok
+two in s, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+two in s, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+two in s, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+two in s, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+two in s, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+two in s, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+two in s, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+two in s, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+two in s, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+two in s, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+two in s, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+two in s, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+two in s, no rows in s, INSERT: ok, 0, 4:  ok
+an index in s, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in s, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in s, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in s, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in s, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in s, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in s, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in s, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in s, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in s, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in s, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in s, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in s, no rows in s, INSERT: ok, 0, 4:  ok
+an index in t, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in t, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in t, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in t, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in t, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in t, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+an index in t, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in t, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in t, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in t, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in t, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in t, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+an index in t, no rows in s, INSERT: ok, 0, 4:  ok
+UNIQUE, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, rows, INSERT: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, rows, INSERT OR IGNORE: ok, 2, 4: 1=5/7 2=3/7 3=9/9 4=2/2 ok
+UNIQUE, rows, INSERT OR REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, rows, REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE, no rows in s, INSERT: ok, 0, 4:  ok
+UNIQUE and an index, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE and an index, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE and an index, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE and an index, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE and an index, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE and an index, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE and an index, rows, INSERT: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE and an index, rows, INSERT OR IGNORE: ok, 2, 4: 1=5/7 2=3/7 3=9/9 4=2/2 ok
+UNIQUE and an index, rows, INSERT OR REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE and an index, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE and an index, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE and an index, rows, REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE and an index, no rows in s, INSERT: ok, 0, 4:  ok
+UNIQUE, ON CONFLICT ABORT and an index, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, rows, INSERT: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, ON CONFLICT ABORT and an index, rows, INSERT OR IGNORE: ok, 2, 4: 1=5/7 2=3/7 3=9/9 4=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, rows, INSERT OR REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, ON CONFLICT ABORT and an index, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, ON CONFLICT ABORT and an index, rows, REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE, ON CONFLICT ABORT and an index, no rows in s, INSERT: ok, 0, 4:  ok
+UNIQUE, other conflict, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE, other conflict, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE, other conflict, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE, other conflict, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE, other conflict, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE, other conflict, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+UNIQUE, other conflict, rows, INSERT: ok, 2, 4: 1=5/7 2=3/7 3=9/9 4=2/2 ok
+UNIQUE, other conflict, rows, INSERT OR IGNORE: ok, 2, 4: 1=5/7 2=3/7 3=9/9 4=2/2 ok
+UNIQUE, other conflict, rows, INSERT OR REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE, other conflict, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, other conflict, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+UNIQUE, other conflict, rows, REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+UNIQUE, other conflict, no rows in s, INSERT: ok, 0, 4:  ok
+PRIMARY KEY, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY, rows, INSERT: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+PRIMARY KEY, rows, INSERT OR IGNORE: ok, 2, 4: 1=5/7 2=3/7 3=9/9 4=2/2 ok
+PRIMARY KEY, rows, INSERT OR REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+PRIMARY KEY, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+PRIMARY KEY, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+PRIMARY KEY, rows, REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+PRIMARY KEY, no rows in s, INSERT: ok, 0, 4:  ok
+PRIMARY KEY and UNIQUE, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY and UNIQUE, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY and UNIQUE, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY and UNIQUE, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY and UNIQUE, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY and UNIQUE, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+PRIMARY KEY and UNIQUE, rows, INSERT: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+PRIMARY KEY and UNIQUE, rows, INSERT OR IGNORE: ok, 2, 4: 1=5/7 2=3/7 3=9/9 4=2/2 ok
+PRIMARY KEY and UNIQUE, rows, INSERT OR REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+PRIMARY KEY and UNIQUE, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+PRIMARY KEY and UNIQUE, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 1=5/7 2=3/7 ok
+PRIMARY KEY and UNIQUE, rows, REPLACE: ok, 3, 5: 2=3/7 3=5/5 4=9/9 5=2/2 ok
+PRIMARY KEY and UNIQUE, no rows in s, INSERT: ok, 0, 4:  ok
+INTEGER PRIMARY KEY, empty, INSERT: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, empty, INSERT OR IGNORE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, empty, INSERT OR REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, empty, INSERT OR FAIL: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, empty, INSERT OR ROLLBACK: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, empty, REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, rows, INSERT: UNIQUE constraint failed: t.a, 0, 2: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, rows, INSERT OR IGNORE: ok, 2, 9: 2=2/2 3=3/7 5=5/7 9=9/9 ok
+INTEGER PRIMARY KEY, rows, INSERT OR REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 1, 2: 2=2/2 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, rows, REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, no rows in s, INSERT: ok, 0, 2:  ok
+INTEGER PRIMARY KEY, index, empty, INSERT: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, empty, INSERT OR IGNORE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, empty, INSERT OR REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, empty, INSERT OR FAIL: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, empty, INSERT OR ROLLBACK: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, empty, REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, rows, INSERT: UNIQUE constraint failed: t.a, 0, 2: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, index, rows, INSERT OR IGNORE: ok, 2, 9: 2=2/2 3=3/7 5=5/7 9=9/9 ok
+INTEGER PRIMARY KEY, index, rows, INSERT OR REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 1, 2: 2=2/2 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, index, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, index, rows, REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, index, no rows in s, INSERT: ok, 0, 2:  ok
+INTEGER PRIMARY KEY in t, empty, INSERT: ok, 3, 2: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, empty, INSERT OR IGNORE: ok, 3, 2: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, empty, INSERT OR REPLACE: ok, 3, 2: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, empty, INSERT OR FAIL: ok, 3, 2: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, empty, INSERT OR ROLLBACK: ok, 3, 2: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, empty, REPLACE: ok, 3, 2: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, rows, INSERT: UNIQUE constraint failed: t.a, 0, 3: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY in t, rows, INSERT OR IGNORE: ok, 2, 2: 2=2/2 3=3/7 5=5/7 9=9/9 ok
+INTEGER PRIMARY KEY in t, rows, INSERT OR REPLACE: ok, 3, 2: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 3: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY in t, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 3: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY in t, rows, REPLACE: ok, 3, 2: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY in t, no rows in s, INSERT: ok, 0, 4:  ok
+INTEGER PRIMARY KEY, REPLACE, empty, INSERT: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, empty, INSERT OR IGNORE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, empty, INSERT OR REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, empty, INSERT OR FAIL: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, empty, INSERT OR ROLLBACK: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, empty, REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, rows, INSERT: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, rows, INSERT OR IGNORE: ok, 2, 9: 2=2/2 3=3/7 5=5/7 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, rows, INSERT OR REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 1, 2: 2=2/2 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, REPLACE, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 2: 3=3/7 5=5/7 ok
+INTEGER PRIMARY KEY, REPLACE, rows, REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok
+INTEGER PRIMARY KEY, REPLACE, no rows in s, INSERT: ok, 0, 2:  ok
+AUTOINCREMENT, empty, INSERT: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, empty, INSERT OR IGNORE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, empty, INSERT OR REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, empty, INSERT OR FAIL: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, empty, INSERT OR ROLLBACK: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, empty, REPLACE: ok, 3, 9: 2=2/2 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, rows, INSERT: not an error, 0, 2: 3=3/7 5=5/7 ok, sequence 5
+AUTOINCREMENT, rows, INSERT OR IGNORE: ok, 2, 9: 2=2/2 3=3/7 5=5/7 9=9/9 ok, sequence 9
+AUTOINCREMENT, rows, INSERT OR REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, rows, INSERT OR FAIL: not an error, 1, 2: 2=2/2 3=3/7 5=5/7 ok, sequence 5
+AUTOINCREMENT, rows, INSERT OR ROLLBACK: not an error, 0, 2: 3=3/7 5=5/7 ok, sequence 5
+AUTOINCREMENT, rows, REPLACE: ok, 3, 9: 2=2/2 3=3/7 5=5/5 9=9/9 ok, sequence 9
+AUTOINCREMENT, no rows in s, INSERT: ok, 0, 2:  ok, sequence 0
+WITHOUT ROWID, empty, INSERT: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, empty, INSERT OR IGNORE: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, empty, INSERT OR REPLACE: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, empty, INSERT OR FAIL: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, empty, INSERT OR ROLLBACK: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, empty, REPLACE: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, rows, INSERT: UNIQUE constraint failed: t.a, 0, 0: 3/7 5/7 ok
+WITHOUT ROWID, rows, INSERT OR IGNORE: ok, 2, 0: 2/2 3/7 5/7 9/9 ok
+WITHOUT ROWID, rows, INSERT OR REPLACE: ok, 3, 0: 2/2 3/7 5/5 9/9 ok
+WITHOUT ROWID, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 1, 0: 2/2 3/7 5/7 ok
+WITHOUT ROWID, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 0: 3/7 5/7 ok
+WITHOUT ROWID, rows, REPLACE: ok, 3, 0: 2/2 3/7 5/5 9/9 ok
+WITHOUT ROWID, no rows in s, INSERT: ok, 0, 0:  ok
+WITHOUT ROWID, other order, empty, INSERT: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, other order, empty, INSERT OR IGNORE: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, other order, empty, INSERT OR REPLACE: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, other order, empty, INSERT OR FAIL: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, other order, empty, INSERT OR ROLLBACK: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, other order, empty, REPLACE: ok, 3, 0: 2/2 5/5 9/9 ok
+WITHOUT ROWID, other order, rows, INSERT: UNIQUE constraint failed: t.a, 0, 0: 3/7 5/7 ok
+WITHOUT ROWID, other order, rows, INSERT OR IGNORE: ok, 2, 0: 2/2 3/7 5/7 9/9 ok
+WITHOUT ROWID, other order, rows, INSERT OR REPLACE: ok, 3, 0: 2/2 3/7 5/5 9/9 ok
+WITHOUT ROWID, other order, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 1, 0: 2/2 3/7 5/7 ok
+WITHOUT ROWID, other order, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 0: 3/7 5/7 ok
+WITHOUT ROWID, other order, rows, REPLACE: ok, 3, 0: 2/2 3/7 5/5 9/9 ok
+WITHOUT ROWID, other order, no rows in s, INSERT: ok, 0, 0:  ok
+WITHOUT ROWID in t, empty, INSERT: ok, 3, 4: 2/2 5/5 9/9 ok
+WITHOUT ROWID in t, empty, INSERT OR IGNORE: ok, 3, 4: 2/2 5/5 9/9 ok
+WITHOUT ROWID in t, empty, INSERT OR REPLACE: ok, 3, 4: 2/2 5/5 9/9 ok
+WITHOUT ROWID in t, empty, INSERT OR FAIL: ok, 3, 4: 2/2 5/5 9/9 ok
+WITHOUT ROWID in t, empty, INSERT OR ROLLBACK: ok, 3, 4: 2/2 5/5 9/9 ok
+WITHOUT ROWID in t, empty, REPLACE: ok, 3, 4: 2/2 5/5 9/9 ok
+WITHOUT ROWID in t, rows, INSERT: UNIQUE constraint failed: t.a, 0, 4: 3/7 5/7 ok
+WITHOUT ROWID in t, rows, INSERT OR IGNORE: ok, 2, 4: 2/2 3/7 5/7 9/9 ok
+WITHOUT ROWID in t, rows, INSERT OR REPLACE: ok, 3, 4: 2/2 3/7 5/5 9/9 ok
+WITHOUT ROWID in t, rows, INSERT OR FAIL: UNIQUE constraint failed: t.a, 0, 4: 3/7 5/7 ok
+WITHOUT ROWID in t, rows, INSERT OR ROLLBACK: UNIQUE constraint failed: t.a, 0, 4: 3/7 5/7 ok
+WITHOUT ROWID in t, rows, REPLACE: ok, 3, 4: 2/2 3/7 5/5 9/9 ok
+WITHOUT ROWID in t, no rows in s, INSERT: ok, 0, 4:  ok
+other names, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+other names, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+other names, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+other names, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+other names, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+other names, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+other names, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, no rows in s, INSERT: ok, 0, 4:  ok
+other names, same index, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+other names, same index, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+other names, same index, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+other names, same index, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+other names, same index, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+other names, same index, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+other names, same index, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, same index, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, same index, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, same index, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, same index, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, same index, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+other names, same index, no rows in s, INSERT: ok, 0, 4:  ok
+DEFAULT of b, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+DEFAULT of b, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+DEFAULT of b, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+DEFAULT of b, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+DEFAULT of b, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+DEFAULT of b, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+DEFAULT of b, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of b, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of b, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of b, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of b, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of b, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of b, no rows in s, INSERT: ok, 0, 4:  ok
+the same DEFAULT of b, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+the same DEFAULT of b, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+the same DEFAULT of b, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+the same DEFAULT of b, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+the same DEFAULT of b, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+the same DEFAULT of b, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+the same DEFAULT of b, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+the same DEFAULT of b, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+the same DEFAULT of b, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+the same DEFAULT of b, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+the same DEFAULT of b, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+the same DEFAULT of b, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+the same DEFAULT of b, no rows in s, INSERT: ok, 0, 4:  ok
+DEFAULT of a, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+DEFAULT of a, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+DEFAULT of a, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+DEFAULT of a, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+DEFAULT of a, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+DEFAULT of a, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+DEFAULT of a, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of a, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of a, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of a, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of a, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of a, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+DEFAULT of a, no rows in s, INSERT: ok, 0, 4:  ok
+NOT NULL in t, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+NOT NULL in t, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+NOT NULL in t, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+NOT NULL in t, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+NOT NULL in t, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+NOT NULL in t, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+NOT NULL in t, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in t, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in t, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in t, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in t, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in t, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in t, no rows in s, INSERT: ok, 0, 4:  ok
+NOT NULL in s, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+NOT NULL in s, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+NOT NULL in s, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+NOT NULL in s, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+NOT NULL in s, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+NOT NULL in s, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+NOT NULL in s, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in s, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in s, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in s, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in s, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in s, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+NOT NULL in s, no rows in s, INSERT: ok, 0, 4:  ok
+CHECK, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK, no rows in s, INSERT: ok, 0, 4:  ok
+CHECK with names, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK with names, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK with names, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK with names, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK with names, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK with names, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK with names, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK with names, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK with names, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK with names, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK with names, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK with names, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK with names, no rows in s, INSERT: ok, 0, 4:  ok
+CHECK in t, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+CHECK in t, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+CHECK in t, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+CHECK in t, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+CHECK in t, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+CHECK in t, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+CHECK in t, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in t, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in t, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in t, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in t, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in t, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in t, no rows in s, INSERT: ok, 0, 4:  ok
+CHECK in s, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK in s, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK in s, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK in s, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK in s, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK in s, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+CHECK in s, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in s, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in s, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in s, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in s, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in s, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+CHECK in s, no rows in s, INSERT: ok, 0, 4:  ok
+another CHECK, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+another CHECK, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+another CHECK, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+another CHECK, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+another CHECK, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+another CHECK, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+another CHECK, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+another CHECK, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+another CHECK, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+another CHECK, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+another CHECK, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+another CHECK, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+another CHECK, no rows in s, INSERT: ok, 0, 4:  ok
+types of one affinity, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+types of one affinity, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+types of one affinity, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+types of one affinity, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+types of one affinity, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+types of one affinity, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+types of one affinity, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of one affinity, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of one affinity, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of one affinity, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of one affinity, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of one affinity, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of one affinity, no rows in s, INSERT: ok, 0, 4:  ok
+types of two affinities, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+types of two affinities, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+types of two affinities, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+types of two affinities, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+types of two affinities, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+types of two affinities, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+types of two affinities, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of two affinities, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of two affinities, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of two affinities, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of two affinities, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of two affinities, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+types of two affinities, no rows in s, INSERT: ok, 0, 4:  ok
+collation of b, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of b, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of b, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of b, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of b, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of b, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of b, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of b, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of b, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of b, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of b, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of b, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of b, no rows in s, INSERT: ok, 0, 4:  ok
+collation of the index, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of the index, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of the index, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of the index, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of the index, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of the index, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+collation of the index, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of the index, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of the index, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of the index, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of the index, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of the index, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+collation of the index, no rows in s, INSERT: ok, 0, 4:  ok
+one collation, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+one collation, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+one collation, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+one collation, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+one collation, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+one collation, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+one collation, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+one collation, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+one collation, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+one collation, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+one collation, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+one collation, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+one collation, no rows in s, INSERT: ok, 0, 4:  ok
+order of the index, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+order of the index, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+order of the index, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+order of the index, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+order of the index, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+order of the index, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+order of the index, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+order of the index, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+order of the index, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+order of the index, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+order of the index, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+order of the index, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+order of the index, no rows in s, INSERT: ok, 0, 4:  ok
+partial, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+partial, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+partial, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+partial, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+partial, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+partial, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+partial, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, no rows in s, INSERT: ok, 0, 4:  ok
+partial, another WHERE, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial, another WHERE, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial, another WHERE, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial, another WHERE, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial, another WHERE, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial, another WHERE, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial, another WHERE, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, another WHERE, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, another WHERE, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, another WHERE, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, another WHERE, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, another WHERE, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial, another WHERE, no rows in s, INSERT: ok, 0, 4:  ok
+partial in s, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial in s, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial in s, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial in s, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial in s, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial in s, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+partial in s, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial in s, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial in s, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial in s, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial in s, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial in s, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+partial in s, no rows in s, INSERT: ok, 0, 4:  ok
+expression, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+expression, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+expression, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+expression, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+expression, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+expression, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+expression, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, no rows in s, INSERT: ok, 0, 4:  ok
+expression, other order, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+expression, other order, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+expression, other order, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+expression, other order, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+expression, other order, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+expression, other order, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+expression, other order, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, other order, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, other order, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, other order, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, other order, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, other order, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+expression, other order, no rows in s, INSERT: ok, 0, 4:  ok
+STRICT, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT, no rows in s, INSERT: ok, 0, 4:  ok
+STRICT in t, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+STRICT in t, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+STRICT in t, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+STRICT in t, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+STRICT in t, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+STRICT in t, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+STRICT in t, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in t, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in t, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in t, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in t, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in t, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in t, no rows in s, INSERT: ok, 0, 4:  ok
+STRICT in s, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT in s, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT in s, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT in s, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT in s, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT in s, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+STRICT in s, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in s, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in s, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in s, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in s, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in s, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+STRICT in s, no rows in s, INSERT: ok, 0, 4:  ok
+a foreign key, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a foreign key, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a foreign key, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a foreign key, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a foreign key, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a foreign key, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a foreign key, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key, no rows in s, INSERT: ok, 0, 4:  ok
+a foreign key that counts, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a foreign key that counts, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a foreign key that counts, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a foreign key that counts, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a foreign key that counts, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a foreign key that counts, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a foreign key that counts, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key that counts, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key that counts, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key that counts, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key that counts, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key that counts, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a foreign key that counts, no rows in s, INSERT: ok, 0, 4:  ok
+a trigger, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a trigger, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a trigger, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a trigger, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a trigger, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a trigger, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a trigger, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger, no rows in s, INSERT: ok, 0, 4:  ok
+a TEMP trigger, empty, INSERT: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a TEMP trigger, empty, INSERT OR IGNORE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a TEMP trigger, empty, INSERT OR REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a TEMP trigger, empty, INSERT OR FAIL: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a TEMP trigger, empty, INSERT OR ROLLBACK: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a TEMP trigger, empty, REPLACE: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+a TEMP trigger, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a TEMP trigger, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a TEMP trigger, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a TEMP trigger, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a TEMP trigger, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a TEMP trigger, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a TEMP trigger, no rows in s, INSERT: ok, 0, 4:  ok
+a trigger on DELETE, empty, INSERT: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a trigger on DELETE, empty, INSERT OR IGNORE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a trigger on DELETE, empty, INSERT OR REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a trigger on DELETE, empty, INSERT OR FAIL: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a trigger on DELETE, empty, INSERT OR ROLLBACK: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a trigger on DELETE, empty, REPLACE: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+a trigger on DELETE, rows, INSERT: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger on DELETE, rows, INSERT OR IGNORE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger on DELETE, rows, INSERT OR REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger on DELETE, rows, INSERT OR FAIL: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger on DELETE, rows, INSERT OR ROLLBACK: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger on DELETE, rows, REPLACE: ok, 3, 5: 1=5/7 2=3/7 3=5/5 4=9/9 5=2/2 ok
+a trigger on DELETE, no rows in s, INSERT: ok, 0, 4:  ok
+-- forms of the statement
+INSERT INTO t SELECT * FROM s: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+INSERT INTO t(a, b) SELECT * FROM s: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT a, b FROM s: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT s.* FROM s: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT * FROM s AS q: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+INSERT INTO t SELECT * FROM main.s NOT INDEXED: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+INSERT INTO t SELECT * FROM s WHERE 1: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT * FROM s ORDER BY b: ok, 3, 3: 1=2/2 2=5/5 3=9/9 ok
+INSERT INTO t SELECT * FROM s LIMIT 9: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT ALL * FROM s: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+INSERT INTO t SELECT * FROM s GROUP BY a: ok, 3, 3: 1=2/2 2=5/5 3=9/9 ok
+INSERT INTO t SELECT * FROM s UNION ALL SELECT 4, 4: ok, 4, 4: 1=5/5 2=9/9 3=2/2 4=4/4 ok
+INSERT INTO t SELECT * FROM (SELECT * FROM s): ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT * FROM v: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+WITH w AS (SELECT 1) INSERT INTO t SELECT * FROM s: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t WITH w AS (SELECT 1) SELECT * FROM s: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT * FROM s, (SELECT 1) WHERE 0: table t has 2 columns but 3 values were supplied, 1, 4:  ok
+INSERT INTO t SELECT * FROM s RETURNING rowid: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t SELECT * FROM s WHERE true ON CONFLICT DO NOTHING: ok, 3, 3: 1=5/5 2=9/9 3=2/2 ok
+INSERT INTO t AS x SELECT * FROM s: ok, 3, 4: 2=5/5 3=9/9 4=2/2 ok
+INSERT INTO main.t SELECT * FROM t: ok, 0, 4:  ok
+-- generated columns, rowids at the end, hidden rowids
+(a, b AS (a + 1)) (a, b AS (a + 1)) [] []: ok, 2, 2: 1=3/4 2=8/9 ok
+(a, b AS (a + 1)) (a, b AS (a + 1)) [] [INSERT INTO t(a) VALUES(4)]: ok, 2, 3: 1=4/5 2=3/4 3=8/9 ok
+(a, b AS (a + 1)) (a, b AS (a + 1)) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] []: table t has 1 columns but 2 values were supplied, 2, 7:  ok
+(a, b AS (a + 1)) (a, b AS (a + 1)) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] [INSERT INTO t(a) VALUES(4)]: table t has 1 columns but 2 values were supplied, 1, 1: 1=4/5 ok
+(a, b AS (a + 1) STORED) (a, b AS (a + 1) STORED) [] []: ok, 2, 2: 1=3/4 2=8/9 ok
+(a, b AS (a + 1) STORED) (a, b AS (a + 1) STORED) [] [INSERT INTO t(a) VALUES(4)]: ok, 2, 3: 1=4/5 2=3/4 3=8/9 ok
+(a, b AS (a + 1) STORED) (a, b AS (a + 1) STORED) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] []: table t has 1 columns but 2 values were supplied, 2, 7:  ok
+(a, b AS (a + 1) STORED) (a, b AS (a + 1) STORED) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] [INSERT INTO t(a) VALUES(4)]: table t has 1 columns but 2 values were supplied, 1, 1: 1=4/5 ok
+(a, b AS (a + 2)) (a, b AS (a + 1)) [] []: table t has 1 columns but 2 values were supplied, 2, 7:  ok
+(a, b AS (a + 2)) (a, b AS (a + 1)) [] [INSERT INTO t(a) VALUES(4)]: table t has 1 columns but 2 values were supplied, 1, 1: 1=4/6 ok
+(a, b AS (a + 2)) (a, b AS (a + 1)) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] []: table t has 1 columns but 2 values were supplied, 2, 7:  ok
+(a, b AS (a + 2)) (a, b AS (a + 1)) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] [INSERT INTO t(a) VALUES(4)]: table t has 1 columns but 2 values were supplied, 1, 1: 1=4/6 ok
+(a, b) (a, b AS (a + 1)) [] []: ok, 2, 2: 1=3/4 2=8/9 ok
+(a, b) (a, b AS (a + 1)) [] [INSERT INTO t(a) VALUES(4)]: ok, 2, 3: 2=3/4 3=8/9 ok
+(a, b) (a, b AS (a + 1)) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] []: ok, 2, 2: 1=3/4 2=8/9 ok
+(a, b) (a, b AS (a + 1)) [CREATE INDEX i ON t(a); CREATE INDEX j ON s(a)] [INSERT INTO t(a) VALUES(4)]: ok, 2, 3: 2=3/4 3=8/9 ok
+ok, 3, -2: -5=0/0 -4=1/1 -3=2/2 -2=3/3 ok
+3 8 8 -5 9223372036854775807 12 true ok
+1 2 ok
+-- rows that belong between those of t
+[] a % 2, NOT (a % 2): ok 750 1500 1501 1130750 33394 0 ok
+[] a % 2, a <= 900: UNIQUE constraint failed: t.a 0 5000 751 567500 6199 0 ok
+[] a % 2, a BETWEEN 300 AND 900: UNIQUE constraint failed: t.a 0 300 751 567500 6199 0 ok
+[] a % 2, a > 700: UNIQUE constraint failed: t.a 0 5000 751 567500 6199 0 ok
+[] a > 900, NOT (a % 2): UNIQUE constraint failed: t.a 0 900 601 725300 13355 0 ok
+[] a > 900, a <= 900: ok 900 900 1501 1130750 33394 0 ok
+[] a > 900, a BETWEEN 300 AND 900: ok 601 900 1202 1085900 28118 0 ok
+[] a > 900, a > 700: UNIQUE constraint failed: t.a 0 900 601 725300 13355 0 ok
+[] a < 300, NOT (a % 2): UNIQUE constraint failed: t.a 0 5000 300 49850 5277 0 ok
+[] a < 300, a <= 900: UNIQUE constraint failed: t.a 0 5000 300 49850 5277 0 ok
+[] a < 300, a BETWEEN 300 AND 900: ok 601 900 901 410450 20040 0 ok
+[] a < 300, a > 700: ok 800 1500 1100 930250 23084 0 ok
+[] a = 777, NOT (a % 2): ok 750 1500 752 569027 27204 0 ok
+[] a = 777, a <= 900: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[] a = 777, a BETWEEN 300 AND 900: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[] a = 777, a > 700: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[b); CREATE INDEX j ON s(] a % 2, NOT (a % 2): ok 750 1500 1501 1130750 33394 0 ok
+[b); CREATE INDEX j ON s(] a % 2, a <= 900: UNIQUE constraint failed: t.a 0 5000 751 567500 6199 0 ok
+[b); CREATE INDEX j ON s(] a % 2, a BETWEEN 300 AND 900: UNIQUE constraint failed: t.a 0 300 751 567500 6199 0 ok
+[b); CREATE INDEX j ON s(] a % 2, a > 700: UNIQUE constraint failed: t.a 0 5000 751 567500 6199 0 ok
+[b); CREATE INDEX j ON s(] a > 900, NOT (a % 2): UNIQUE constraint failed: t.a 0 900 601 725300 13355 0 ok
+[b); CREATE INDEX j ON s(] a > 900, a <= 900: ok 900 900 1501 1130750 33394 0 ok
+[b); CREATE INDEX j ON s(] a > 900, a BETWEEN 300 AND 900: ok 601 900 1202 1085900 28118 0 ok
+[b); CREATE INDEX j ON s(] a > 900, a > 700: UNIQUE constraint failed: t.a 0 900 601 725300 13355 0 ok
+[b); CREATE INDEX j ON s(] a < 300, NOT (a % 2): UNIQUE constraint failed: t.a 0 5000 300 49850 5277 0 ok
+[b); CREATE INDEX j ON s(] a < 300, a <= 900: UNIQUE constraint failed: t.a 0 5000 300 49850 5277 0 ok
+[b); CREATE INDEX j ON s(] a < 300, a BETWEEN 300 AND 900: ok 601 900 901 410450 20040 0 ok
+[b); CREATE INDEX j ON s(] a < 300, a > 700: ok 800 1500 1100 930250 23084 0 ok
+[b); CREATE INDEX j ON s(] a = 777, NOT (a % 2): ok 750 1500 752 569027 27204 0 ok
+[b); CREATE INDEX j ON s(] a = 777, a <= 900: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[b); CREATE INDEX j ON s(] a = 777, a BETWEEN 300 AND 900: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[b); CREATE INDEX j ON s(] a = 777, a > 700: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[b COLLATE NOCASE DESC, a] a % 2, NOT (a % 2): ok 750 1500 1501 1130750 33394 0 ok
+[b COLLATE NOCASE DESC, a] a % 2, a <= 900: UNIQUE constraint failed: t.a 0 5000 751 567500 6199 0 ok
+[b COLLATE NOCASE DESC, a] a % 2, a BETWEEN 300 AND 900: UNIQUE constraint failed: t.a 0 300 751 567500 6199 0 ok
+[b COLLATE NOCASE DESC, a] a % 2, a > 700: UNIQUE constraint failed: t.a 0 5000 751 567500 6199 0 ok
+[b COLLATE NOCASE DESC, a] a > 900, NOT (a % 2): UNIQUE constraint failed: t.a 0 900 601 725300 13355 0 ok
+[b COLLATE NOCASE DESC, a] a > 900, a <= 900: ok 900 900 1501 1130750 33394 0 ok
+[b COLLATE NOCASE DESC, a] a > 900, a BETWEEN 300 AND 900: ok 601 900 1202 1085900 28118 0 ok
+[b COLLATE NOCASE DESC, a] a > 900, a > 700: UNIQUE constraint failed: t.a 0 900 601 725300 13355 0 ok
+[b COLLATE NOCASE DESC, a] a < 300, NOT (a % 2): UNIQUE constraint failed: t.a 0 5000 300 49850 5277 0 ok
+[b COLLATE NOCASE DESC, a] a < 300, a <= 900: UNIQUE constraint failed: t.a 0 5000 300 49850 5277 0 ok
+[b COLLATE NOCASE DESC, a] a < 300, a BETWEEN 300 AND 900: ok 601 900 901 410450 20040 0 ok
+[b COLLATE NOCASE DESC, a] a < 300, a > 700: ok 800 1500 1100 930250 23084 0 ok
+[b COLLATE NOCASE DESC, a] a = 777, NOT (a % 2): ok 750 1500 752 569027 27204 0 ok
+[b COLLATE NOCASE DESC, a] a = 777, a <= 900: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[b COLLATE NOCASE DESC, a] a = 777, a BETWEEN 300 AND 900: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+[b COLLATE NOCASE DESC, a] a = 777, a > 700: UNIQUE constraint failed: t.a 0 776 2 5777 9 0 ok
+-- several databases, a trigger that copies, an open statement
+2 3 1=1C3,3=3FF00FF
+2 3 1=1C3,3=3FF00FF ok
+ok, 1, 1: 3=3/3 ok
+350 rows more, 58925
+300 900
+300 1200
+300 1500
+[] ok, 0, 1500: 3=3/3 ok
+[DELETE FROM t] ok, 1, 3: 3=3/3 ok
+[DROP INDEX IF EXISTS none] ok, 0, 3: 3=3/3 ok
+[DELETE FROM t; CREATE INDEX t_a ON t(a)] ok, 1, 1: 1=3/3 ok
+[DELETE FROM t; CREATE INDEX s_a ON s(a)] ok, 1, 3: 3=3/3 ok
