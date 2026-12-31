@@ -30621,21 +30621,58 @@ impl OpBody for SendVarNoRefEx {
         unsafe { zend_send_var_no_ref_ex_handler(vm, ex, opline) }
     }
 }
+/// The end of a property read whose value is in the result: `FREE_OP1()` of
+/// the object `c` a temporary held. Its last handle goes in
+/// [`FetchObjLast`]: that runs the destructor.
+///
+/// # Safety
+/// `c` holds an object, the first operand of the running op `opline`.
+#[inline(always)]
+unsafe fn fetched_from<const T1: u8>(opline: *const ZendOp, c: *mut Value) -> Body {
+    // SAFETY: the caller's: the value's word points at the object's header,
+    // the count first (`GC_DELREF`); `type_info` is at offset 8.
+    #[allow(clippy::cast_ptr_alignment)]
+    unsafe {
+        if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+            let count = ptr::read(c.cast::<*mut u32>());
+            if *count == 1 {
+                return Ok(Flow::Tail(tc_cold::<FetchObjLast> as Handler));
+            }
+            *count -= 1;
+            ptr::write(c.cast::<u8>().add(8).cast::<u32>(), 0);
+        }
+        next(opline)
+    }
+}
+/// `FREE_OP1()` of a property read once the result has the value, when the
+/// temporary holds the last handle of the object.
+struct FetchObjLast;
+impl OpBody for FetchObjLast {
+    #[inline(always)]
+    unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
+        // SAFETY: the trait's contract; the operand is a temporary.
+        unsafe {
+            // `SAVE_OPLINE()`.
+            (*ex).opline = opline.cast();
+            free_op::<IS_TMP_VAR>(ex_var(ex, (*opline).op1));
+            poll_destructors(vm)?;
+            next(opline)
+        }
+    }
+}
 struct FetchObj<const T1: u8, const T2: u8, const IS: bool>;
 impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS> {
     #[inline(always)]
     unsafe fn body(vm: &mut Vm, ex: *mut ExecuteData, opline: *const ZendOp) -> Body {
         // SAFETY: the trait's contract.
         unsafe {
-            // `SAVE_OPLINE()`.
-            (*ex).opline = opline.cast();
-            // `ZEND_FETCH_OBJ_R`'s fast path: an object in the variable (or
-            // `$this`), the cached class, the declared slot set: its value
-            // copied (`ZVAL_COPY_DEREF` of a non-reference). Anything else
-            // the full handler.
-            if T2 == IS_CONST && (T1 == IS_CV || T1 == IS_UNUSED) {
-                let c: *const Value = if T1 == IS_UNUSED {
-                    ptr::addr_of!((*ex).this).cast()
+            // `ZEND_FETCH_OBJ_R`'s fast path: an object in the variable, in
+            // the temporary (or `$this`), the cached class, the declared slot
+            // set: its value copied (`ZVAL_COPY_DEREF` of a non-reference),
+            // which runs and reports nothing. Anything else the full handler.
+            if T2 == IS_CONST && T1 != IS_CONST {
+                let c: *mut Value = if T1 == IS_UNUSED {
+                    ptr::addr_of_mut!((*ex).this).cast()
                 } else {
                     ex_var(ex, (*opline).op1)
                 };
@@ -30654,10 +30691,16 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS>
                                 .cast::<u8>()
                                 .add(php_runtime::value::TYPE_OFFSET)
                                 .cast::<u32>();
-                            let t = ti as u8;
-                            if t > ty::UNDEF && t != ty::REFERENCE {
-                                let dst = ex_var(ex, (*opline).result);
+                            // (`IS_UNDEF` is 0; a reference is counted.)
+                            let counted =
+                                ti & ((php_runtime::value::IS_TYPE_REFCOUNTED as u32) << 8) != 0;
+                            if ti as u8 != ty::UNDEF && !(counted && ti as u8 == ty::REFERENCE) {
                                 let word = ptr::read(p.cast::<u64>());
+                                if counted {
+                                    let rc = word as usize as *mut u32;
+                                    *rc = (*rc).wrapping_add(1);
+                                }
+                                let dst = ex_var(ex, (*opline).result);
                                 ptr::write(dst.cast::<u64>(), word);
                                 ptr::write(
                                     dst.cast::<u8>()
@@ -30665,12 +30708,7 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObj<T1, T2, IS>
                                         .cast::<u32>(),
                                     ti,
                                 );
-                                if ti & ((php_runtime::value::IS_TYPE_REFCOUNTED as u32) << 8) != 0
-                                {
-                                    let rc = word as usize as *mut u32;
-                                    *rc = (*rc).wrapping_add(1);
-                                }
-                                return next(opline);
+                                return fetched_from::<T1>(opline, c);
                             }
                         } else if is_dyn_word(*pair.add(1)) {
                             return Ok(Flow::Tail(tc::<FetchObjDynamic<T1, T2, IS>> as Handler));
@@ -30694,26 +30732,37 @@ impl<const T1: u8, const T2: u8, const IS: bool> OpBody for FetchObjDynamic<T1, 
         // is an object, and its class. No code runs while the table is
         // borrowed.
         unsafe {
-            let c: *const Value = if T1 == IS_UNUSED {
-                ptr::addr_of!((*ex).this).cast()
+            let c: *mut Value = if T1 == IS_UNUSED {
+                ptr::addr_of_mut!((*ex).this).cast()
             } else {
                 ex_var(ex, (*opline).op1)
             };
             let data = crate::object::data_unchecked(&*c.cast::<php_runtime::Obj>());
             let pair = prop_cache_pair(ex, opline);
-            if let (Some(name), Ok(table)) = (
+            let value = match (
                 (*rt_constant(opline, (*opline).op2)).as_str(),
                 data.dynamic.try_borrow(),
             ) {
-                if let Some(v) = table
+                (Some(name), Ok(table)) => match table
                     .as_ref()
                     .and_then(|t| dyn_entry_at(t, pair, *pair.add(1), name))
                 {
-                    if v.ty() != ty::UNDEF && v.ty() != ty::REFERENCE {
-                        ptr::write(ex_var(ex, (*opline).result), v.clone());
-                        return next(opline);
-                    }
-                }
+                    Some(v) if v.ty() != ty::UNDEF && v.ty() != ty::REFERENCE => Some(v.clone()),
+                    Some(_) => None,
+                    // `read_property(BP_VAR_IS)` of a property the object
+                    // does not have: null, when nothing is to be asked.
+                    None => (IS
+                        && data.not_lazy()
+                        && data.class.hooks.is_none()
+                        && data.class.magic.get.is_none()
+                        && data.class.magic.isset.is_none())
+                    .then_some(Value::Null),
+                },
+                _ => None,
+            };
+            if let Some(v) = value {
+                ptr::write(ex_var(ex, (*opline).result), v);
+                return fetched_from::<T1>(opline, c);
             }
             let _ = vm;
             Ok(Flow::Tail(tc_cold::<FetchObjFull<T1, T2, IS>> as Handler))

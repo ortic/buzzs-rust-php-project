@@ -55,6 +55,14 @@ fn undefined_values() {
 }
 
 #[test]
+fn reading_properties() {
+    check(
+        "reading.php",
+        include_str!("ordinary_statements/reading.out"),
+    );
+}
+
+#[test]
 fn references_and_calls() {
     check("refs.php", include_str!("ordinary_statements/refs.out"));
 }
