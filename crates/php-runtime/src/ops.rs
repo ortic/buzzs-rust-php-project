@@ -761,6 +761,21 @@ pub fn smart_streq(s1: &[u8], s2: &[u8]) -> bool {
     s1 == s2
 }
 
+/// `zend_fast_equal_strings`: `==` between two strings. Only when both
+/// start with a byte a number can start with is either parsed
+/// ([`smart_streq`]); else (the empty string is no number) their bytes
+/// decide.
+#[must_use]
+pub fn equal_strings(a: &ZStr, b: &ZStr) -> bool {
+    if ZStr::ptr_eq(a, b) {
+        return true;
+    }
+    match (a.as_bytes().first(), b.as_bytes().first()) {
+        (Some(&x), Some(&y)) if x <= b'9' && y <= b'9' => smart_streq(a.as_bytes(), b.as_bytes()),
+        _ => a == b,
+    }
+}
+
 /// `$l == $s` for an int and a string (`compare_longs_to_string` == 0): a
 /// string that cannot start a number (anything but a digit, a sign, a dot
 /// or whitespace) is not numeric, so the int equals it only as text, which
@@ -1190,7 +1205,7 @@ pub fn compare_keys(
 pub fn is_equal(a: &Value, b: &Value, ctx: &mut (impl RuntimeContext + ?Sized)) -> RtResult<bool> {
     let (da, db) = (deref(a), deref(b));
     if let (Kind::Str(x), Kind::Str(y)) = (da.kind(), db.kind()) {
-        return Ok(ZStr::ptr_eq(x, y) || smart_streq(x.as_bytes(), y.as_bytes()));
+        return Ok(equal_strings(x, y));
     }
     Ok(compare_inner(&da, &db, false, ctx)? == 0)
 }

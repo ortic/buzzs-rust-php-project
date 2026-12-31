@@ -20178,7 +20178,7 @@ impl<const T1: u8, const T2: u8> OpBody for ArithHelper<T1, T2> {
 }
 
 /// `ZEND_IS_EQUAL`, `ZEND_IS_NOT_EQUAL`, `ZEND_IS_SMALLER_OR_EQUAL`: the
-/// long and double fast paths, else [`binary_helper`].
+/// long, double and (`==`, `!=`) string fast paths, else [`binary_helper`].
 #[inline(always)]
 unsafe fn zend_compare_handler<const T1: u8, const T2: u8, const OPC: u8, const SB: u8>(
     vm: &mut Vm,
@@ -20240,6 +20240,19 @@ unsafe fn zend_compare_handler<const T1: u8, const T2: u8, const OPC: u8, const 
                 None
             }
         } else {
+            if matches!(OPC, op::IS_EQUAL | op::IS_NOT_EQUAL) {
+                // Two strings (`zend_fast_equal_strings`): no code runs.
+                if let (Some(a), Some(b)) = ((*op1).as_str(), (*op2).as_str()) {
+                    let same = ops::equal_strings(a, b);
+                    if T1 & (IS_TMP_VAR | IS_VAR) != 0 {
+                        zval_ptr_dtor_nogc(zval_take(op1));
+                    }
+                    if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+                        zval_ptr_dtor_nogc(zval_take(op2));
+                    }
+                    return smart_branch::<SB>(ex, opline, same == (OPC == op::IS_EQUAL));
+                }
+            }
             None
         };
         let _ = vm;
