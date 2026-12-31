@@ -1,0 +1,25 @@
+array: ~3 ~2 ~1 
+iterator: ~3 ~2 ~1 
+foreach array: 123~2 ~1 ~3 |
+foreach iterator: 123~2 ~1 |~3 |
+iterator end: 123|~3 ~2 ~1 
+iterator in an iterator: 123|~3 ~2 ~1 
+caching: 123|~3 ~2 ~1 
+caching full: 123|~1 ~2 ~3 
+caching full rewound: 123||~2 ~3 ~1 
+array and iterator: ~1 ~2 ~3 |
+array and iterator in one: |~1 ~2 ~3 
+array and caching: |~1 ~2 ~3 
+array and fixed: |~1 ~2 ~3 
+iterator, another: ~3 ~2 ~1 ~9 |null
+array iterator, another: ~1 ~2 ~3 ~9 |
+generator, another: ~1 ~9 |
+IteratorIterator: refused false null null next true "c" L3|~1 ~2 ~3 
+LimitIterator: refused false null null next true "c" L3|~1 ~2 ~3 
+CachingIterator: refused false null null next true "c" L3|~1 ~2 ~3 
+full: refused false null null 0true next true "c" L3|~1 ~2 ~3 
+CallbackFilterIterator: refused false null null next true "c" L3|~1 ~2 ~3 
+InfiniteIterator: refused false null null next true "c" L3|~1 ~2 ~3 
+NoRewindIterator: rewound true "b" L2 next true "c" L3|~1 ~2 ~3 
+full of another: refused false null null next false null null|~1 ~2 ~3 
+around a full one: refused false null null next true "c" L3|~1 ~2 ~3 

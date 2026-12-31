@@ -162,3 +162,13 @@ fn files() {
         include_str!("spl_iterator_steps/files.out"),
     );
 }
+
+/// The order in which iterators let go of what they hold.
+#[test]
+fn order_of_release() {
+    same_as_c(
+        "releases.php",
+        &[],
+        include_str!("spl_iterator_steps/releases.out"),
+    );
+}

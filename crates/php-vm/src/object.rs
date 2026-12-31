@@ -1711,6 +1711,12 @@ impl ObjectData {
     }
 }
 
+/// `o` needs no destructor call (`GC_ADD_FLAGS(obj, IS_OBJ_DESTRUCTOR_CALLED)`).
+pub fn mark_destructed(o: &Obj) {
+    let d = data(o);
+    d.flags.set(d.flags.get() | oflags::DESTRUCTED);
+}
+
 /// Queues `this` (the last handle of `d`, about to be dropped) for its
 /// destructor: the clone keeps the object alive at count 1, the executor
 /// calls `__destruct` on it at the next safe point and drops it, which frees
