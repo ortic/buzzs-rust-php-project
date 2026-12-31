@@ -12138,6 +12138,15 @@ impl DeepRelease {
     /// Releases the elements of the arrays found, but for the last few.
     #[inline]
     fn free_arrays(&mut self) {
+        if !self.arrays.is_empty() {
+            self.free_found();
+        }
+    }
+
+    /// All of it in one loop: a call for each array and one for each handle
+    /// cost more than what they did.
+    #[inline(never)]
+    fn free_found(&mut self) {
         while let Some(b) = self.arrays.pop() {
             // SAFETY: the array's last handle went; it was found once.
             unsafe { self.free_array(b) };
@@ -12163,6 +12172,8 @@ impl DeepRelease {
     /// # Safety
     ///
     /// The last handle of the array at `b` is gone.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // the body of one loop
     unsafe fn free_array(&mut self, b: *mut ArrBox) {
         // SAFETY: the caller's.
         unsafe {
@@ -12214,34 +12225,57 @@ impl DeepRelease {
     /// # Safety
     ///
     /// As [`counted`](Self::counted).
-    #[allow(clippy::cast_ptr_alignment)] // counted blocks and values are 8-aligned
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // in the walk over the elements
     unsafe fn release(&mut self, block: *mut u32, info: u32) {
+        let t = info.to_le_bytes()[0];
         // SAFETY: a counted block starts with its count; the type word says
         // what it is.
         unsafe {
-            match info.to_le_bytes()[0] {
-                t @ (ty::STRING | ty::ARRAY) => {
-                    let n = (*block).wrapping_sub(1);
-                    *block = n;
-                    if n != 0 {
-                        return;
-                    }
+            if t == ty::STRING || t == ty::ARRAY {
+                let n = (*block).wrapping_sub(1);
+                *block = n;
+                if n == 0 {
                     if t == ty::STRING {
-                        crate::string::free_block(block.cast());
+                        crate::string::free_block_here(block.cast());
                     } else {
-                        let b = block.cast::<ArrBox>();
-                        (*b).table.ask_for_elements();
-                        self.found(b);
+                        self.last_of_array(block.cast());
                     }
+                }
+            } else {
+                self.release_other(block, info);
+            }
+        }
+    }
+
+    /// The last handle of the array at `b` went: its elements are next.
+    ///
+    /// # Safety
+    ///
+    /// `b` is not used again but by [`free_array`](Self::free_array).
+    #[inline(never)]
+    unsafe fn last_of_array(&mut self, b: *mut ArrBox) {
+        // SAFETY: the block is there until its elements are released.
+        unsafe { (*b).table.ask_for_elements() };
+        self.found(b);
+    }
+
+    /// [`release`](Self::release) of what is neither a string nor an array.
+    ///
+    /// # Safety
+    ///
+    /// As [`counted`](Self::counted).
+    #[inline(never)]
+    #[allow(clippy::cast_ptr_alignment)] // counted blocks and values are 8-aligned
+    unsafe fn release_other(&mut self, block: *mut u32, info: u32) {
+        // SAFETY: a counted block starts with its count; the type word says
+        // what it is.
+        unsafe {
+            if info.to_le_bytes()[0] == ty::REFERENCE {
+                if let Some(v) = crate::reference::into_inner(block) {
+                    self.take(v);
                     return;
                 }
-                ty::REFERENCE => {
-                    if let Some(v) = crate::reference::into_inner(block) {
-                        self.take(v);
-                        return;
-                    }
-                }
-                _ => {}
             }
             // Anything else as dropping the value does it.
             let mut value = [block.expose_provenance() as u64, u64::from(info)];
@@ -12255,6 +12289,8 @@ impl DeepRelease {
     /// # Safety
     ///
     /// The table's last holder is gone: it is not read again.
+    #[inline(always)]
+    #[allow(clippy::inline_always)] // the body of one loop
     #[allow(clippy::cast_ptr_alignment, clippy::verbose_bit_mask)] // counted blocks and values are 8-aligned
     unsafe fn elements(&mut self, t: &HashTable) {
         #[cfg(debug_assertions)]

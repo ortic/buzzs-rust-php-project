@@ -1029,6 +1029,18 @@ unsafe fn block_size(p: *const u8) -> usize {
 
 #[inline(never)]
 pub unsafe fn free_block(p: *mut u8) {
+    // SAFETY: the caller's.
+    unsafe { free_block_here(p) }
+}
+
+/// [`free_block`] inline, for a loop over many handles.
+///
+/// # Safety
+///
+/// As [`free_block`].
+#[inline(always)]
+#[allow(clippy::inline_always)] // in the walk over the elements of an array
+pub(crate) unsafe fn free_block_here(p: *mut u8) {
     // SAFETY: `p` is a counted block nobody references any more.
     unsafe {
         let size = block_size(p);
