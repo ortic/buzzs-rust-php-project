@@ -551,8 +551,24 @@ $log = $_SERVER['LOG'];
 register_shutdown_function(function () use ($log) {
     file_put_contents($log, connection_status() . ';', FILE_APPEND);
 });
+touch($log . '.begun');
 for ($i = 0; $i < 400 && !isset($_GET['quick']); $i++) usleep(20000);
 echo 'done';";
+
+/// Waits until a request of [`QUIET`] has registered its shutdown function: on
+/// a busy machine that takes longer than any fixed time, and an abort that
+/// comes before leaves nothing in the log.
+fn wait_until_begun(log: &Path) {
+    let begun = log.with_extension("log.begun");
+    let started = Instant::now();
+    while std::fs::remove_file(&begun).is_err() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the script did not begin"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
 
 fn wait_for_log(log: &Path, want: &str) {
     let started = Instant::now();
@@ -584,12 +600,13 @@ fn aborts_are_noticed_in_later_requests() {
     let mut want = String::new();
     for round in 0..3 {
         assert_eq!(fpm.get(&script, &quick), "done");
+        wait_until_begun(&log);
         want.push_str("0;");
         // The connection is closed while the script waits.
         let mut s = fpm.connect();
         s.write_all(&request(1, false, &script, &slow, b""))
             .unwrap();
-        std::thread::sleep(Duration::from_millis(60));
+        wait_until_begun(&log);
         drop(s);
         want.push_str("1;");
         wait_for_log(&log, &want);
@@ -607,7 +624,7 @@ fn aborts_are_noticed_in_later_requests() {
             }
             kept.write_all(&wire).unwrap();
             if late {
-                std::thread::sleep(Duration::from_millis(60));
+                wait_until_begun(&log);
                 kept.write_all(&abort[..3]).unwrap();
                 std::thread::sleep(Duration::from_millis(60));
                 kept.write_all(&abort[3..]).unwrap();
@@ -622,6 +639,7 @@ fn aborts_are_noticed_in_later_requests() {
             kept.write_all(&request(1, true, &script, &quick, b""))
                 .unwrap();
             assert_eq!(answer(&mut kept, 1).1, "done");
+            wait_until_begun(&log);
             want.push_str("0;");
         }
     }
@@ -649,7 +667,7 @@ fn a_forked_child_leaves_the_worker_alone() {
         let mut s = fpm.connect();
         s.write_all(&request(1, false, &script, &slow, b""))
             .unwrap();
-        std::thread::sleep(Duration::from_millis(60));
+        wait_until_begun(&log);
         drop(s);
         want.push_str("1;");
         wait_for_log(&log, &want);
