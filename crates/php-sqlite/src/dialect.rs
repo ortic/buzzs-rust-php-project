@@ -1158,7 +1158,8 @@ impl Dialect for PhpDialect {
 }
 
 /// `likeFunc()` where it isn't the engine's: `like()` or `glob()` is the
-/// application's, letters have a case, or a text isn't UTF-8. `None` for others.
+/// application's, letters have a case, or a text isn't UTF-8. `None` for others,
+/// after one look at each text: nearly all are ASCII and have their answer here.
 fn like(
     conn: &Arc<tc::Connection>,
     func: &ScalarFunc,
@@ -1175,6 +1176,21 @@ fn like(
         }
     }
     let engines = any_case == like;
+    if let ([pattern, text], true) = (args, engines) {
+        if let (tc::Value::Text(pattern), tc::Value::Text(text)) =
+            (pattern.get_value(), text.get_value())
+        {
+            let (pattern, text) = (pattern.as_str(), text.as_str());
+            let found = if like {
+                tc::Value::exec_like_ascii(pattern, text)?
+            } else {
+                tc::Value::exec_glob_ascii(pattern, text)?
+            };
+            if let Some(found) = found {
+                return Ok(Some(tc::Value::from_i64(found.into())));
+            }
+        }
+    }
     let is_raw = |r: &tc::Register| match r.get_value() {
         tc::Value::Text(t) => rawtext::has_sentinel_bytes(t.as_str().as_bytes()),
         tc::Value::Blob(b) => std::str::from_utf8(b).is_err() || rawtext::has_sentinel_bytes(b),
