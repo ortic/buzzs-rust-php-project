@@ -534,7 +534,7 @@ mod tests {
         assert_eq!(first.len(), private.len());
         for ((f, g), p) in first.iter().zip(&second).zip(&private) {
             let name = f.name.to_string_lossy();
-            let shared = !matches!(&*name, "attribute" | "names_a_class" | "not_plain");
+            let shared = !matches!(&*name, "attribute" | "names_a_class" | "N\\not_plain");
             assert_eq!(f.is_for_all(), shared, "{name}");
             assert_eq!(Fun::ptr_eq(f, g), shared, "{name}");
             assert!(!p.is_for_all());
