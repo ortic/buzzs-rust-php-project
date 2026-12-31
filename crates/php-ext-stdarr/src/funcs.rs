@@ -900,24 +900,37 @@ fn extract_overwrite(vm: &mut Vm, a: &Args) -> Option<VmResult<Value>> {
         return None;
     }
     let mut count = 0i64;
-    for (k, v) in &arr {
-        let php_runtime::KeyRef::Str(name) = k.kind() else {
-            continue;
-        };
-        if !sa::symbols::valid_var_name(name.as_bytes()) {
-            continue;
-        }
-        if let Err(value) = vm.zend_caller_var_put(name.as_bytes(), v.deref()) {
-            // A reference (or no user caller): the general assignment.
-            let name = name.clone();
-            let r = sa::symbols::SymbolTable::assign(&mut ZendSymbols { vm }, &name, value);
-            if let Err(e) = rt(vm, r) {
-                return Some(Err(e));
+    let mut elements = arr.iter();
+    loop {
+        // A variable that holds a reference (or no user caller): the
+        // general assignment, with the caller's table let go of.
+        let mut left = None;
+        let mut table = vm.zend_caller_table();
+        for (k, v) in elements.by_ref() {
+            let php_runtime::KeyRef::Str(name) = k.kind() else {
+                continue;
+            };
+            if !sa::symbols::valid_var_name(name.as_bytes()) {
+                continue;
+            }
+            count += 1;
+            let value = v.deref();
+            if let Err(value) = match table.as_mut() {
+                Some(t) => t.put(name, value),
+                None => Err(value),
+            } {
+                left = Some((name.clone(), value));
+                break;
             }
         }
-        count += 1;
+        let Some((name, value)) = left else {
+            return Some(Ok(Value::Int(count)));
+        };
+        let r = sa::symbols::SymbolTable::assign(&mut ZendSymbols { vm }, &name, value);
+        if let Err(e) = rt(vm, r) {
+            return Some(Err(e));
+        }
     }
-    Some(Ok(Value::Int(count)))
 }
 
 /// `extract($array, EXTR_SKIP)` (`php_extract_skip()`), what a template

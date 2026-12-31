@@ -12911,6 +12911,13 @@ unsafe fn zend_send_var_ex_handler<const T1: u8>(
     unsafe {
         let call = (*ex).call;
         if php_runtime::hint::unexpected(arg_sent_by_ref_flag(vm, call, (*opline).op2)) {
+            if T1 == IS_CV {
+                // The variable is a reference already: a handle of it.
+                if let php_runtime::Kind::Reference(r) = (*ex_var(ex, (*opline).op1)).kind() {
+                    ptr::write(ex_var(call, (*opline).result), Value::Reference(r.clone()));
+                    return next(opline);
+                }
+            }
             return zend_send_var_ex_by_ref::<T1>(ex, opline);
         }
         zend_send_var_handler::<T1>(vm, ex, opline)
@@ -19393,11 +19400,19 @@ unsafe fn zend_assign_handler<const T1: u8, const T2: u8>(
                 poll_destructors(vm)?;
                 return next(opline);
             }
+            if T1 == IS_CV && (*opline).result_type == IS_UNUSED {
+                if let Some(done) = assign_through_ref::<T2>(vm, opline, variable_ptr, src) {
+                    return done;
+                }
+            }
         } else if T1 == IS_CV && T2 == IS_CONST && (*opline).result_type == IS_UNUSED {
             let variable_ptr = ex_var(ex, (*opline).op1);
             if !(*variable_ptr).is_refcounted() {
                 zval_copy(variable_ptr, src);
                 return next(opline);
+            }
+            if let Some(done) = assign_through_ref::<T2>(vm, opline, variable_ptr, src) {
+                return done;
             }
         } else if T1 == IS_CV && T2 == IS_CV && (*opline).result_type == IS_UNUSED {
             let variable_ptr = ex_var(ex, (*opline).op1);
@@ -19406,8 +19421,53 @@ unsafe fn zend_assign_handler<const T1: u8, const T2: u8>(
                 zval_copy(variable_ptr, src);
                 return next(opline);
             }
+            if let Some(done) = assign_through_ref::<T2>(vm, opline, variable_ptr, src) {
+                return done;
+            }
         }
         zend_assign_slow::<T1, T2>(vm, ex, opline, src)
+    }
+}
+
+/// `zend_assign_to_variable` of a compiled variable that holds a reference
+/// without type sources, the result unused: the value stored in the
+/// reference, the old one released behind it. `None`, with nothing done,
+/// for any other target, or a value that is undefined or a reference.
+///
+/// # Safety
+/// `variable_ptr` and `src` are the slots of `opline`'s operands.
+#[inline(always)]
+unsafe fn assign_through_ref<const T2: u8>(
+    vm: &mut Vm,
+    opline: *const ZendOp,
+    variable_ptr: *mut Value,
+    src: *mut Value,
+) -> Option<Body> {
+    // SAFETY: the caller's; `src`, no reference, is not the value inside
+    // `variable_ptr`'s.
+    unsafe {
+        let php_runtime::Kind::Reference(r) = (*variable_ptr).kind() else {
+            return None;
+        };
+        let t = (*src).ty();
+        if !r.is_untyped() || t == ty::UNDEF || t == ty::REFERENCE {
+            return None;
+        }
+        let mut b = r.try_borrow_mut()?;
+        let value = if T2 & (IS_TMP_VAR | IS_VAR) != 0 {
+            zval_take(src)
+        } else {
+            (*src).clone()
+        };
+        let old = std::mem::replace(&mut *b, value);
+        drop(b);
+        if old.is_refcounted() {
+            zval_ptr_dtor(old);
+            if let Err(t) = poll_destructors(vm) {
+                return Some(Err(t));
+            }
+        }
+        Some(next(opline))
     }
 }
 
@@ -26240,6 +26300,29 @@ pub(crate) unsafe fn detach_symbol_table(ht: &mut php_runtime::HashTable, ex: *m
 pub struct ZendCallerTable<'a>(&'a mut php_runtime::HashTable);
 
 impl ZendCallerTable<'_> {
+    /// `$name = $value`, for `extract()`: the variable made when missing,
+    /// its old value released (a possible cycle root; its destructor runs
+    /// behind the builtin when it was the last handle).
+    ///
+    /// # Errors
+    /// The value, not stored, when the variable holds a reference: the
+    /// caller assigns it through the reference's type checks.
+    pub fn put(&mut self, name: &ZStr, value: Value) -> Result<(), Value> {
+        // SAFETY: the slot is used before anything adds to the table.
+        unsafe {
+            let p = self.0.symtab_find_or_add_slot(name.clone(), Value::Null);
+            if (*p).is_reference() {
+                return Err(value);
+            }
+            let old = php_runtime::Slot::from_mut(&mut *p).replace(value);
+            if old.is_refcounted() {
+                crate::gc::possible_root(&old);
+                drop(old);
+            }
+        }
+        Ok(())
+    }
+
     /// `php_extract_skip()`'s step for one variable: `value()` is stored
     /// when the variable is missing or unset (`true`), and a variable that
     /// is set, to `null` too, is left alone (`false`). The name's own hash
@@ -26404,34 +26487,6 @@ impl Vm {
             drop(old);
         }
         true
-    }
-
-    /// `$name = $value` in the calling user frame, for `extract()`: the
-    /// variable made when missing and its old value released (a possible
-    /// cycle root; its destructor runs when it was the last handle), as
-    /// [`Self::zend_caller_var_set`] does. The value is handed back when
-    /// the variable holds a reference (assigned through its type checks by
-    /// the caller) or the caller is not on C's ops.
-    ///
-    /// # Errors
-    /// The value, when it was not stored.
-    pub fn zend_caller_var_put(&mut self, name: &[u8], value: Value) -> Result<(), Value> {
-        let Some(ex) = self.zend_caller_user_frame() else {
-            return Err(value);
-        };
-        // SAFETY: the caller's live frame; the slot written at once.
-        unsafe {
-            let Some(p) = self.zend_frame_var_slot(ex, name, true) else {
-                return Err(value);
-            };
-            if (*p).is_reference() {
-                return Err(value);
-            }
-            let old = php_runtime::Slot::from_mut(&mut *p).replace(value);
-            crate::gc::possible_root(&old);
-            drop(old);
-        }
-        Ok(())
     }
 
     /// Every variable that is set in that table, in its order, with its
